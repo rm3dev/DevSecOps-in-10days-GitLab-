@@ -1,31 +1,9 @@
-# Day 2 Lab — Go stdlib service. No modules to download: fully offline-safe.
+# Day 3: thin consumer — everything composes from central templates
 stages:
   - build
   - test
 
-variables:
-  GOCACHE: "$CI_PROJECT_DIR/.gocache"
-
-default:
-  image: golang:1.24-alpine
-
-cache:
-  key: "go-$CI_COMMIT_REF_SLUG"
-  paths:
-    - .gocache
-
-build-bin:
-  stage: build
-  script:
-    - go version
-    - go vet ./...
-    - go build -o inventory-service .
-  artifacts:
-    paths:
-      - inventory-service
-    expire_in: 1 week
-
-unit-tests:
-  stage: test
-  script:
-    - go test -v -coverprofile=cover.out ./...
+include:
+  - project: 'DevSecOps-Platform/central-ci-templates'
+    ref: main
+    file: '/templates/go.yml'

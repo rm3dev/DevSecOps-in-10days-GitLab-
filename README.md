@@ -36,7 +36,10 @@ devsecops/
 | `lab/day-2/apps/java-payment-service` | Spring Boot payments service (Maven) + `.gitlab-ci.yml` + multi-stage Dockerfile |
 | `lab/day-2/apps/go-inventory-service` | Go stdlib inventory microservice + CI (zero downloads, `FROM scratch` Dockerfile) |
 | `lab/day-2/apps/python-auth-service` | FastAPI auth microservice (pytest) + `.gitlab-ci.yml` + Dockerfile |
-| `lab/day-2/setup.sh` | Init + push all three apps to intranet GitLab (PAT via env, never stored) |
+| `lab/day-2/setup.sh` | Init + push all apps to intranet GitLab (PAT via env, never stored; idempotent) |
+| `lab/day-3/central-ci-templates/` | Central CI templates repo (python/maven/go + PIPELINE_CONTRACT.md + sanity CI) |
+| `lab/day-3/push-templates.sh` | Idempotent push of central-ci-templates to intranet GitLab |
+| `lab/day-3/Day-3-Lab.md` | Day 3 Lab runbook — central templates + semver pin + Break-It exercises |
 | `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |
 | `lab/config/gitlab.rb` | GitLab Omnibus config (memory-tuned) |
 | `lab/config/runner/config.toml` | Runner Docker executor + network fix |

@@ -1,0 +1,26 @@
+# Go stdlib template — contract: stages [build, test]; binary name defaults to repo name via $CI_PROJECT_NAME
+.go-base:
+  image: golang:1.24-alpine
+  variables:
+    GOCACHE: "$CI_PROJECT_DIR/.gocache"
+  cache:
+    key: "go-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .gocache
+
+go-build:
+  extends: .go-base
+  stage: build
+  script:
+    - go vet ./...
+    - go build -o "$CI_PROJECT_NAME" .
+  artifacts:
+    paths:
+      - "$CI_PROJECT_NAME"
+    expire_in: 1 week
+
+go-test:
+  extends: .go-base
+  stage: test
+  script:
+    - go test -v -coverprofile=cover.out ./...

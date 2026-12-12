@@ -1,27 +1,9 @@
-# Day 2 Lab — GitLab CI core: stages, jobs, artifacts
-# NOTE: job containers cannot reach pypi.org on this shared server (egress filter).
-# Dependencies are VENDORED in ./vendor (wheels for cp312 + cp313, offline-tested).
+# Day 3: thin consumer — everything composes from central templates
 stages:
   - build
   - test
 
-default:
-  image: python:3.12-slim
-
-build-deps:
-  stage: build
-  script:
-    - python --version
-    - pip install --no-index --find-links=vendor -r requirements.txt
-    - python -m compileall app
-
-unit-tests:
-  stage: test
-  script:
-    - pip install --no-index --find-links=vendor -r requirements.txt
-    - python -m pytest -q --junitxml=report.xml
-  artifacts:
-    when: always
-    reports:
-      junit: report.xml
-    expire_in: 1 week
+include:
+  - project: 'DevSecOps-Platform/central-ci-templates'
+    ref: main
+    file: '/templates/python.yml'
