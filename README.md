@@ -1,0 +1,57 @@
+# 🗂️ DevSecOps — Project Workspace
+
+> Master folder for the 10-day DevSecOps sprint. Everything for the project lives here.
+
+## 📁 Structure
+
+```
+devsecops/
+├── docs/        # Project discussion & decision logs
+├── reading/     # Daily deep-dive study guides (commute reading)
+├── prompts/     # Prompts used to generate study guides (for reuse)
+└── lab/         # Hands-on infrastructure (Docker Compose + kind)
+```
+
+## 📄 Contents
+
+| Path | Description |
+|------|-------------|
+| `reading/*.html` | Mobile-friendly, self-contained HTML versions of every guide (offline-ready for commute reading) — regenerate via `lab/scripts/build-reading-html.py` |
+| `docs/DevSecOps-Project-Discussion.md` | Master decision log — architecture, 10-day roadmap, key decisions |
+| `reading/Day-1-Reading.md` | Day 1 deep dive — original version |
+| `reading/Day-1-Reading-v2.md` | Day 1 deep dive — **upgraded** (+ cheat sheet, merged results pipelines, squash merge, protected tags, runner hardening, debug toolkit) |
+| `reading/Day-2-Reading.md` | Day 2 deep dive — original (citation-safe) |
+| `reading/Day-2-Reading-v2.md` | Day 2 deep dive — **upgraded** (DB object model, `.pre`/`.post`, complete Maven/Pip/Kaniko jobs, CE-vs-Premium map, promotion table; errors corrected) |
+| `reading/Day-3-Reading.md` | Day 3 deep dive — reusable CI (`include`/`extends`/`!reference`), DAG orchestration, central templates repo (errata-corrected v1) |
+| `reading/Day-3-Reading-v2.md` | Day 3 deep dive — **upgraded** (tighter interview-focused rewrite; verified vs GitLab docs: hidden=dot-prefix only, 150 includes, extends ≤11, catalog GA 17.0; companion to v1) |
+| `reading/Day-4-Reading.md` | Day 4 deep dive — Gitleaks hard gates + SonarQube CE quality gates (errata applied: scanner-cli pin 5.0.1.3006, CJK glitch fix, CE hotspot semantics corrected) |
+| `reading/Day-4-Reading-v2.md` | Day 4 deep dive — **upgraded** audio-style rewrite (companion to v1; errata: `GIT_DEPTH: "0"` restored, conditional config fallback, `sonar.token`, `.gitleaksignore` fingerprint format corrected) |
+| `prompts/Day-1-Reading-Prompt.md` | Prompt that generated the Day 1 guide |
+| `prompts/Day-2-Reading-Prompt.md` | Prompt for the Day 2 guide |
+| `prompts/Day-3-Reading-Prompt.md` | Prompt for the Day 3 guide (with known-stale-bits errata noted) |
+| `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
+| `lab/README.md` | Day 1 Lab — step-by-step infra setup guide |
+| `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |
+| `lab/config/gitlab.rb` | GitLab Omnibus config (memory-tuned) |
+| `lab/config/runner/config.toml` | Runner Docker executor + network fix |
+| `lab/scripts/setup-kind.sh` | Creates 3 kind clusters (dev/stage/prod) — **stale: still single cluster, extend before Kind-dependent labs** |
+| `lab/scripts/build-reading-html.py` | Regenerates `reading/*.html` from the markdown sources (mobile/offline reading) |
+
+## 🗓️ Progress
+
+| Day | Reading | Lab |
+|-----|---------|-----|
+| Day 1 — Git, GitLab, Runner, Networking | ✅ Done | ⏳ Pending |
+| Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ⏳ Pending |
+| Day 3 — Modular pipelines, central CI templates | ✅ Done | ⏳ |
+| Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ⏳ |
+| Day 5 — Kaniko, Trivy, Kubescape | ⏳ | ⏳ |
+| Day 6 — Vault JWT/OIDC + K8s RBAC | ⏳ | ⏳ |
+| Day 7 — Dev → Stage → Prod promotion | ⏳ | ⏳ |
+| Day 8 — OWASP ZAP (DAST) | ⏳ | ⏳ |
+| Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |
+| Day 10 — ArgoCD GitOps | ⏳ | ⏳ |
+
+---
+
+*Last updated: 2026-12-11*

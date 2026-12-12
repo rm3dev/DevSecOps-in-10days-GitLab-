@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📘 Day 4 Reading — Shift-Left: Gitleaks + SonarQube Quality Gates</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 4 Guide </div>
+  <h1>📘 Day 4 Reading — Shift-Left: Gitleaks + SonarQube Quality Gates</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>📘 Day 4 Reading — Shift-Left: Gitleaks + SonarQube Quality Gates</h1>
+<blockquote>
+<p>Day 4 deep-dive guide — <strong>user-supplied content, errata applied on save (2026-12-11):</strong>
+(1) anti-pattern table had a CJK encoding glitch (<code>Leak扩大</code>) → replaced with English text;
+(2) <code>sonarsource/sonar-scanner-cli:5.0.1.4593</code> did not exist → corrected to the real tag <strong><code>5.0.1.3006</code></strong> (GitHub release 5.0.1.3006 / Docker Hub <code>5.0.1</code>), both occurrences;
+(3) Security Hotspots clarified: <strong>hotspot rules + review ARE available in SonarQube Community Edition</strong> — the paid differentiator is <strong>taint analysis / injection vulnerability rules (Developer Edition+)</strong>, not hotspot review itself; naming varies by version (Standard Experience vs MQR mode).</p>
+<p><strong>Day 1–3 scope assumed</strong> (not repeated here): Git history immutability, GitLab CE + Runner + <code>devsecops-net</code>, <code>include: project:</code> + semver tag pinning, hidden dot-jobs as portable templates, <code>extends</code> arrays replace (never append), CE = protected branches + &quot;Pipelines must succeed&quot; + manual jobs (no Premium MR approvals/governance assumed).</p>
+<p>Day 4 fills the two Day 3 templates with real content:</p>
+<pre><code class="language-text">platform/ci-templates/templates/gitleaks.yml
+platform/ci-templates/templates/sonarqube.yml
+</code></pre>
+<p>And keeps one architectural truth:</p>
+<blockquote>
+<p><strong>SonarQube Community Edition is not a GitLab MR decoration tool.</strong>
+CE mein native branch analysis / MR comments / taint analysis pe design mat karo. Gate via pipeline, triage via Sonar web UI, and pre-merge fast feedback via local linters/tests.</p>
+</blockquote>
+<p>Accuracy guardrails followed:</p>
+<ul>
+<li>No invented stats/CVEs/breach counts.</li>
+<li>Tool images pinned to specific versions in examples.</li>
+<li>Uncertain feature/version/tier details marked as &quot;verify on docs&quot;.</li>
+<li>SonarQube CE vs paid edition distinction kept explicit.</li>
+</ul>
+</blockquote>
+<hr />
+<h1>TOPIC 1 — Gitleaks: Secret Detection Deep Dive</h1>
+<h2>1.1 Gitleaks internally kaise kaam karta hai?</h2>
+<p>Gitleaks ek Go binary hai jo secrets detect karta hai:</p>
+<ul>
+<li>Git repositories</li>
+<li>Working directories</li>
+<li>Files / stdin</li>
+<li>CI pipelines</li>
+</ul>
+<p>Uska core detection model:</p>
+<pre><code class="language-text">Rules
+  ├── regex patterns
+  ├── keyword pre-filters
+  ├── entropy thresholds
+  └── allowlists
+          │
+          ▼
+Scanner
+  ├── Git history walker
+  ├── Working tree walker
+  └── File/stdin walker
+          │
+          ▼
+Findings
+  ├── rule ID
+  ├── commit metadata
+  ├── file path
+  ├── line number
+  ├── fingerprint
+  └── secret value, optionally redacted
+</code></pre>
+<h3>History scan vs working-tree scan</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Kya scan karta hai</th>
+<th>Use case</th>
+<th>Limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git history scan</td>
+<td>Commits, blobs, diffs reachable from refs</td>
+<td>Detect secrets already committed</td>
+<td>Expensive on large repos</td>
+</tr>
+<tr>
+<td>Working-tree scan <code>--no-git</code></td>
+<td>Files on disk, ignoring <code>.git</code></td>
+<td>Non-git dirs, generated configs, quick file scan</td>
+<td>Misses deleted-but-still-in-history secrets</td>
+</tr>
+<tr>
+<td>Staged/pre-commit scan</td>
+<td>Local changes before commit</td>
+<td>Developer shift-left</td>
+<td>Misses history if only staged scanned</td>
+</tr>
+</tbody>
+</table></div>
+<p>Day 1 ka core lesson yahan directly apply hota hai:</p>
+<pre><code class="language-text">Commit mein secret ek baar gaya
+        │
+        ▼
+New commit mein delete kar diya
+        │
+        ▼
+Purani blob/commit abhi bhi history mein exist karti hai
+        │
+        ▼
+Gitleaks history scan use karo, sirf working tree nahi
+</code></pre>
+<h3><code>--log-opts</code> kya karta hai?</h3>
+<p>Gitleaks history scan internally commit range traverse karta hai. <code>--log-opts</code> tumhe <code>git log</code>-style scoping deta hai.</p>
+<p>Examples:</p>
+<pre><code class="language-bash"># Full history
+gitleaks detect --source .
+
+# Only all refs
+gitleaks detect --source . --log-opts=&quot;--all&quot;
+
+# Only commits between base and HEAD
+gitleaks detect --source . --log-opts=&quot;MAIN_COMMIT..HEAD&quot;
+
+# Exclude merges
+gitleaks detect --source . --log-opts=&quot;--no-merges&quot;
+</code></pre>
+<p>Practical meaning:</p>
+<pre><code class="language-text">No --log-opts
+  └── broader history scan
+
+--log-opts with range
+  └── scoped scan, faster, good for MR incremental gating
+</code></pre>
+<p>But important:</p>
+<blockquote>
+<p>Scoped MR scan only catches secrets introduced in that MR commit range.
+Existing historical secrets need scheduled full-history scans.</p>
+</blockquote>
+<hr />
+<h2>1.2 Gitleaks configuration: <code>.gitleaks.toml</code></h2>
+<p>Gitleaks default rules use karta hai, lekin production mein tumhe custom config chahiye:</p>
+<ul>
+<li>false positives reduce karne ke liye</li>
+<li>org-specific token formats detect karne ke liye</li>
+<li>test fixtures allowlist karne ke liye</li>
+<li>baseline legacy findings manage karne ke liye</li>
+</ul>
+<h3>Basic config structure</h3>
+<pre><code class="language-toml">title = &quot;Platform Gitleaks Config&quot;
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = &quot;internal-api-token&quot;
+description = &quot;Internal API token pattern&quot;
+regex = '''INT-API-[A-Z0-9]{20}'''
+keywords = [
+  &quot;INT-API-&quot;,
+]
+entropy = 3.0
+
+[allowlist]
+description = &quot;Global allowlist&quot;
+paths = [
+  '''tests/fixtures/''',
+  '''docs/examples/''',
+  '''labs/''',
+]
+regexes = [
+  '''AKIAFAKEFAKEFAKEFAKE''',
+]
+commits = [
+  &quot;0000000000000000000000000000000000000000&quot;,
+]
+stopwords = [
+  &quot;EXAMPLE&quot;,
+  &quot;FAKE&quot;,
+  &quot;PLACEHOLDER&quot;,
+]
+</code></pre>
+<h3>Config scopes</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Where</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Built-in default rules</td>
+<td>Gitleaks binary</td>
+<td>Common cloud/token patterns</td>
+</tr>
+<tr>
+<td>Repo <code>.gitleaks.toml</code></td>
+<td>Application repo</td>
+<td>Local exceptions, repo-specific rules</td>
+</tr>
+<tr>
+<td>Org/platform config</td>
+<td>Central security repo or mirrored image</td>
+<td>Standard baseline across all repos</td>
+</tr>
+<tr>
+<td>CI-passed config</td>
+<td><code>--config</code> flag</td>
+<td>Controlled rollout, versioned policy</td>
+</tr>
+</tbody>
+</table></div>
+<p>Production recommendation:</p>
+<pre><code class="language-text">Org baseline = central, versioned, pinned
+Repo config = narrow exceptions only
+Never allow repo to disable core rules silently
+</code></pre>
+<p>Options for delivering org config:</p>
+<ol>
+<li>Bake config into internal mirrored Gitleaks image.</li>
+<li>Store config in <code>platform/security/gitleaks-config</code> and copy it in CI using a pinned internal method.</li>
+<li>Use file-type CI/CD variable for small configs.</li>
+<li>Avoid runtime raw external fetch unless internal, pinned, authenticated, and air-gap-safe.</li>
+</ol>
+<hr />
+<h2>1.3 CI job design: production-grade Gitleaks gate</h2>
+<p>Tumhara Day 3 policy:</p>
+<pre><code class="language-text">Gitleaks = hard gate from day 1
+stage = .pre
+needs = []
+allow_failure = false
+</code></pre>
+<p>Why <code>.pre</code> + <code>needs: []</code>?</p>
+<pre><code class="language-text">Expensive build/test se pehle secret check
+        │
+        ▼
+Fail fast
+        │
+        ▼
+Runner hours/network/save registry pushes protected from leaked secret
+</code></pre>
+<p>ASCII DAG placement:</p>
+<pre><code class="language-text">Push / MR
+    │
+    ▼
+┌──────────────┐
+│ gitleaks     │  stage .pre, needs []
+│ hard gate    │  allow_failure: false
+└──────┬───────┘
+       │
+       ▼
+┌──────────────┐
+│ lint/tests   │
+└──────┬───────┘
+       │
+       ▼
+┌──────────────┐
+│ kaniko build │
+└──────┬───────┘
+       │
+       ▼
+┌──────────────┐
+│ trivy/sonar  │
+└──────────────┘
+</code></pre>
+<h3>Core command</h3>
+<pre><code class="language-bash">gitleaks detect \
+  --source . \
+  --report-format json \
+  --report-path gitleaks.json \
+  --redact \
+  --exit-code 1 \
+  -v
+</code></pre>
+<p>Flags:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--source .</code></td>
+<td>Scan current repo</td>
+</tr>
+<tr>
+<td><code>--report-format json</code></td>
+<td>Machine-readable report</td>
+</tr>
+<tr>
+<td><code>--report-path gitleaks.json</code></td>
+<td>Artifact upload path</td>
+</tr>
+<tr>
+<td><code>--redact</code></td>
+<td>Secret value ko report/log mein redact karo</td>
+</tr>
+<tr>
+<td><code>--exit-code 1</code></td>
+<td>Findings hone par non-zero exit</td>
+</tr>
+<tr>
+<td><code>-v</code></td>
+<td>Verbose logs, but ensure redaction</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Exit code meaning</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Clean, no findings</td>
+</tr>
+<tr>
+<td>non-zero</td>
+<td>Findings or error</td>
+</tr>
+<tr>
+<td>1 typical</td>
+<td>Leaks found, depending config/version</td>
+</tr>
+</tbody>
+</table></div>
+<p>CI job should treat any non-zero as failure unless explicitly report-only.</p>
+<h3>Redaction is not optional</h3>
+<p>Bad:</p>
+<pre><code class="language-yaml">script:
+  - gitleaks detect --source . -v
+</code></pre>
+<p>Risk:</p>
+<pre><code class="language-text">Found secret can appear in job log
+Job log can be visible to project members
+Secret leak becomes CI leak
+</code></pre>
+<p>Good:</p>
+<pre><code class="language-yaml">script:
+  - gitleaks detect --source . --redact --report-format json --report-path gitleaks.json
+</code></pre>
+<p>Still careful:</p>
+<ul>
+<li>Artifacts can contain redacted report, but metadata may reveal paths/commits.</li>
+<li>Restrict artifact access where needed.</li>
+<li>Never <code>echo</code> secret variables.</li>
+<li>Avoid <code>set -x</code> around secret scanning unless redaction verified.</li>
+</ul>
+<hr />
+<h2>1.4 False positives at scale: allowlist vs suppression vs baseline</h2>
+<p>False positives inevitable hain:</p>
+<ul>
+<li>test fixtures</li>
+<li>example keys</li>
+<li>documentation placeholders</li>
+<li>generated files</li>
+<li>legacy encoded blobs</li>
+<li>random high-entropy strings</li>
+</ul>
+<p>But response strategy matters.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Meaning</th>
+<th>When use</th>
+<th>Danger</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fix</td>
+<td>Remove real secret, rotate, replace with variable/Vault</td>
+<td>Real credential</td>
+<td>None, correct path</td>
+</tr>
+<tr>
+<td>Allowlist path</td>
+<td>Ignore certain directories/files</td>
+<td>Test fixtures, docs</td>
+<td>Can hide real secret in same path</td>
+</tr>
+<tr>
+<td>Allowlist regex</td>
+<td>Ignore specific fake/example pattern</td>
+<td>Known placeholder</td>
+<td>Overly broad regex = blindfold</td>
+</tr>
+<tr>
+<td>Allowlist commit</td>
+<td>Ignore specific historical commit</td>
+<td>Known legacy false positive</td>
+<td>Commit rewriting changes SHA</td>
+</tr>
+<tr>
+<td>Rule suppression</td>
+<td>Disable/modify rule</td>
+<td>Rule genuinely bad for org</td>
+<td>Weakens detection</td>
+</tr>
+<tr>
+<td>Baseline</td>
+<td>Accept existing findings temporarily, block new ones</td>
+<td>Legacy repo onboarding</td>
+<td>Technical debt can become permanent</td>
+</tr>
+</tbody>
+</table></div>
+<h3>“Ignore” vs “Fix”</h3>
+<pre><code class="language-text">Real secret found:
+  rotate/revoke first
+  then remove from code/history
+  then allowlist only if needed for non-secret pattern
+
+False positive:
+  prove it is fake/test/example
+  then allowlist narrowly
+  add comment/owner/expiry
+</code></pre>
+<p>Never do:</p>
+<pre><code class="language-text">real secret → allowlist → sleep
+</code></pre>
+<h3>Review checklist for a real finding</h3>
+<pre><code class="language-text">1. What credential is it?
+   - cloud key? DB password? SSH private key? API token?
+
+2. Is it active?
+   - check provider/account logs
+   - check service usage
+
+3. What is blast radius?
+   - repo visibility
+   - forks/mirrors/backups
+   - CI artifacts/logs
+   - developer clones
+
+4. Rotate/revoke immediately?
+   - YES before history cleanup
+
+5. Where was it used?
+   - app config
+   - infra scripts
+   - pipelines
+   - local developer machines
+
+6. Remove from current code?
+   - replace with CI variable/Vault/secret manager
+
+7. Purge history?
+   - git filter-repo / BFG
+
+8. Coordinate force-push?
+   - team re-clone required
+
+9. Post-mortem?
+   - how did it enter?
+   - was pre-commit hook missing?
+   - was CI scan missing?
+   - was developer training missing?
+</code></pre>
+<hr />
+<h2>1.5 Found-secret incident playbook — order matters</h2>
+<pre><code class="language-text">Secret discovered
+       │
+       ▼
+1. ROTATE / REVOKE CREDENTIAL
+       │
+       ▼
+2. AUDIT USAGE AND EXPOSURE
+       │
+       ▼
+3. REMOVE FROM CURRENT CODE
+       │
+       ▼
+4. PURGE GIT HISTORY
+       │
+       ▼
+5. FORCE-PUSH + TEAM COORDINATION
+       │
+       ▼
+6. POST-MORTEM + PREVENTION
+</code></pre>
+<h3>Why rotate first?</h3>
+<p>History rewrite takes time. During that window:</p>
+<ul>
+<li>repo may already be cloned</li>
+<li>mirrors may exist</li>
+<li>backups may exist</li>
+<li>CI artifacts may exist</li>
+<li>attacker may already have token</li>
+</ul>
+<p>Deleting line or rewriting history does not un-leak a live credential.</p>
+<h3>Why “just delete the line” is useless</h3>
+<pre><code class="language-text">commit A: password = real-secret
+commit B: password removed
+</code></pre>
+<p>Git still has:</p>
+<pre><code class="language-text">commit A blob containing real-secret
+</code></pre>
+<p>Unless you rewrite history and ensure all clones/mirrors/backups are handled, secret remains recoverable.</p>
+<hr />
+<h2>1.6 Template artifact: <code>platform/ci-templates/templates/gitleaks.yml</code></h2>
+<p>Ye Day 3 contract compliant hai:</p>
+<ul>
+<li>dot-prefixed hidden base job</li>
+<li>ready-to-run visible job</li>
+<li>pinned image</li>
+<li><code>tags: [docker]</code></li>
+<li><code>.pre</code></li>
+<li><code>needs: []</code></li>
+<li>hard gate by default</li>
+<li>report artifact always uploaded</li>
+<li>redaction enabled</li>
+</ul>
+<pre><code class="language-yaml"># platform/ci-templates/templates/gitleaks.yml
+
+.gitleaks-base:
+  stage: .pre
+  needs: []
+  tags:
+    - docker
+  image: zricethresearch/gitleaks:v8.18.4
+  interruptible: true
+  variables:
+    GIT_DEPTH: &quot;0&quot;
+    GITLEAKS_REPORT: &quot;gitleaks.json&quot;
+    GITLEAKS_CONFIG_FILE: &quot;.gitleaks.toml&quot;
+    GITLEAKS_LOG_OPTS: &quot;&quot;
+  artifacts:
+    when: always
+    paths:
+      - $GITLEAKS_REPORT
+    expire_in: 7 days
+    # If your GitLab edition/version supports native secret detection reports,
+    # you may additionally enable:
+    # reports:
+    #   secret_detection: $GITLEAKS_REPORT
+    # Verify on docs for your GitLab CE version/tier.
+  before_script:
+    - |
+      if [ -n &quot;${GITLEAKS_CONFIG_FILE:-}&quot; ] &amp;&amp; [ -f &quot;$GITLEAKS_CONFIG_FILE&quot; ]; then
+        export GITLEAKS_CONFIG_FLAG=&quot;--config $GITLEAKS_CONFIG_FILE&quot;
+      else
+        export GITLEAKS_CONFIG_FLAG=&quot;&quot;
+      fi
+  script:
+    - |
+      set -eu
+
+      REPORT=&quot;${GITLEAKS_REPORT:-gitleaks.json}&quot;
+
+      # shellcheck disable=SC2086
+      gitleaks detect \
+        --source . \
+        ${GITLEAKS_CONFIG_FLAG} \
+        ${GITLEAKS_LOG_OPTS} \
+        --report-format json \
+        --report-path &quot;${REPORT}&quot; \
+        --redact \
+        --exit-code 1 \
+        -v
+
+gitleaks_gate:
+  extends: .gitleaks-base
+  allow_failure: false
+</code></pre>
+<h3>Notes for production scaling</h3>
+<p>Full history with <code>GIT_DEPTH: &quot;0&quot;</code> simple but expensive.</p>
+<p>For larger repos, use incremental MR scanning + scheduled full scans.</p>
+<p>Example conceptual incremental script:</p>
+<pre><code class="language-yaml">script:
+  - |
+    set -eu
+
+    REPORT=&quot;${GITLEAKS_REPORT:-gitleaks.json}&quot;
+
+    if [ &quot;${CI_PIPELINE_SOURCE:-}&quot; = &quot;merge_request_event&quot; ] &amp;&amp; [ -n &quot;${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}&quot; ]; then
+      git fetch --no-tags origin &quot;${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}&quot;
+      BASE=&quot;$(git merge-base FETCH_HEAD HEAD)&quot;
+      LOG_OPTS=&quot;--log-opts=${BASE}..HEAD&quot;
+    else
+      LOG_OPTS=&quot;&quot;
+    fi
+
+    # shellcheck disable=SC2086
+    gitleaks detect \
+      --source . \
+      ${GITLEAKS_CONFIG_FLAG} \
+      ${LOG_OPTS} \
+      --report-format json \
+      --report-path &quot;${REPORT}&quot; \
+      --redact \
+      --exit-code 1 \
+      -v
+</code></pre>
+<p>Caveats:</p>
+<ul>
+<li>Incremental scan requires working <code>git</code> binary in image or job environment.</li>
+<li>If upstream Gitleaks image in your environment does not include <code>git</code>, mirror it with <code>git</code> installed.</li>
+<li>Incremental MR scan does not replace scheduled full-history scans.</li>
+</ul>
+<p>Recommended rollout:</p>
+<pre><code class="language-text">Phase 1:
+  full history on main/tag
+  incremental on MR if feasible
+  scheduled nightly full history
+
+Phase 2:
+  repo-specific allowlists
+  org baseline config
+  hard gate everywhere
+</code></pre>
+<hr />
+<h2>✅ Topic 1 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Gitleaks history scan catches secrets that were later deleted.</li>
+<li>Working-tree scan is useful but insufficient for committed-secret detection.</li>
+<li><code>--log-opts</code> scopes history scan; good for MR incremental checks.</li>
+<li>Hard gate should be <code>.pre</code> + <code>needs: []</code> + <code>allow_failure: false</code>.</li>
+<li><code>--redact</code> is mandatory to avoid leaking found secrets into CI logs.</li>
+<li>Real secret = rotate first, then clean history.</li>
+<li>Allowlists must be narrow, reviewed, and time-bound where possible.</li>
+<li>Template should be pinned, versioned, and centrally governed.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Gitleaks history scan aur <code>--no-git</code> working tree scan mein difference?</strong>
+History scan commits/blobs traverse karta hai aur deleted-but-committed secrets pakadta hai. <code>--no-git</code> sirf disk files scan karta hai, history miss kar deta hai.</p>
+<p><strong>Q2. <code>--log-opts</code> kya karta hai?</strong>
+Wo <code>git log</code>-style revision range/options pass karta hai, scan ko commit range tak scope karta hai.</p>
+<p><strong>Q3. Secret mila, sabse pehle kya karoge?</strong>
+Credential rotate/revoke. History cleanup uske baad.</p>
+<p><strong>Q4. Gitleaks job ko <code>.pre</code> + <code>needs: []</code> kyun rakhte hain?</strong>
+Fail-fast: expensive build/test se pehle secret leak block ho jata hai.</p>
+<p><strong>Q5. <code>--redact</code> kyun zaroori hai?</strong>
+Finding report/logs mein actual secret value leak na ho.</p>
+<p><strong>Q6. False positive ka sahi response?</strong>
+Prove fake/test/example, then narrow allowlist. Real secret ko allowlist karna anti-pattern hai.</p>
+<hr />
+<h1>TOPIC 2 — SonarQube SAST Deep Dive, CE Edition Reality</h1>
+<h2>2.1 SonarQube architecture: scanner → server → DB/search</h2>
+<p>SonarQube ka basic flow:</p>
+<pre><code class="language-text">Developer / CI Runner
+        │
+        │ SonarScanner CLI or Maven plugin
+        │ HTTP to SonarQube server
+        ▼
+┌──────────────────────┐
+│ SonarQube Web Server │
+│ port 9000            │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ PostgreSQL           │
+│ project/config/issues│
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ Compute Engine       │
+│ analyzes report,     │
+│ applies rules,       │
+│ calculates measures  │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ Elasticsearch index  │
+│ search/filter UI     │
+└──────────────────────┘
+</code></pre>
+<p>Important components:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Role</th>
+<th>RAM/ops concern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web server</td>
+<td>UI, API, receives scanner reports</td>
+<td>Heap pressure, request queue</td>
+</tr>
+<tr>
+<td>Compute Engine</td>
+<td>Processes submitted analysis reports</td>
+<td>Background task queue, CPU/RAM</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Persistent metadata, issues, measures</td>
+<td>Connections, disk IO, vacuum</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Search indexing for UI filters</td>
+<td>Heap sensitive, indexing pressure</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tumhari VM reality:</p>
+<pre><code class="language-text">GitLab CE tuned
+SonarQube Community
+PostgreSQL
+Runner
+future kind clusters
+</code></pre>
+<p>16GB RAM par ye tight ho sakta hai, especially agar kind clusters same VM pe chalaye. SonarQube RAM pressure aksar analysis queueing/indexing ke time dikhta hai:</p>
+<ul>
+<li>multiple projects simultaneously analyze</li>
+<li>large Java/Python codebases</li>
+<li>ES indexing backlog</li>
+<li>Compute Engine tasks pile up</li>
+<li>PostgreSQL connections spike</li>
+</ul>
+<hr />
+<h2>2.2 SonarQube kya analyze karta hai?</h2>
+<p>Core issue categories:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Meaning</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bug</td>
+<td>Code correctness issue</td>
+<td>Null pointer risk, resource leak</td>
+</tr>
+<tr>
+<td>Vulnerability</td>
+<td>Security weakness</td>
+<td>Injection risk, weak crypto</td>
+</tr>
+<tr>
+<td>Code Smell</td>
+<td>Maintainability issue</td>
+<td>Complex method, duplicated code</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Tests cover kitna code?</td>
+<td>line coverage from Jacoco/pytest-cov</td>
+</tr>
+<tr>
+<td>Duplication</td>
+<td>Repeated code blocks</td>
+<td>copy-paste logic</td>
+</tr>
+<tr>
+<td>Security Hotspot</td>
+<td>Suspicious area needing human review</td>
+<td>hardcoded crypto, unsafe deserialization pattern</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Security Hotspots caveat for CE</h3>
+<p>Security Hotspot concept:</p>
+<pre><code class="language-text">Code pattern potentially security-sensitive
+        │
+        ▼
+Not automatically confirmed vulnerability
+        │
+        ▼
+Human reviewer decides: safe / risky / fix needed
+</code></pre>
+<p>Why human review?</p>
+<ul>
+<li>Many hotspots are context-dependent.</li>
+<li>Automatic tools cannot always prove exploitability.</li>
+<li>False positives are common.</li>
+</ul>
+<p><strong>CE reality (corrected on save):</strong> hotspot rules <strong>are available in SonarQube Community Edition/Community Build</strong>, including the review workflow. What CE does <strong>not</strong> include are the <strong>injection vulnerability rules and taint analysis</strong> (source→sink flows) — those start at <strong>Developer Edition+</strong>. Rule availability per language and version varies — always check &quot;Available in&quot; on the rule details / docs for your exact version.</p>
+<p>Also note: in newer SonarQube versions the hotspot lifecycle/terminology differs by experience mode (<strong>Standard Experience</strong> — bugs/vulnerabilities/hotspots/code smells, vs <strong>MQR mode</strong> — security/reliability/maintainability/hotspots). Verify the mode your instance runs.</p>
+<hr />
+<h2>2.3 Quality Profile vs Quality Gate</h2>
+<p>Ye dono confuse hote hain.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Question it answers</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quality Profile</td>
+<td>Which rules are active?</td>
+<td>Per language, per profile</td>
+</tr>
+<tr>
+<td>Quality Gate</td>
+<td>Pass/fail conditions kaun se metrics pe?</td>
+<td>Project/global gate</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Quality Profile</h3>
+<p>Example:</p>
+<pre><code class="language-text">Java:
+  Sonar way profile
+  active rules for Spring/Bug patterns
+
+Python:
+  Sonar way profile
+  active rules for FastAPI/common Python issues
+</code></pre>
+<p>Profile decides:</p>
+<ul>
+<li>which checks run</li>
+<li>severity mapping</li>
+<li>rule activation/deactivation</li>
+</ul>
+<h3>Quality Gate</h3>
+<p>Gate decides pass/fail based on measures.</p>
+<p>Example gate conditions for your stack:</p>
+<pre><code class="language-text">New Code:
+  Coverage &lt; 80%        → fail
+  Duplicated Lines &gt; 3% → fail
+  Reliability Rating worse than A → fail
+  Security Rating worse than A → fail
+</code></pre>
+<p>Metric names conceptually:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>new_coverage</code></td>
+<td>Coverage on new code</td>
+</tr>
+<tr>
+<td><code>new_duplicated_lines_density</code></td>
+<td>Duplication on new code</td>
+</tr>
+<tr>
+<td><code>new_reliability_rating</code></td>
+<td>Bug rating on new code</td>
+</tr>
+<tr>
+<td><code>new_security_rating</code></td>
+<td>Vulnerability rating on new code</td>
+</tr>
+<tr>
+<td><code>new_maintainability_rating</code></td>
+<td>Code smell rating on new code</td>
+</tr>
+</tbody>
+</table></div>
+<p>Clean-as-you-code principle:</p>
+<pre><code class="language-text">Legacy debt = tolerated but tracked
+New code = must meet gate
+</code></pre>
+<p>Overall code gate se team discouraged ho sakti hai:</p>
+<pre><code class="language-text">Total smells = 10,000
+Developer: &quot;already broken, why care?&quot;
+</code></pre>
+<p>New code gate:</p>
+<pre><code class="language-text">Your changed code = must be clean
+Developer: actionable boundary
+</code></pre>
+<hr />
+<h2>2.4 SonarQube CE limitations — design driver</h2>
+<p>Known CE limitations to design around:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>CE reality</th>
+<th>Architectural implication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Branch analysis</td>
+<td>Not available in Community Edition</td>
+<td>Do not rely on per-MR/per-branch dashboards</td>
+</tr>
+<tr>
+<td>MR decoration/comments</td>
+<td>Not available natively</td>
+<td>No Sonar PR comments; gate via CI job status</td>
+</tr>
+<tr>
+<td>Taint analysis (injection rules)</td>
+<td>Developer Edition+ generally</td>
+<td>Do not rely on source-to-sink vulnerability flows</td>
+</tr>
+<tr>
+<td>Security Hotspot review</td>
+<td><strong>Available in CE</strong> (rules + review workflow)</td>
+<td>Use it, but every hotspot needs human sign-off by design</td>
+</tr>
+<tr>
+<td>Quality gate API/wait</td>
+<td>Available enough for CI gating via scanner wait</td>
+<td>Use <code>sonar.qualitygate.wait=true</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Trunk-based flow with CE</h3>
+<p>Recommended CE pattern:</p>
+<pre><code class="language-text">MR pipeline:
+  - Gitleaks hard gate
+  - lint
+  - unit tests
+  - coverage thresholds via pytest/maven/Jacoco
+  - optional fast static checks
+
+Main branch pipeline:
+  - SonarQube analysis of default branch
+  - quality gate wait
+  - report-only initially, hard gate later
+
+Tag/release pipeline:
+  - SonarQube analysis or reuse main result
+  - promotion gate
+</code></pre>
+<p>Why not Sonar on every MR in CE?</p>
+<p>Because without branch analysis:</p>
+<ul>
+<li>MR-specific Sonar view nahi milega</li>
+<li>analysis may pollute main project results if same project key used</li>
+<li>no native PR comments</li>
+<li>token/protected variable complexity increases</li>
+</ul>
+<p>If you still want MR Sonar gating, options:</p>
+<ol>
+<li>
+<p>Use disposable project key per MR:</p>
+<pre><code class="language-text">SONAR_PROJECT_KEY = base-key + &quot;-mr-&quot; + CI_MERGE_REQUEST_IID
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>MR can fail based on quality gate
+Cons:</li>
+<li>project proliferation</li>
+<li>cleanup burden</li>
+<li>token may need unprotected access</li>
+<li>noisy</li>
+</ul>
+</li>
+<li>
+<p>Use local pre-merge quality checks instead:</p>
+<pre><code class="language-text">pytest coverage threshold
+Maven Jacoco check
+ruff/checkstyle/PMD
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>fast</li>
+<li>no Sonar branch pollution
+Cons:</li>
+<li>not full Sonar rule set</li>
+</ul>
+</li>
+</ol>
+<p>Architect recommendation for your setup:</p>
+<blockquote>
+<p>Day 4 default: SonarQube analysis on default branch/main and scheduled/tag pipelines.
+MR merge-blocking via GitLab CE “Pipelines must succeed” using tests/lint/Gitleaks and local coverage thresholds.
+Sonar hard gate later for main/promotion, not MR decoration.</p>
+</blockquote>
+<hr />
+<h2>2.5 Analysis setup: Java Spring Boot + Maven + Jacoco</h2>
+<h3>Maven <code>pom.xml</code> essentials</h3>
+<pre><code class="language-xml">&lt;properties&gt;
+  &lt;sonar.host.url&gt;http://sonarqube:9000&lt;/sonar.host.url&gt;
+  &lt;sonar.coverage.jacoco.xmlReportPaths&gt;
+    target/site/jacoco/jacoco.xml
+  &lt;/sonar.coverage.jacoco.xmlReportPaths&gt;
+&lt;/properties&gt;
+
+&lt;build&gt;
+  &lt;plugins&gt;
+    &lt;plugin&gt;
+      &lt;groupId&gt;org.jacoco&lt;/groupId&gt;
+      &lt;artifactId&gt;jacoco-maven-plugin&lt;/artifactId&gt;
+      &lt;version&gt;0.8.12&lt;/version&gt;
+      &lt;executions&gt;
+        &lt;execution&gt;
+          &lt;id&gt;prepare-agent&lt;/id&gt;
+          &lt;goals&gt;
+            &lt;goal&gt;prepare-agent&lt;/goal&gt;
+          &lt;/goals&gt;
+        &lt;/execution&gt;
+        &lt;execution&gt;
+          &lt;id&gt;report&lt;/id&gt;
+          &lt;phase&gt;verify&lt;/phase&gt;
+          &lt;goals&gt;
+            &lt;goal&gt;report&lt;/goal&gt;
+          &lt;/goals&gt;
+        &lt;/execution&gt;
+      &lt;/executions&gt;
+    &lt;/plugin&gt;
+
+    &lt;plugin&gt;
+      &lt;groupId&gt;org.sonarsource.scanner.maven&lt;/groupId&gt;
+      &lt;artifactId&gt;sonar-maven-plugin&lt;/artifactId&gt;
+      &lt;version&gt;3.11.0.3922&lt;/version&gt;
+    &lt;/plugin&gt;
+  &lt;/plugins&gt;
+&lt;/build&gt;
+</code></pre>
+<p>Version caveat:</p>
+<blockquote>
+<p>Plugin versions should be pinned to versions you have tested. The above are example pins; verify compatibility with your Maven/JDK/SonarQube version.</p>
+</blockquote>
+<h3>CI test job producing Jacoco report</h3>
+<pre><code class="language-yaml">unit_tests:
+  stage: test
+  image: maven:3.9-eclipse-temurin-17
+  cache:
+    key:
+      prefix: maven-${CI_JOB_NAME}
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
+  script:
+    - mvn -B verify
+  artifacts:
+    when: always
+    paths:
+      - target/site/jacoco/jacoco.xml
+      - target/surefire-reports/TEST-*.xml
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 7 days
+</code></pre>
+<p>Important:</p>
+<ul>
+<li><code>unit_tests</code> name standardized because Sonar template needs it.</li>
+<li>Jacoco XML artifact must be available to Sonar job.</li>
+<li>If report path wrong, Sonar shows 0% coverage.</li>
+</ul>
+<h3>Sonar analysis command</h3>
+<pre><code class="language-bash">mvn -B sonar:sonar \
+  -Dsonar.projectKey=&quot;$SONAR_PROJECT_KEY&quot; \
+  -Dsonar.host.url=&quot;$SONAR_HOST_URL&quot; \
+  -Dsonar.token=&quot;$SONAR_TOKEN&quot; \
+  -Dsonar.qualitygate.wait=true
+</code></pre>
+<hr />
+<h2>2.6 Analysis setup: Python FastAPI + pytest-cov</h2>
+<h3>Requirements</h3>
+<pre><code class="language-text">pytest
+pytest-cov
+</code></pre>
+<h3>Test command</h3>
+<pre><code class="language-bash">pytest -q \
+  --cov=app \
+  --cov-report=xml \
+  --junitxml=reports/junit-python.xml
+</code></pre>
+<h3>CI job</h3>
+<pre><code class="language-yaml">unit_tests:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    PIP_CACHE_DIR: &quot;$CI_PROJECT_DIR/.cache/pip&quot;
+  cache:
+    key:
+      prefix: pip-${CI_JOB_NAME}
+      files:
+        - requirements.txt
+    paths:
+      - $CI_PROJECT_DIR/.cache/pip
+  script:
+    - python -m pip install -r requirements.txt pytest pytest-cov
+    - mkdir -p reports
+    - pytest -q --cov=app --cov-report=xml --junitxml=reports/junit-python.xml
+  artifacts:
+    when: always
+    paths:
+      - coverage.xml
+      - reports/junit-python.xml
+    reports:
+      junit: reports/junit-python.xml
+    expire_in: 7 days
+</code></pre>
+<h3><code>sonar-project.properties</code></h3>
+<pre><code class="language-properties">sonar.sources=app
+sonar.tests=tests
+sonar.python.coverage.reportPaths=coverage.xml
+sonar.sourceEncoding=UTF-8
+</code></pre>
+<p>Optional exclusions:</p>
+<pre><code class="language-properties">sonar.exclusions=**/migrations/**,**/generated/**,**/vendor/**,**/.m2/**,**/node_modules/**
+</code></pre>
+<hr />
+<h2>2.7 Sonar project tokens: never admin token</h2>
+<p>Token types:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Token type</th>
+<th>Use</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Admin token</td>
+<td>Server administration</td>
+<td>Catastrophic if leaked</td>
+</tr>
+<tr>
+<td>Global analysis token</td>
+<td>Broad analysis access</td>
+<td>Avoid</td>
+</tr>
+<tr>
+<td>Project analysis token</td>
+<td>Single project analysis</td>
+<td>Preferred</td>
+</tr>
+</tbody>
+</table></div>
+<p>GitLab CE variable setup:</p>
+<pre><code class="language-text">Key: SONAR_TOKEN
+Value: squ_&lt;project-token&gt;
+Type: Variable
+Protect: yes
+Mask: yes
+</code></pre>
+<p>Why protected?</p>
+<p>If Sonar runs only on protected main/tag pipelines, protected token works.</p>
+<p>If you run Sonar on MR pipelines, protected token will not be available. Then you face a tradeoff:</p>
+<ul>
+<li>unprotected token = weaker secret control</li>
+<li>disposable MR project token = lower blast radius but still secret</li>
+<li>avoid MR Sonar in CE = cleanest</li>
+</ul>
+<p>Recommended:</p>
+<pre><code class="language-text">SONAR_TOKEN = project-scoped, masked, protected
+Sonar job runs on protected default branch/tags only
+</code></pre>
+<hr />
+<h2>2.8 Scanner in CI with Docker executor and <code>devsecops-net</code></h2>
+<p>Your Runner jobs need to resolve:</p>
+<pre><code class="language-text">http://sonarqube:9000
+</code></pre>
+<p>Day 1 networking context:</p>
+<ul>
+<li>Runner on custom network <code>devsecops-net</code></li>
+<li>SonarQube container on <code>devsecops-net</code></li>
+<li>Job containers must also be on <code>devsecops-net</code> or have <code>extra_hosts</code></li>
+</ul>
+<p>If using Docker executor <code>network_mode = &quot;devsecops-net&quot;</code>, job container can resolve <code>sonarqube</code>.</p>
+<p>If not, you’ll see:</p>
+<pre><code class="language-text">Could not resolve host: sonarqube
+</code></pre>
+<p>Scanner image pin example:</p>
+<pre><code class="language-yaml">image: sonarsource/sonar-scanner-cli:5.0.1.3006
+</code></pre>
+<p>Caveat:</p>
+<blockquote>
+<p>Use a scanner version tested against your SonarQube server version. Mirror internally if possible. Verify current compatible version on docs.</p>
+</blockquote>
+<hr />
+<h2>2.9 16GB VM realities</h2>
+<p>Tumhara stack:</p>
+<pre><code class="language-text">GitLab CE
+SonarQube CE
+PostgreSQL
+GitLab Runner
+future kind clusters
+</code></pre>
+<p>Potential pressure points:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Pressure symptom</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sonar Web</td>
+<td>UI slow, API timeouts</td>
+<td>Cap heap, reduce concurrent requests</td>
+</tr>
+<tr>
+<td>Compute Engine</td>
+<td>Analysis queued long time</td>
+<td>Limit concurrent analyses, scale CE if needed</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Search slow, indexing lag</td>
+<td>Cap heap, avoid huge issue volume</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Connection saturation</td>
+<td>Pool sizing, idle timeout, indexing</td>
+</tr>
+<tr>
+<td>Runner</td>
+<td>Jobs pending</td>
+<td>Limit <code>concurrent</code>, separate runner node if needed</td>
+</tr>
+<tr>
+<td>kind clusters</td>
+<td>Node OOM/resource starvation</td>
+<td>Prefer separate VMs/nodes for kind</td>
+</tr>
+</tbody>
+</table></div>
+<p>Heap example concept:</p>
+<pre><code class="language-text">Sonar web heap: 512MB
+Sonar CE heap: 512MB
+Elasticsearch heap: 512MB
+PostgreSQL: modest shared buffers
+</code></pre>
+<p>Exact env property names vary by SonarQube version; verify on docs. But principle:</p>
+<blockquote>
+<p>Do not let SonarQube consume all VM RAM. Cap heaps explicitly.</p>
+</blockquote>
+<h3>What breaks when Sonar OOM-kills?</h3>
+<p>Possible symptoms:</p>
+<ul>
+<li>scanner job hangs waiting for compute engine</li>
+<li>quality gate status never returns</li>
+<li>UI unavailable</li>
+<li>analysis stuck in background task queue</li>
+<li>Elasticsearch red/yellow status</li>
+<li>web.log / ce.log / es.log show OOM or connection errors</li>
+</ul>
+<p>Debug locations:</p>
+<pre><code class="language-text">SonarQube logs:
+  web.log
+  ce.log
+  es.log
+
+PostgreSQL logs
+Docker container status
+free -h
+docker stats
+</code></pre>
+<p>CI mitigation:</p>
+<ul>
+<li>use <code>sonar.qualitygate.wait=true</code> but set reasonable job timeout</li>
+<li>avoid too many parallel Sonar jobs on 16GB VM</li>
+<li>schedule heavy analyses nightly instead of every commit</li>
+</ul>
+<hr />
+<h2>✅ Topic 2 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>SonarQube CE is not an MR decoration tool.</li>
+<li>Branch analysis, MR comments, injection taint rules are paid-oriented; design around absence. Security hotspots themselves exist in CE.</li>
+<li>Quality Profile = which rules run. Quality Gate = pass/fail conditions.</li>
+<li>Use new-code gates for clean-as-you-code.</li>
+<li>Coverage reports must be produced by tests and passed as artifacts to Sonar job.</li>
+<li>Project-scoped tokens only. Admin token in CI = anti-pattern.</li>
+<li>On 16GB VM, cap Sonar heaps and limit concurrent analyses.</li>
+<li>CE-friendly pattern: Sonar on main/tag, MR gate via tests/lint/Gitleaks/local coverage checks.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. SonarQube CE mein MR comments kyun nahi aate?</strong>
+MR decoration/branch analysis paid features hain. CE mein native MR decoration nahi hota.</p>
+<p><strong>Q2. Quality Profile vs Quality Gate?</strong>
+Profile rules activate karta hai; gate metrics pe pass/fail conditions define karta hai.</p>
+<p><strong>Q3. Coverage 0% kyun dikhta hai?</strong>
+Report path galat, artifact missing, test job ne report generate nahi ki, ya Sonar job ko artifact download nahi hua.</p>
+<p><strong>Q4. <code>sonar.qualitygate.wait=true</code> kya karta hai?</strong>
+Scanner analysis completion aur quality gate result ka wait karta hai; gate fail hone par CI job fail hota hai.</p>
+<p><strong>Q5. Sonar token protected variable kyun?</strong>
+Prod/main analysis token ko feature branches/MR se protect karta hai. Lekin MR Sonar gating chahiye toh protected token available nahi hoga; tradeoff samajhna padta hai.</p>
+<hr />
+<h1>TOPIC 3 — Gates, Rollout &amp; Template Integration</h1>
+<h2>3.1 Report-only → baseline → hard gate rollout</h2>
+<p>Day 3 policy:</p>
+<pre><code class="language-text">Gitleaks = hard gate day 1
+SonarQube = report-only initially
+Trivy = report-only initially
+</code></pre>
+<p>SonarQube rollout maturity:</p>
+<pre><code class="language-text">Phase 1: Report-only
+  allow_failure: true
+  quality gate visible but not blocking
+  team learns noise level
+
+Phase 2: Baseline
+  new-code rules stabilized
+  false positives triaged
+  coverage thresholds realistic
+
+Phase 3: Advisory hard gate
+  fail only severe new issues
+  allow_failure: false for selected conditions
+
+Phase 4: Full hard gate
+  quality gate blocks main promotion/deploy
+</code></pre>
+<p>ASCII:</p>
+<pre><code class="language-text">Phase 1
+┌──────────────┐
+│ sonar_scan   │ allow_failure: true
+│ report only  │
+└──────────────┘
+
+Phase 2
+┌──────────────┐
+│ sonar_scan   │ baseline established
+│ triage done  │
+└──────────────┘
+
+Phase 3
+┌──────────────┐
+│ sonar_scan   │ allow_failure: false
+│ hard gate    │ blocks promotion/deploy
+└──────────────┘
+</code></pre>
+<h3>When to flip <code>allow_failure</code></h3>
+<p>Flip only when:</p>
+<ul>
+<li>false positive rate is manageable</li>
+<li>quality gate conditions are understood</li>
+<li>team has triage ownership</li>
+<li>legacy debt is excluded via new-code focus</li>
+<li>Sonar server stability is acceptable on VM</li>
+<li>pipeline runtime is predictable</li>
+</ul>
+<p>Do not flip when:</p>
+<ul>
+<li>Sonar frequently times out</li>
+<li>coverage reports broken</li>
+<li>rules not tuned</li>
+<li>nobody owns triage</li>
+<li>gate conditions are vanity metrics</li>
+</ul>
+<hr />
+<h2>3.2 Noise management</h2>
+<p>Legacy repos mein total issue count useless gate ho sakta hai:</p>
+<pre><code class="language-text">Total code smells: 12,000
+New code smells: 2
+</code></pre>
+<p>Gate should focus on:</p>
+<pre><code class="language-text">New code
+New vulnerabilities
+New bugs
+New coverage
+New duplication
+</code></pre>
+<h3>Triage workflow</h3>
+<pre><code class="language-text">Sonar issue
+   │
+   ▼
+Is it real?
+   ├── No → mark false positive / won't fix with reason
+   └── Yes
+        │
+        ▼
+Is it security?
+   ├── Yes → priority fix / rotate if secret
+   └── No → normal backlog
+        │
+        ▼
+Can it be prevented?
+   ├── lint rule
+   ├── test
+   ├── template default
+   └── code review checklist
+</code></pre>
+<p>Weekly gate review:</p>
+<pre><code class="language-text">1. New gate failures last week
+2. Top 10 recurring issue types
+3. False positives needing rule/profile change
+4. Coverage drop hotspots
+5. Security rating movement
+</code></pre>
+<p>Measure signal, not vanity:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Good signal</th>
+<th>Vanity metric</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New vulnerabilities</td>
+<td>Total historical smells</td>
+</tr>
+<tr>
+<td>New bug count</td>
+<td>Overall rating only</td>
+</tr>
+<tr>
+<td>New code coverage</td>
+<td>Total repo coverage</td>
+</tr>
+<tr>
+<td>Mean time to fix new blocker</td>
+<td>Raw issue count</td>
+</tr>
+<tr>
+<td>Gate failure rate by service</td>
+<td>Global Sonar score</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.3 Template artifact: <code>platform/ci-templates/templates/sonarqube.yml</code></h2>
+<p>Design goals:</p>
+<ul>
+<li>hidden <code>.sonar-base</code></li>
+<li>visible <code>sonar_scan</code></li>
+<li>pinned scanner image</li>
+<li>defaults for <code>SONAR_HOST_URL</code></li>
+<li>required <code>SONAR_PROJECT_KEY</code>, <code>SONAR_TOKEN</code></li>
+<li>needs <code>unit_tests</code> with artifacts</li>
+<li>report-only by default</li>
+<li>runs on protected default branch/tags by default</li>
+<li>no workflow ownership, only job rules</li>
+</ul>
+<pre><code class="language-yaml"># platform/ci-templates/templates/sonarqube.yml
+
+.sonar-base:
+  stage: quality
+  tags:
+    - docker
+  image: sonarsource/sonar-scanner-cli:5.0.1.3006
+  interruptible: false
+  variables:
+    SONAR_HOST_URL: &quot;http://sonarqube:9000&quot;
+    SONAR_PROJECT_KEY: &quot;&quot;
+    SONAR_TOKEN: &quot;&quot;
+    SONAR_QUALITY_GATE_WAIT: &quot;true&quot;
+    SONAR_SCANNER_OPTS: &quot;&quot;
+  cache:
+    key:
+      prefix: sonar-${CI_JOB_NAME}
+    paths:
+      - .sonar/cache
+  needs:
+    - job: unit_tests
+      artifacts: true
+  before_script:
+    - |
+      set -eu
+
+      if [ -z &quot;${SONAR_PROJECT_KEY:-}&quot; ]; then
+        echo &quot;ERROR: SONAR_PROJECT_KEY is required.&quot;
+        echo &quot;Set it in project/group CI/CD variables or consumer .gitlab-ci.yml.&quot;
+        exit 1
+      fi
+
+      if [ -z &quot;${SONAR_TOKEN:-}&quot; ]; then
+        echo &quot;ERROR: SONAR_TOKEN is required.&quot;
+        echo &quot;Use a project-scoped SonarQube token, masked and protected.&quot;
+        exit 1
+      fi
+
+      if [ -z &quot;${SONAR_HOST_URL:-}&quot; ]; then
+        echo &quot;ERROR: SONAR_HOST_URL is required.&quot;
+        exit 1
+      fi
+  script:
+    - |
+      set -eu
+
+      # shellcheck disable=SC2086
+      sonar-scanner \
+        -Dsonar.host.url=&quot;${SONAR_HOST_URL}&quot; \
+        -Dsonar.token=&quot;${SONAR_TOKEN}&quot; \
+        -Dsonar.projectKey=&quot;${SONAR_PROJECT_KEY}&quot; \
+        -Dsonar.qualitygate.wait=&quot;${SONAR_QUALITY_GATE_WAIT}&quot; \
+        ${SONAR_SCANNER_OPTS}
+
+sonar_scan:
+  extends: .sonar-base
+  allow_failure: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == &quot;schedule&quot;
+</code></pre>
+<h3>Consumer contract</h3>
+<p>Consumer must provide:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th style="text-align:right">Required</th>
+<th>Protection</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SONAR_PROJECT_KEY</code></td>
+<td style="text-align:right">Yes</td>
+<td>unprotected or group default okay</td>
+<td>Sonar project identity</td>
+</tr>
+<tr>
+<td><code>SONAR_TOKEN</code></td>
+<td style="text-align:right">Yes</td>
+<td>masked + protected</td>
+<td>Project analysis token</td>
+</tr>
+<tr>
+<td><code>SONAR_HOST_URL</code></td>
+<td style="text-align:right">No</td>
+<td>default provided</td>
+<td>Sonar server URL</td>
+</tr>
+<tr>
+<td><code>SONAR_QUALITY_GATE_WAIT</code></td>
+<td style="text-align:right">No</td>
+<td>default true</td>
+<td>Wait for gate result</td>
+</tr>
+<tr>
+<td><code>SONAR_SCANNER_OPTS</code></td>
+<td style="text-align:right">No</td>
+<td>unprotected</td>
+<td>Extra <code>-D</code> properties</td>
+</tr>
+</tbody>
+</table></div>
+<p>Consumer must also provide a job named:</p>
+<pre><code class="language-yaml">unit_tests:
+  ...
+</code></pre>
+<p>That job must produce coverage artifacts:</p>
+<ul>
+<li>Java: <code>target/site/jacoco/jacoco.xml</code></li>
+<li>Python: <code>coverage.xml</code></li>
+</ul>
+<p>If consumer’s test job has another name, either:</p>
+<ol>
+<li>Rename to <code>unit_tests</code>, or</li>
+<li>Add alias:</li>
+</ol>
+<pre><code class="language-yaml">unit_tests:
+  extends: python-test
+</code></pre>
+<p>or override <code>sonar_scan</code> needs:</p>
+<pre><code class="language-yaml">sonar_scan:
+  extends: .sonar-base
+  needs:
+    - job: python-test
+      artifacts: true
+</code></pre>
+<p>But for platform standardization, <code>unit_tests</code> contract is cleaner.</p>
+<hr />
+<h2>3.4 Gitleaks + SonarQube in the DAG</h2>
+<p>Recall Day 3 DAG:</p>
+<pre><code class="language-text">Push / MR
+    │
+    ▼
+┌──────────────────┐
+│ gitleaks_gate    │
+│ stage .pre       │
+│ needs []         │
+│ allow_failure false │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ lint             │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ unit_tests       │
+│ coverage + junit │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ sonar_scan       │
+│ needs unit_tests │
+│ report-only now  │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ kaniko_build     │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ trivy_scan       │
+└──────────────────┘
+</code></pre>
+<p>CE merge-blocking mechanism:</p>
+<pre><code class="language-text">Protected main branch
+  + Pipelines must succeed
+  + MR pipeline includes gitleaks/lint/tests
+  + main pipeline includes sonar/kaniko/trivy/deploy gates
+</code></pre>
+<p>Important nuance:</p>
+<ul>
+<li>Gitleaks can block MR directly because it runs in MR pipeline.</li>
+<li>SonarQube CE, if run only on main/tag, does not block MR directly.</li>
+<li>To make Sonar block MR, you need either disposable MR project keys or local pre-merge quality checks.</li>
+</ul>
+<p>Recommended Day 4 stance:</p>
+<pre><code class="language-text">MR blocking:
+  Gitleaks + lint + unit tests + coverage threshold local
+
+Main/promotion blocking:
+  SonarQube quality gate + Trivy + deploy manual gate
+</code></pre>
+<hr />
+<h2>3.5 Quality gate wait vs report-only</h2>
+<h3>Report-only</h3>
+<pre><code class="language-yaml">sonar_scan:
+  allow_failure: true
+</code></pre>
+<p>Use when:</p>
+<ul>
+<li>onboarding</li>
+<li>noisy rules</li>
+<li>unstable Sonar server</li>
+<li>baseline not set</li>
+</ul>
+<h3>Hard gate</h3>
+<pre><code class="language-yaml">sonar_scan:
+  allow_failure: false
+</code></pre>
+<p>Use when:</p>
+<ul>
+<li>gate conditions stable</li>
+<li>triage process exists</li>
+<li>false positives managed</li>
+<li>Sonar availability acceptable</li>
+</ul>
+<h3>Quality gate wait</h3>
+<pre><code class="language-bash">-Dsonar.qualitygate.wait=true
+</code></pre>
+<p>Meaning:</p>
+<pre><code class="language-text">Scanner submits analysis
+   │
+   ▼
+Waits for Compute Engine processing
+   │
+   ▼
+Checks Quality Gate status
+   │
+   ├── OK → exit 0
+   └── FAIL → exit non-zero
+</code></pre>
+<p>Without wait:</p>
+<pre><code class="language-text">Scanner submits analysis and exits
+CI job may pass even if gate later fails
+</code></pre>
+<p>So for gating, wait is essential.</p>
+<hr />
+<h2>3.6 Anti-patterns</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Why bad</th>
+<th>Better pattern</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quality gate hard block from day 1</td>
+<td>Team revolts, noise blocks delivery</td>
+<td>Report-only → baseline → hard gate</td>
+</tr>
+<tr>
+<td>Sonar admin token in CI</td>
+<td>Full server compromise if leaked</td>
+<td>Project-scoped token</td>
+</tr>
+<tr>
+<td>Scanning generated/build dirs</td>
+<td>False positives, slow analysis</td>
+<td><code>sonar.exclusions</code></td>
+</tr>
+<tr>
+<td>Wrong coverage report path</td>
+<td>0% coverage, gate fails incorrectly</td>
+<td>Verify artifact path and Sonar property</td>
+</tr>
+<tr>
+<td>Expect CE to comment on MRs</td>
+<td>Feature not available</td>
+<td>Gate via pipeline, triage in Sonar UI</td>
+</tr>
+<tr>
+<td>Secrets pasted into CI logs</td>
+<td>Leak spreads into job logs</td>
+<td><code>--redact</code>, masked variables, no debug echo</td>
+</tr>
+<tr>
+<td>Running Gitleaks only on MR diff</td>
+<td>Misses historical secrets</td>
+<td>Scheduled full-history scans</td>
+</tr>
+<tr>
+<td>Allowlisting real secrets</td>
+<td>Live credential remains</td>
+<td>Rotate first, then narrow allowlist only for fake/test</td>
+</tr>
+<tr>
+<td>Sonar on every MR with same project key in CE</td>
+<td>Branch pollution/confusing results</td>
+<td>Main/tag Sonar or disposable MR keys</td>
+</tr>
+<tr>
+<td>Using total smell count as gate</td>
+<td>Legacy debt demotivates</td>
+<td>New-code metrics</td>
+</tr>
+<tr>
+<td><code>latest</code> scanner/gitleaks images</td>
+<td>Non-reproducible pipelines</td>
+<td>Pin versions, mirror internally</td>
+</tr>
+<tr>
+<td>Remote config fetched at runtime without pinning</td>
+<td>Air-gap/supply-chain trap</td>
+<td>Internal pinned config/image</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>✅ Topic 3 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Gitleaks day-1 hard gate; SonarQube report-only first.</li>
+<li>CE Sonar cannot decorate MRs natively; gate via pipeline or use local pre-merge checks.</li>
+<li><code>sonar.qualitygate.wait=true</code> turns Sonar gate result into CI pass/fail.</li>
+<li>Required variables contract keeps templates usable: <code>SONAR_PROJECT_KEY</code>, <code>SONAR_TOKEN</code>, <code>unit_tests</code> job.</li>
+<li>New-code metrics are the sane gate; total legacy debt is noise.</li>
+<li>Template images pinned; no <code>latest</code>.</li>
+<li>Secrets in findings must be redacted; real secrets rotated before cleanup.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. SonarQube report-only se hard gate kaise karoge?</strong>
+Pehle <code>allow_failure: true</code>, baseline/triage, phir <code>allow_failure: false</code> aur <code>sonar.qualitygate.wait=true</code>.</p>
+<p><strong>Q2. CE mein MR Sonar comments kyun nahi? Alternative?</strong>
+Branch analysis/MR decoration paid. Alternative: pipeline gate + Sonar UI triage + local pre-merge checks.</p>
+<p><strong>Q3. <code>unit_tests</code> job Sonar template ke liye kyun important?</strong>
+Sonar ko coverage artifact chahiye. Standard job name contract simplifies template reuse.</p>
+<p><strong>Q4. Gitleaks ko Sonar se pehle kyun rakhte hain?</strong>
+Secret leak expensive build/push se pehle block karna fail-fast security pattern hai.</p>
+<p><strong>Q5. Legacy repo mein quality gate kaise introduce karoge?</strong>
+New-code only, report-only first, allowlist/baseline temporary, triage ownership, then hard gate.</p>
+<hr />
+<h1>🎯 Top 5 Interview Gotchas for Day 4</h1>
+<h2>Gotcha 1: SonarQube CE does not give you native MR decoration</h2>
+<p>Junior assumption:</p>
+<pre><code class="language-text">Sonar will comment on GitLab MR automatically
+</code></pre>
+<p>CE reality:</p>
+<pre><code class="language-text">No branch analysis
+No MR decoration
+No native PR comments
+</code></pre>
+<p>Correct answer:</p>
+<blockquote>
+<p>On CE, use Sonar as a pipeline gate on main/tag and triage in Sonar UI. For MR feedback, use fast local checks: lint, tests, coverage thresholds, Gitleaks.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 2: Coverage 0% is usually an artifact/path problem, not a test problem</h2>
+<p>Symptoms:</p>
+<pre><code class="language-text">Tests pass
+Sonar says coverage 0%
+</code></pre>
+<p>Common causes:</p>
+<ul>
+<li>coverage file not generated</li>
+<li>artifact not uploaded</li>
+<li>Sonar job did not download artifact</li>
+<li>property path wrong</li>
+<li>path case/relative path mismatch</li>
+</ul>
+<p>Java:</p>
+<pre><code class="language-text">sonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+</code></pre>
+<p>Python:</p>
+<pre><code class="language-text">sonar.python.coverage.reportPaths=coverage.xml
+</code></pre>
+<p>Debug:</p>
+<pre><code class="language-yaml">script:
+  - ls -la
+  - find . -name &quot;coverage.xml&quot; -o -name &quot;jacoco.xml&quot;
+</code></pre>
+<p>But do not leave <code>ls -la</code> in production templates; use temporary debug job.</p>
+<hr />
+<h2>Gotcha 3: Gitleaks <code>--redact</code> protects logs, not your incident response</h2>
+<p>Redaction prevents secret value in report/logs, but if finding is real:</p>
+<pre><code class="language-text">rotate first
+</code></pre>
+<p>Allowlisting a real secret is not remediation.</p>
+<hr />
+<h2>Gotcha 4: Quality gate on total code is vanity; gate on new code</h2>
+<p>Bad:</p>
+<pre><code class="language-text">Fail if total code smells &gt; 1000
+</code></pre>
+<p>Good:</p>
+<pre><code class="language-text">Fail if new code coverage &lt; 80%
+Fail if new vulnerabilities &gt; 0
+Fail if new duplicated lines &gt; 3%
+</code></pre>
+<p>Clean-as-you-code is the only scalable legacy strategy.</p>
+<hr />
+<h2>Gotcha 5: Protected Sonar token + MR pipeline = empty variable trap</h2>
+<p>If <code>SONAR_TOKEN</code> is protected:</p>
+<pre><code class="language-text">MR pipeline does not receive it
+</code></pre>
+<p>So if your <code>sonar_scan</code> runs on MR pipelines, it fails with missing token.</p>
+<p>Options:</p>
+<ol>
+<li>Run Sonar only on protected main/tag pipelines.</li>
+<li>Use unprotected low-privilege token for MR temporary projects, accept risk.</li>
+<li>Do MR quality checks locally without Sonar.</li>
+</ol>
+<p>For CE, option 1 or 3 is usually cleanest.</p>
+<hr />
+<h1>🧪 30–45 Minute Lab Exercise</h1>
+<p>Goal:</p>
+<ol>
+<li>Plant fake AWS-style secret.</li>
+<li>Watch Gitleaks fail pipeline.</li>
+<li>Remediate correctly: allowlist fake vs treat real secret.</li>
+<li>Wire SonarQube for one app, Python recommended.</li>
+<li>Deliberately break quality gate.</li>
+<li>Restore.</li>
+</ol>
+<hr />
+<h2>Part A — Gitleaks hard gate lab</h2>
+<h3>Step 1: Ensure template is available</h3>
+<p>In <code>platform/ci-templates</code>, commit <code>templates/gitleaks.yml</code> from Topic 1.</p>
+<p>Tag it:</p>
+<pre><code class="language-bash">git tag -a v0.4.0 -m &quot;gitleaks template&quot;
+git push origin v0.4.0
+</code></pre>
+<p>Consumer app <code>.gitlab-ci.yml</code>:</p>
+<pre><code class="language-yaml">include:
+  - project: platform/ci-templates
+    ref: v0.4.0
+    file: templates/gitleaks.yml
+</code></pre>
+<p>Push to a branch and open MR.</p>
+<p>Expected:</p>
+<pre><code class="language-text">gitleaks_gate runs in .pre
+needs []
+MR pipeline fails if secret found
+</code></pre>
+<hr />
+<h3>Step 2: Plant fake AWS-style key</h3>
+<p>Create file:</p>
+<pre><code class="language-bash">mkdir -p labs
+cat &gt; labs/aws-fake.env &lt;&lt;'EOF'
+# FAKE credentials for lab only
+AWS_ACCESS_KEY_ID=AKIAFAKEFAKEFAKEFAKE
+AWS_SECRET_ACCESS_KEY=FAKEfakeFAKEfakeFAKEfake1234567890
+EOF
+
+git add labs/aws-fake.env
+git commit -m &quot;chore: add fake aws config for lab&quot;
+git push origin HEAD
+</code></pre>
+<p>Observe pipeline:</p>
+<pre><code class="language-text">gitleaks_gate failed
+artifact gitleaks.json uploaded
+secret redacted in report if --redact worked
+</code></pre>
+<p>If not detected, adjust fake key to match default AWS access key pattern more clearly, but keep obviously fake:</p>
+<pre><code class="language-text">AKIA + 16 uppercase alphanumeric chars
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-text">AKIAFAKEFAKEFAKEFAKE
+</code></pre>
+<hr />
+<h3>Step 3: Remediate as if fake</h3>
+<p>Because this is a lab fake, allowlist narrowly.</p>
+<p>Create <code>.gitleaks.toml</code>:</p>
+<pre><code class="language-toml">title = &quot;App Gitleaks Config&quot;
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = &quot;Lab fake credentials&quot;
+paths = [
+  '''labs/aws-fake\.env''',
+]
+regexes = [
+  '''AKIAFAKEFAKEFAKEFAKE''',
+]
+stopwords = [
+  &quot;FAKE&quot;,
+]
+</code></pre>
+<p>Commit:</p>
+<pre><code class="language-bash">git add .gitleaks.toml
+git commit -m &quot;chore(gitleaks): allowlist lab fake credentials&quot;
+git push
+</code></pre>
+<p>Pipeline should pass.</p>
+<p>Now understand: in real life, if this were a real AWS key:</p>
+<pre><code class="language-text">1. Rotate AWS key immediately
+2. Revoke old key
+3. Audit CloudTrail/IAM usage
+4. Remove file from code
+5. Purge history if committed
+6. Then allowlist only if needed for non-secret pattern
+</code></pre>
+<hr />
+<h3>Step 4: Optional history cleanup practice</h3>
+<p>If you want to see history issue:</p>
+<pre><code class="language-bash">git log --all --full-history -- labs/aws-fake.env
+</code></pre>
+<p>Even after deleting file in new commit, old commit may still exist locally.</p>
+<p>For real cleanup, tools like <code>git filter-repo</code> or BFG can rewrite history, but require force-push and team coordination. In lab, do not force-push shared branches unless isolated.</p>
+<hr />
+<h2>Part B — SonarQube Python lab</h2>
+<p>Choose Python FastAPI app because setup lighter than Maven/Jacoco.</p>
+<h3>Step 1: SonarQube project create</h3>
+<p>Browser:</p>
+<pre><code class="language-text">http://sonarqube:9000
+</code></pre>
+<p>First login:</p>
+<pre><code class="language-text">admin/admin
+</code></pre>
+<p>Immediately change admin password.</p>
+<p>Create project:</p>
+<pre><code class="language-text">Project key: fastapi-demo
+Display name: FastAPI Demo
+</code></pre>
+<p>Generate project analysis token:</p>
+<pre><code class="language-text">Project Settings → Analysis Token
+Name: gitlab-ci-analysis
+</code></pre>
+<p>Copy token.</p>
+<hr />
+<h3>Step 2: GitLab CI/CD variables</h3>
+<p>Project → Settings → CI/CD → Variables:</p>
+<pre><code class="language-text">Key: SONAR_PROJECT_KEY
+Value: fastapi-demo
+Type: Variable
+Protect: no
+Mask: no
+
+Key: SONAR_TOKEN
+Value: squ_xxxxxxxx
+Type: Variable
+Protect: yes
+Mask: yes
+</code></pre>
+<p>Why protected token?</p>
+<p>Because Sonar job will run on protected main branch.</p>
+<hr />
+<h3>Step 3: Add Sonar config to app</h3>
+<p>Create <code>sonar-project.properties</code>:</p>
+<pre><code class="language-properties">sonar.sources=app
+sonar.tests=tests
+sonar.python.coverage.reportPaths=coverage.xml
+sonar.sourceEncoding=UTF-8
+sonar.exclusions=**/migrations/**,**/generated/**,**/vendor/**
+</code></pre>
+<p>Ensure app structure:</p>
+<pre><code class="language-text">app/
+  __init__.py
+  main.py
+tests/
+  test_main.py
+requirements.txt
+</code></pre>
+<hr />
+<h3>Step 4: Ensure <code>unit_tests</code> job exists</h3>
+<p>Consumer <code>.gitlab-ci.yml</code>:</p>
+<pre><code class="language-yaml">include:
+  - project: platform/ci-templates
+    ref: v0.4.0
+    file:
+      - templates/gitleaks.yml
+      - templates/sonarqube.yml
+
+stages:
+  - .pre
+  - test
+  - quality
+
+unit_tests:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    PIP_CACHE_DIR: &quot;$CI_PROJECT_DIR/.cache/pip&quot;
+  cache:
+    key:
+      prefix: pip-${CI_JOB_NAME}
+      files:
+        - requirements.txt
+    paths:
+      - $CI_PROJECT_DIR/.cache/pip
+  script:
+    - python -m pip install -r requirements.txt pytest pytest-cov
+    - mkdir -p reports
+    - pytest -q --cov=app --cov-report=xml --junitxml=reports/junit-python.xml
+  artifacts:
+    when: always
+    paths:
+      - coverage.xml
+      - reports/junit-python.xml
+    reports:
+      junit: reports/junit-python.xml
+    expire_in: 7 days
+</code></pre>
+<p>Make sure <code>main</code> is protected and pipeline runs on branch pipeline for main.</p>
+<p>Push to main or merge MR to main.</p>
+<p>Expected:</p>
+<pre><code class="language-text">unit_tests produces coverage.xml
+sonar_scan downloads artifact
+scanner submits analysis
+Sonar UI shows project
+quality gate status visible
+</code></pre>
+<hr />
+<h3>Step 5: Deliberately break quality gate</h3>
+<p>Option 1: add untested code.</p>
+<p>Create:</p>
+<pre><code class="language-python"># app/untested.py
+def risky_calculation(x):
+    if x &gt; 10:
+        return x * 2
+    elif x &gt; 5:
+        return x + 1
+    else:
+        return 0
+</code></pre>
+<p>Do not add tests.</p>
+<p>Commit to main:</p>
+<pre><code class="language-bash">git add app/untested.py
+git commit -m &quot;feat: add untested calculation&quot;
+git push origin main
+</code></pre>
+<p>If quality gate has new coverage &lt; 80% fail, <code>sonar_scan</code> should fail once gate is hard. But in report-only template, <code>allow_failure: true</code>, so pipeline may still pass.</p>
+<p>To see failure, temporarily override:</p>
+<pre><code class="language-yaml">sonar_scan:
+  extends: .sonar-base
+  allow_failure: false
+</code></pre>
+<p>Now pipeline fails.</p>
+<p>Option 2: change Sonar quality gate threshold to impossible:</p>
+<pre><code class="language-text">Project Settings → Quality Gates → custom gate
+New Code Coverage &gt;= 99%
+</code></pre>
+<p>Then push small untested change.</p>
+<hr />
+<h3>Step 6: Restore</h3>
+<p>Add test:</p>
+<pre><code class="language-python"># tests/test_untested.py
+from app.untested import risky_calculation
+
+def test_risky_calculation():
+    assert risky_calculation(0) == 0
+    assert risky_calculation(6) == 7
+    assert risky_calculation(11) == 22
+</code></pre>
+<p>Commit:</p>
+<pre><code class="language-bash">git add tests/test_untested.py
+git commit -m &quot;test: cover risky calculation&quot;
+git push origin main
+</code></pre>
+<p>Restore gate threshold if changed.</p>
+<p>Pipeline passes.</p>
+<hr />
+<h1>🧠 Day 4 Final Mental Model</h1>
+<pre><code class="language-text">Gitleaks = secret containment
+  - history scan
+  - fail fast
+  - redact
+  - rotate first
+
+SonarQube CE = quality visibility + main-branch gate
+  - no MR decoration
+  - no branch analysis reliance
+  - quality profile = rules
+  - quality gate = pass/fail
+  - new code &gt; total debt
+
+GitLab CE = enforcement via pipeline status
+  - protected branches
+  - pipelines must succeed
+  - manual jobs
+  - protected variables
+</code></pre>
+<p>Production pattern:</p>
+<pre><code class="language-text">MR:
+  gitleaks hard gate
+  lint
+  unit tests
+  local coverage threshold
+
+Main:
+  sonar_scan report-only → hard gate
+  kaniko build
+  trivy scan
+  deploy-dev
+
+Tag:
+  promotion gate
+  deploy-stage/prod manual
+</code></pre>
+<p>Save karne layak one-liner:</p>
+<blockquote>
+<p>Gitleaks protects secrets from entering/promoting; SonarQube CE protects code quality on main; GitLab CE enforces both through pipeline status, not premium MR decorations.</p>
+</blockquote>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-4-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>

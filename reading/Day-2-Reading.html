@@ -1,0 +1,2524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📘 Day 2 Reading — GitLab CI/CD Core, Platform Structure &amp; First Real Pipeline</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 2 Guide </div>
+  <h1>📘 Day 2 Reading — GitLab CI/CD Core, Platform Structure &amp; First Real Pipeline</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>📘 Day 2 Reading — GitLab CI/CD Core, Platform Structure &amp; First Real Pipeline</h1>
+<blockquote>
+<p>Saved for future reference. Citation-safe: no numeric reference IDs.
+Variable precedence and job states are <strong>version-sensitive</strong> — verify against your GitLab CE version.
+For formal traceability, check official GitLab docs by page title:
+<code>CI/CD variables</code> · <code>Caching in GitLab CI/CD</code> · <code>Merge request pipelines</code> · <code>Protected branches</code> · <code>Container registry</code> · <code>CI Lint API</code> · <code>Runners</code> · <code>Groups and subgroups</code></p>
+</blockquote>
+<hr />
+<h2>📑 Table of Contents</h2>
+<ul>
+<li><strong>TOPIC 1 — GitLab CI/CD Core: Deep Dive</strong>
+<ul>
+<li>1.1 Pipeline Anatomy — Stages, Jobs, Sidekiq, Job States</li>
+<li>1.2 <code>.gitlab-ci.yml</code> Resolution Order &amp; Include Internals</li>
+<li>1.3 Variables &amp; Precedence Hierarchy</li>
+<li>1.4 Artifacts vs Cache</li>
+</ul>
+</li>
+<li><strong>TOPIC 2 — GitLab Groups, Subgroups &amp; Project Structure for Platform Teams</strong>
+<ul>
+<li>2.1 Group → Subgroup → Project Hierarchy</li>
+<li>2.2 Runner Scope — Instance vs Group vs Project</li>
+<li>2.3 CI/CD Variable Inheritance — Secret Kahan Rakhein?</li>
+<li>2.4 Container Registry Path Mapping &amp; Promotion</li>
+<li>2.5 Protected Branches, Environments, Approvals — CE Reality</li>
+<li>2.6 CI/CD Job Token Allowlist</li>
+</ul>
+</li>
+<li><strong>TOPIC 3 — Writing Your First Real Pipeline</strong>
+<ul>
+<li>3.1 Minimal Working Pipeline Anatomy</li>
+<li>3.2 Pipeline Triggers &amp; Duplicate Pipelines</li>
+<li>3.3 Maven / Spring Boot Pipeline</li>
+<li>3.4 Python FastAPI / pip Pipeline</li>
+<li>3.5 <code>gitlab-ci.yml</code> Validation &amp; Linting</li>
+</ul>
+</li>
+<li><strong>🎯 Final: Top 5 Interview Gotchas</strong></li>
+<li><strong>🧠 Mental Model — One-Slide Version</strong></li>
+<li><strong>🛠️ 30-Minute Lab Exercise After Commute</strong></li>
+</ul>
+<hr />
+<p><strong>Assumptions (final decisions):</strong></p>
+<ul>
+<li>Self-hosted <strong>GitLab CE</strong> + built-in Container Registry</li>
+<li>16GB VM, resource-optimized</li>
+<li>GitLab Runner with Docker executor on custom network <code>devsecops-net</code></li>
+<li>Trunk-based development</li>
+<li>&quot;Build Once, Promote Anywhere&quot;</li>
+<li>Python FastAPI + Java Spring Boot/Maven</li>
+<li>Kaniko + multi-stage Dockerfiles + cache</li>
+<li>Future: 3 kind clusters for <code>dev</code>, <code>stage</code>, <code>prod</code>, Vault JWT/OIDC later</li>
+</ul>
+<p>Day 1 topics — Git internals, Omnibus architecture, Runner executors, Docker networking traps — are NOT repeated here.</p>
+<hr />
+<h1>📘 TOPIC 1 — GitLab CI/CD Core: Deep Dive</h1>
+<h2>1.1 Pipeline Anatomy — Stages, Jobs, Pipelines, Sidekiq, Job States</h2>
+<p>GitLab CI ka mental model simple lagta hai, lekin internally ye ek <strong>state machine + DAG compiler + background job system</strong> hai.</p>
+<pre><code class="language-text">.gitlab-ci.yml
+      │
+      ▼
+Pipeline definition
+      │
+      ├── Stage: lint
+      │     ├── Job: ruff
+      │     └── Job: checkstyle
+      │
+      ├── Stage: test
+      │     ├── Job: pytest
+      │     └── Job: mvn-test
+      │
+      ├── Stage: build
+      │     └── Job: kaniko-build
+      │
+      └── Stage: deploy
+            ├── Job: deploy-dev
+            └── Job: deploy-prod
+</code></pre>
+<h3>Core objects</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Kya hai</th>
+<th>Execution meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Ek commit/ref ke liye resolved CI configuration ka run instance</td>
+<td>Pipeline ek DAG/graph banta hai</td>
+</tr>
+<tr>
+<td><strong>Stage</strong></td>
+<td>Jobs ka ordering bucket</td>
+<td>Same stage ke jobs usually parallel chalte hain</td>
+</tr>
+<tr>
+<td><strong>Job</strong></td>
+<td>Smallest executable unit, Runner pe run hota hai</td>
+<td>Job ka apna <code>script</code>, <code>image</code>, <code>rules</code>, <code>cache</code>, <code>artifacts</code> hota hai</td>
+</tr>
+<tr>
+<td><strong>needs</strong></td>
+<td>Job-level dependency, stage ordering ko bypass kar sakta hai</td>
+<td>Faster DAG, lekin galat use se pipeline creation fail ho sakta hai</td>
+</tr>
+<tr>
+<td><strong>workflow</strong></td>
+<td>Pipeline-level rule engine</td>
+<td>Decide karta hai pipeline banega ya nahi</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Push se pipeline creation tak internal flow</h3>
+<p>Day 1 ka context: <code>git push</code> Gitaly tak jata hai. Uske baad CI side mein kya hota hai:</p>
+<pre><code class="language-text">Developer git push
+        │
+        ▼
+Gitaly receives refs/objects
+        │
+        ▼
+Post-receive / pipeline creation request
+        │
+        ▼
+Sidekiq background worker
+        │
+        ├── Resolve .gitlab-ci.yml
+        ├── Resolve includes
+        ├── Validate GitLab CI schema
+        ├── Apply workflow:rules
+        ├── Apply job rules
+        ├── Build DAG
+        └── Insert pipeline/job records into PostgreSQL
+        │
+        ▼
+Jobs become created/pending/preparing/waiting_for_resource depending on state
+        │
+        ▼
+GitLab Runner long-polls and picks eligible jobs
+</code></pre>
+<p>Sidekiq GitLab ka background job processor hai. Pipeline creation, notifications, webhooks, repository housekeeping jaise async kaam Sidekiq handle karta hai. CI pipeline start karna bhi isi background system ka part hai.</p>
+<h3>Job states — corrected and more complete</h3>
+<p>Modern GitLab mein job states sirf <code>pending → running → success/failed</code> nahi hain. Kuch transitional states bhi dikhai de sakte hain, especially newer versions/API/UI mein.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+<th>Practical interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>created</code></td>
+<td>Job record bana hai, lekin abhi fully ready/enqueued nahi</td>
+<td>Server-side creation/transition pending ho sakta hai</td>
+</tr>
+<tr>
+<td><code>pending</code></td>
+<td>Job runner ke lene ke liye ready hai</td>
+<td>Runner poll karke utha sakta hai</td>
+</tr>
+<tr>
+<td><code>preparing</code></td>
+<td>Job prepare ho raha hai, example resources/setup</td>
+<td>Transitional state; version/executor dependent</td>
+</tr>
+<tr>
+<td><code>waiting_for_resource</code></td>
+<td>Job kisi resource/runner/quota/condition ka wait kar raha hai</td>
+<td>Runner capacity, tags, environment, approvals, etc.</td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td>Runner job execute kar raha hai</td>
+<td>Logs stream ho rahe hain</td>
+</tr>
+<tr>
+<td><code>canceling</code></td>
+<td>Cancel request aaya hai, lekin job abhi fully stop nahi hua</td>
+<td>Transitional state</td>
+</tr>
+<tr>
+<td><code>success</code></td>
+<td>Job pass</td>
+<td>Exit code 0</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>Job fail</td>
+<td>Non-zero exit ya script failure</td>
+</tr>
+<tr>
+<td><code>canceled</code></td>
+<td>Job cancel ho gaya</td>
+<td>Manual cancel/pipeline cancel</td>
+</tr>
+<tr>
+<td><code>skipped</code></td>
+<td>Job pipeline mein include nahi hua ya prerequisite skip</td>
+<td>Rules/needs/dependencies</td>
+</tr>
+<tr>
+<td><code>manual</code></td>
+<td>Job manual trigger ka wait kar raha hai</td>
+<td><code>when: manual</code></td>
+</tr>
+<tr>
+<td><code>scheduled</code></td>
+<td>Future time pe run hone wala delayed job</td>
+<td>Schedule/delayed triggers</td>
+</tr>
+</tbody>
+</table></div>
+<p>Important caveat:</p>
+<blockquote>
+<p>Exact state names aur UI visibility GitLab version, executor, API endpoint, aur feature flags pe depend kar sakti hai.
+Isliye debug karte waqt sirf UI badge dekh ke conclude mat kar; job details, Runner logs, Sidekiq queues, aur API status dekho.</p>
+</blockquote>
+<h3>Common state confusion</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely layer</th>
+<th>Debug direction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Job stuck in <code>created</code></td>
+<td>GitLab server-side pipeline/job creation or transition</td>
+<td>Sidekiq queue, PostgreSQL, Redis, GitLab Rails logs</td>
+</tr>
+<tr>
+<td>Job stuck in <code>pending</code></td>
+<td>Runner eligibility/pickup</td>
+<td>Runner online? tags match? concurrency full? network?</td>
+</tr>
+<tr>
+<td>Job stuck in <code>waiting_for_resource</code></td>
+<td>Resource/runner/environment/approval constraint</td>
+<td>Runner capacity, protected environment, approval, Kubernetes quota</td>
+</tr>
+<tr>
+<td>Job <code>running</code> but no logs</td>
+<td>Runner-log streaming issue</td>
+<td>Runner config, GitLab API reachability, trace upload</td>
+</tr>
+<tr>
+<td>Job <code>failed</code> instantly</td>
+<td>Image pull/script/env issue</td>
+<td>Job image, variables, network, Docker executor config</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Production pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Why it bites</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Pending = Runner down&quot;</td>
+<td>Pending ka reason runner bhi ho sakta hai, config/tags/concurrency bhi</td>
+<td>Runner status + job tags + concurrency check</td>
+</tr>
+<tr>
+<td>Overusing <code>needs</code></td>
+<td>DAG invalid ho sakta hai agar needed job rules se exclude ho gaya</td>
+<td><code>needs</code> ko stable jobs pe use karo</td>
+</tr>
+<tr>
+<td>Assuming stage strictly sequential</td>
+<td><code>needs</code> aur manual jobs ordering change kar sakte hain</td>
+<td>Pipeline graph dekho, stage list ke bharose mat jao</td>
+</tr>
+<tr>
+<td>Ignoring Sidekiq</td>
+<td>Server-side pipeline creation fail ho sakta hai</td>
+<td>Self-hosted GitLab pe Sidekiq queues monitor karo</td>
+</tr>
+<tr>
+<td>Treating transitional states as errors</td>
+<td><code>preparing</code>, <code>waiting_for_resource</code>, <code>canceling</code> normal ho sakte hain</td>
+<td>Timeout + logs + resource availability dekho</td>
+</tr>
+</tbody>
+</table></div>
+<h3>✅ Topic 1.1 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: Pipeline creation mein Sidekiq ka role kya hai?</strong>
+Sidekiq background worker push ke baad CI config resolve karke pipeline/job records create karta hai aur state transitions drive karta hai.</p>
+<p><strong>Q: <code>created</code> aur <code>pending</code> mein difference?</strong>
+<code>created</code> ka matlab job record exist karta hai lekin abhi fully ready/enqueued nahi. <code>pending</code> ka matlab job runner ke pickup ke liye ready hai.</p>
+<p><strong>Q: Job stuck in <code>created</code> — Runner problem hai?</strong>
+Zaroori nahi. Ye GitLab server-side Sidekiq/DB/Redis transition issue bhi ho sakta hai.</p>
+<p><strong>Q: Modern GitLab mein additional job states kaun se hain?</strong>
+Examples: <code>preparing</code>, <code>waiting_for_resource</code>, <code>canceling</code>. Exact availability version-dependent hai.</p>
+<hr />
+<h2>1.2 <code>.gitlab-ci.yml</code> Resolution Order &amp; Include Internals</h2>
+<p>GitLab pipeline create karne se pehle configuration resolve karta hai. Ye resolution order samajhna bohot important hai, kyunki &quot;YAML locally valid&quot; ka matlab &quot;GitLab pipeline valid&quot; nahi hota.</p>
+<pre><code class="language-text">1. Determine CI config path
+   default: .gitlab-ci.yml
+   custom: Project Settings &gt; CI/CD &gt; CI/CD configuration file
+   visible inside jobs as CI_CONFIG_PATH
+
+2. Fetch top-level config from repository at pipeline SHA
+
+3. Resolve include:
+   - local
+   - project
+   - remote
+   - template
+
+4. Merge included configuration with top-level configuration
+
+5. Apply workflow:rules
+
+6. Validate GitLab CI schema
+
+7. Apply job rules and build DAG
+
+8. Create pipeline/job records
+</code></pre>
+<h3>CI config path</h3>
+<p>Default expectation:</p>
+<pre><code class="language-text">.gitlab-ci.yml at repository root
+</code></pre>
+<p>Custom path possible:</p>
+<pre><code class="language-text">Project Settings &gt; CI/CD &gt; General pipelines &gt; CI/CD configuration file
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-text">.gitlab/ci/main.yml
+</code></pre>
+<p>Inside pipeline, predefined variable:</p>
+<pre><code class="language-yaml">script:
+  - echo &quot;Config path: $CI_CONFIG_PATH&quot;
+</code></pre>
+<h3>Include types</h3>
+<pre><code class="language-yaml">include:
+  - local: '.gitlab/ci/common.yml'
+  - project: 'platform/ci/templates'
+    ref: main
+    file: 'maven.yml'
+  - remote: 'https://gitlab.example.com/platform/ci/raw/main/security.yml'
+  - template: 'Security/Container-Scanning.gitlab-ci.yml'
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Include type</th>
+<th>Source</th>
+<th>Common use</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>local</code></td>
+<td>Same repository</td>
+<td>Split monolithic YAML</td>
+<td>Path/ref mistakes</td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>Another GitLab project</td>
+<td>Shared platform templates</td>
+<td>Permission/include resolution</td>
+</tr>
+<tr>
+<td><code>remote</code></td>
+<td>HTTP(S) URL</td>
+<td>External YAML</td>
+<td>Availability, trust, injection risk</td>
+</tr>
+<tr>
+<td><code>template</code></td>
+<td>GitLab built-in templates</td>
+<td>Security, DAST, SAST, etc.</td>
+<td>Version/template availability</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Include evaluation order — important rule</h3>
+<p>Includes are resolved <strong>before jobs run</strong>, aur even before job-level variables are meaningful. Isliye:</p>
+<pre><code class="language-yaml">variables:
+  TEMPLATE_REF: main
+
+include:
+  - project: 'platform/ci/templates'
+    ref: $TEMPLATE_REF
+    file: 'maven.yml'
+</code></pre>
+<p>Ye pattern reliable nahi hai. Custom variables include resolution ke liye predictably available nahi hote.</p>
+<p>Kuch limited predefined variables include context mein use ho sakte hain, lekin custom project/group/YAML variables ko include fields mein expect karna classic mistake hai.</p>
+<h3>Merge behavior mental model</h3>
+<pre><code class="language-text">Top-level .gitlab-ci.yml
+        │
+        ├── includes processed
+        │
+        ▼
+Merged configuration
+        │
+        ├── duplicate mapping keys merged
+        ├── arrays usually replaced, not appended
+        └── top-level/local explicit config often wins
+</code></pre>
+<p>Practical rules:</p>
+<ol>
+<li>Same job name included aur top-level dono jagah ho toh merge/override behavior confusing ho sakta hai.</li>
+<li><code>rules</code> array merge nahi hoti; usually replacement scope wins.</li>
+<li>Include order matter kar sakta hai jab multiple includes same key override karte hain.</li>
+<li>Duplicate job names avoid karo; unique naming convention rakho.</li>
+<li><code>extends</code> se job templates reuse karo, lekin arrays ka merge behavior yaad rakho.</li>
+</ol>
+<p>Example:</p>
+<pre><code class="language-yaml">include:
+  - local: '.gitlab/ci/base.yml'
+
+test:
+  extends: .base-test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+</code></pre>
+<p>Yahan <code>rules</code> replace hoti hai, append nahi hoti.</p>
+<h3>&quot;Pipeline could not be created&quot; internally kya mean karta hai?</h3>
+<p>GitLab ko pipeline banane ke liye config resolve aur validate karna padta hai. Failure ke common internal reasons:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing config</td>
+<td><code>.gitlab-ci.yml</code> expected path pe nahi hai</td>
+</tr>
+<tr>
+<td>Custom path mismatch</td>
+<td>Settings mein <code>CI_CONFIG_PATH</code> galat file point kar raha hai</td>
+</tr>
+<tr>
+<td>YAML syntax issue</td>
+<td>Invalid indentation, tabs, malformed mapping</td>
+</tr>
+<tr>
+<td>GitLab schema issue</td>
+<td>Unknown keyword, job without <code>script</code>, invalid <code>stage</code></td>
+</tr>
+<tr>
+<td>Include resolution failure</td>
+<td>Remote 404, project permission denied, template unavailable</td>
+</tr>
+<tr>
+<td>Nested include limit</td>
+<td>Bahut zyada chained includes</td>
+</tr>
+<tr>
+<td>Invalid DAG</td>
+<td><code>needs</code> references job jo pipeline mein include nahi hua</td>
+</tr>
+<tr>
+<td>Duplicate/conflicting definitions</td>
+<td>Same job name multiple places mein unpredictable merge</td>
+</tr>
+<tr>
+<td>Unsupported variable in include</td>
+<td>Custom variable include <code>project/ref/file</code> mein use hua</td>
+</tr>
+<tr>
+<td>Mixed legacy syntax</td>
+<td><code>rules</code> aur <code>only/except</code> ka inconsistent mixing</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Include production pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Symptom</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Remote include unavailable</td>
+<td>Pipeline invalid/creation failed</td>
+<td>Trusted internal template project use karo; URL pinning</td>
+</tr>
+<tr>
+<td>Bot/user lacks permission for included project</td>
+<td>Works for admin, fails for scheduler/bot</td>
+<td>Include target project permission verify karo</td>
+</tr>
+<tr>
+<td><code>include:local</code> inside remote/template file</td>
+<td>Local path resolve nahi hota</td>
+<td>Remote/template files self-contained rakho</td>
+</tr>
+<tr>
+<td>Too many nested includes</td>
+<td>Hard to debug, limit risk</td>
+<td>Flat template structure; max 2-3 levels</td>
+</tr>
+<tr>
+<td>Duplicate job names</td>
+<td>Random job override</td>
+<td>Naming convention: <code>.python-test</code>, <code>maven-test</code>, etc.</td>
+</tr>
+<tr>
+<td>Custom variable in include</td>
+<td>Pipeline cannot be created</td>
+<td>Only supported predefined variables use karo</td>
+</tr>
+<tr>
+<td>Mixing <code>rules</code> and <code>only/except</code></td>
+<td>Confusing MR/branch behavior</td>
+<td>New pipelines mein only <code>rules</code> use karo</td>
+</tr>
+</tbody>
+</table></div>
+<h3>✅ Topic 1.2 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: Include kab evaluate hota hai?</strong>
+Pipeline creation time pe, jobs se pehle. Isliye job-level custom variables include ke liye reliable nahi hote.</p>
+<p><strong>Q: <code>include:remote</code> ka security risk kya hai?</strong>
+External URL se CI config aa sakti hai. Agar URL compromise ho ya permission model weak ho, toh pipeline logic change ho sakta hai.</p>
+<p><strong>Q: &quot;Pipeline could not be created&quot; ka common reason?</strong>
+Config missing, invalid schema, include resolution failure, invalid <code>needs</code>, duplicate job definitions, unsupported variable usage.</p>
+<p><strong>Q: <code>rules</code> merge hoti hai ya replace?</strong>
+Usually replace. Arrays merge nahi hoti. Isliye included <code>rules</code> ko top-level <code>rules</code> se override kiya ja sakta hai.</p>
+<hr />
+<h2>1.3 Variables &amp; Precedence Hierarchy</h2>
+<p>Variables GitLab CI ka sabse common production bug source hain. Ek hi variable name multiple places mein define ho sakta hai:</p>
+<ul>
+<li>Instance variables</li>
+<li>Group variables</li>
+<li>Subgroup variables</li>
+<li>Project variables</li>
+<li><code>.gitlab-ci.yml</code> global variables</li>
+<li>Job variables</li>
+<li>dotenv reports</li>
+<li>Pipeline trigger variables</li>
+<li>Manual job variables</li>
+<li>Policy variables, if enabled</li>
+</ul>
+<h3>Practical precedence model</h3>
+<p>Important caveat:</p>
+<blockquote>
+<p>Variable precedence GitLab version, instance settings, execution policies, scan policies, aur feature availability ke saath shift kar sakta hai.
+Apne self-hosted GitLab CE version pe actual behavior verify karo. Neeche diya gaya order ek practical architect model hai, absolute law nahi.</p>
+</blockquote>
+<p>Common highest-to-lowest pattern:</p>
+<pre><code class="language-text">Highest precedence
+  │
+  ├── Pipeline execution policy / scan execution policy variables, if used
+  ├── Manual job variables
+  ├── Pipeline variables: run pipeline form, schedule, API, trigger, downstream
+  ├── Project CI/CD variables from UI
+  ├── Group CI/CD variables, closest subgroup wins
+  ├── Instance CI/CD variables
+  ├── dotenv report variables
+  ├── Job-level variables in .gitlab-ci.yml
+  ├── Global variables in .gitlab-ci.yml
+  └── Predefined variables, mostly lowest; avoid overriding
+Lowest precedence
+</code></pre>
+<h3>Example: kaun jeetega?</h3>
+<pre><code class="language-yaml"># .gitlab-ci.yml
+variables:
+  APP_ENV: &quot;global-yaml&quot;
+
+build:
+  stage: build
+  variables:
+    APP_ENV: &quot;job-yaml&quot;
+  script:
+    - echo &quot;$APP_ENV&quot;
+</code></pre>
+<p>Case 1: Koi UI variable nahi
+Output:</p>
+<pre><code class="language-text">job-yaml
+</code></pre>
+<p>Reason: job-level YAML variable global YAML variable ko override karta hai.</p>
+<p>Case 2: Project UI mein <code>APP_ENV=project-ui</code> set hai
+Likely output:</p>
+<pre><code class="language-text">project-ui
+</code></pre>
+<p>Reason: project UI variable usually YAML variables ko outrank karta hai.</p>
+<p>Case 3: Group aur subgroup dono mein variable hai
+Closest subgroup wins.</p>
+<pre><code class="language-text">platform
+  APP_ENV=group-platform
+
+platform/apps
+  APP_ENV=subgroup-apps
+
+platform/apps/fastapi-service
+  no project variable
+</code></pre>
+<p>Effective value:</p>
+<pre><code class="language-text">subgroup-apps
+</code></pre>
+<h3>Variable types: masked, protected, file, regular</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Purpose</th>
+<th>Behavior</th>
+<th>Common trap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regular variable</td>
+<td>Plain env var</td>
+<td>Value available in job env</td>
+<td>Secret leak if logged</td>
+</tr>
+<tr>
+<td>Masked variable</td>
+<td>Hide value in job logs</td>
+<td>Logs mein redacted</td>
+<td>Minimum length and character constraints</td>
+</tr>
+<tr>
+<td>Protected variable</td>
+<td>Restrict to protected branches/tags</td>
+<td>Not available in normal feature branch or MR pipelines</td>
+<td>Prod secret expected in MR test</td>
+</tr>
+<tr>
+<td>File-type variable</td>
+<td>Value written to temp file</td>
+<td>Env var contains file path, not content</td>
+<td>Treating <code>$KUBECONFIG</code> as file content</td>
+</tr>
+<tr>
+<td>Environment-scoped variable</td>
+<td>Variable per environment</td>
+<td>Useful for deploy targets</td>
+<td>CE/paid tier limitations verify karo</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Masked variables</h3>
+<p>Masking ka matlab hai job logs mein value appear nahi hogi. Lekin masking <strong>access control nahi</strong> hai. Jo job variable access kar sakta hai, wo use print/transform/upload kar sakta hai unless network/artifact controls hain.</p>
+<p>Masking requirements practical points:</p>
+<ul>
+<li>Value usually minimum length requirement satisfy karni hoti hai, commonly 8 characters.</li>
+<li>Special characters ya unsupported formats masking fail kar sakte hain.</li>
+<li>Masking log redaction ke liye hai, secret storage policy nahi.</li>
+</ul>
+<p>Example:</p>
+<pre><code class="language-text">VAR_ACCESS_TOKEN=glpat-abcdef123456
+</code></pre>
+<p>Job log:</p>
+<pre><code class="language-text">VAR_ACCESS_TOKEN=[MASKED]
+</code></pre>
+<p>Lekin agar script:</p>
+<pre><code class="language-yaml">script:
+  - echo &quot;token is ${VAR_ACCESS_TOKEN:0:5}...&quot;
+</code></pre>
+<p>to partial value leak ho sakta hai.</p>
+<h3>Protected variables</h3>
+<p>Protected variable sirf protected branches aur protected tags ki pipelines mein available hota hai.</p>
+<p>Critical gotcha:</p>
+<blockquote>
+<p>Merge request pipelines ko protected variables nahi milte, even if MR target is <code>main</code> and <code>main</code> is protected.</p>
+</blockquote>
+<p>Isliye:</p>
+<pre><code class="language-yaml">test-mr:
+  script:
+    - echo &quot;$PROD_DB_PASSWORD&quot;
+</code></pre>
+<p>MR pipeline mein empty/unset ho sakta hai.</p>
+<p>Correct pattern:</p>
+<pre><code class="language-text">MR pipeline:
+  use dummy/test variables or non-secret defaults
+
+Branch pipeline on protected main:
+  use protected prod variables
+
+Tag pipeline on protected tag:
+  use protected release variables
+</code></pre>
+<h3>File-type variables</h3>
+<p>File-type variable ka value Runner ek temporary file mein likhta hai aur environment variable us file ka path deta hai.</p>
+<p>Example: kubeconfig</p>
+<p>GitLab UI:</p>
+<pre><code class="language-text">Key: DEV_KUBECONFIG
+Type: File
+Value:
+apiVersion: v1
+kind: Config
+...
+</code></pre>
+<p>Pipeline:</p>
+<pre><code class="language-yaml">deploy-dev:
+  image: bitnami/kubectl:latest
+  script:
+    - kubectl --kubeconfig &quot;$DEV_KUBECONFIG&quot; get pods
+</code></pre>
+<p>Wrong:</p>
+<pre><code class="language-yaml">script:
+  - echo &quot;$DEV_KUBECONFIG&quot; &gt; kubeconfig
+</code></pre>
+<p>Kyunki <code>$DEV_KUBECONFIG</code> content nahi, <strong>path</strong> hai.</p>
+<p>File-type use cases:</p>
+<ul>
+<li>kubeconfig</li>
+<li>SSH private key</li>
+<li>Maven <code>settings.xml</code></li>
+<li>Docker config.json</li>
+<li>service account JSON</li>
+<li>TLS cert/key bundles</li>
+</ul>
+<h3>Variable precedence bites — real production examples</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Symptom</th>
+<th>Root cause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prod secret protected, MR test fails</td>
+<td><code>PROD_DB_PASSWORD: unbound variable</code></td>
+<td>Protected variables MR pipelines mein nahi milte</td>
+</tr>
+<tr>
+<td>Developer changes YAML variable, old value persists</td>
+<td>Pipeline uses UI value</td>
+<td>Project UI variable YAML ko override karta hai</td>
+</tr>
+<tr>
+<td>Group variable expected, subgroup value used</td>
+<td>Unexpected config</td>
+<td>Closest subgroup wins</td>
+</tr>
+<tr>
+<td>Masked variable visible in logs</td>
+<td>Secret leak</td>
+<td>Value too short/special chars or partial expansion</td>
+</tr>
+<tr>
+<td>kubeconfig script fails</td>
+<td>kubectl cannot parse</td>
+<td>File-type variable path treated as content</td>
+</tr>
+<tr>
+<td>dotenv variable overrides intended job variable</td>
+<td>Weird runtime config</td>
+<td>dotenv reports can override lower-precedence variables</td>
+</tr>
+<tr>
+<td>Predefined variable overridden accidentally</td>
+<td>Pipeline behavior breaks</td>
+<td><code>CI_*</code> variables ko custom logic ke liye redefine mat karo</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Recommended secret placement strategy</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Secret type</th>
+<th>Scope</th>
+<th>Protection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Non-secret defaults</td>
+<td>Group YAML or group variables</td>
+<td>Unprotected</td>
+</tr>
+<tr>
+<td>Shared test credentials</td>
+<td>Group/subgroup</td>
+<td>Unprotected or masked</td>
+</tr>
+<tr>
+<td>SonarQube token</td>
+<td>Subgroup/group</td>
+<td>Masked</td>
+</tr>
+<tr>
+<td>Registry robot token</td>
+<td>Project/group</td>
+<td>Masked</td>
+</tr>
+<tr>
+<td>Prod DB password</td>
+<td>Project</td>
+<td>Protected + masked</td>
+</tr>
+<tr>
+<td>Prod kubeconfig</td>
+<td>Project</td>
+<td>Protected + file-type</td>
+</tr>
+<tr>
+<td>Vault/AppRole secret ID</td>
+<td>Project/environment</td>
+<td>Protected + masked, ideally short-lived</td>
+</tr>
+<tr>
+<td>Maven private repo password</td>
+<td>Project</td>
+<td>File-type settings.xml or masked variables</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p>Secrets ko jitna narrow scope possible ho, wahan rakho. Group-wide prod secret convenience deta hai lekin blast radius badhata hai.</p>
+</blockquote>
+<h3>✅ Topic 1.3 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: Variable precedence ka practical rule?</strong>
+Policy/manual/pipeline variables generally upar, phir project UI, group closest subgroup, instance, dotenv, job YAML, global YAML. Version-dependent hai, verify karo.</p>
+<p><strong>Q: Protected variable MR pipeline mein kyun nahi milta?</strong>
+Protected variables sirf protected branch/tag pipelines mein available hote hain. MR pipeline alag category hai.</p>
+<p><strong>Q: File-type variable ka env var kya contain karta hai?</strong>
+File ka path, content nahi.</p>
+<p><strong>Q: Masking ka limitation?</strong>
+Masking log redaction hai, access control nahi. Partial printing, transformation, artifact upload se leak ho sakta hai.</p>
+<p><strong>Q: Project UI variable vs YAML variable?</strong>
+Usually project UI variable YAML ko override karta hai.</p>
+<hr />
+<h2>1.4 Artifacts vs Cache — Guaranteed Output vs Best-Effort Optimization</h2>
+<p>Simple mantra:</p>
+<pre><code class="language-text">Artifacts = truth.
+Cache = speed.
+</code></pre>
+<p>Pipeline correctness artifacts pe depend karni chahiye, cache pe nahi.</p>
+<h3>Conceptual difference</h3>
+<pre><code class="language-text">ARTIFACT FLOW:
+Job produces file
+    │
+    ▼
+Uploaded to GitLab storage/object storage
+    │
+    ▼
+Downloaded by later jobs / available in UI / reports parsed
+    │
+    ▼
+Expected to exist if upload succeeded and not expired
+
+
+CACHE FLOW:
+Job restores dependency directory
+    │
+    ▼
+Runs faster if cache exists
+    │
+    ▼
+May upload updated cache
+    │
+    ▼
+Can be missing, stale, corrupted, purged, or overwritten
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Artifacts</th>
+<th>Cache</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Purpose</td>
+<td>Job outputs, reports, packages</td>
+<td>Dependency/package reuse</td>
+</tr>
+<tr>
+<td>Guarantee</td>
+<td>Expected output mechanism</td>
+<td>Best-effort optimization</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>GitLab server/object storage</td>
+<td>Runner local storage or distributed cache</td>
+</tr>
+<tr>
+<td>Between jobs</td>
+<td>Yes, via stage/needs/download</td>
+<td>Yes, via cache key</td>
+</tr>
+<tr>
+<td>UI download</td>
+<td>Yes</td>
+<td>Usually not primary</td>
+</tr>
+<tr>
+<td>Reports</td>
+<td>JUnit, coverage, security reports</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Failure behavior</td>
+<td>Missing artifact can break downstream</td>
+<td>Missing cache should only slow job</td>
+</tr>
+<tr>
+<td>Corruption risk</td>
+<td>Lower, but expiry/upload issues possible</td>
+<td>Higher: stale/race/corruption</td>
+</tr>
+<tr>
+<td>Use for <code>.m2/repository</code></td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Use for built JAR</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Use for test reports</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Cache keys</h3>
+<p>Cache key decide karta hai cache reuse ka scope.</p>
+<pre><code class="language-yaml">cache:
+  key:
+    prefix: maven-${CI_JOB_NAME}
+    files:
+      - pom.xml
+  paths:
+    - .m2/repository
+</code></pre>
+<p>Meaning:</p>
+<ul>
+<li><code>prefix</code>: logical namespace, example job name</li>
+<li><code>files</code>: content-based hash input, example <code>pom.xml</code></li>
+<li>Effective key roughly:</li>
+</ul>
+<pre><code class="language-text">maven-maven-test-&lt;hash-of-pom.xml&gt;
+</code></pre>
+<p>Lock/dependency file pe key base karna best practice hai:</p>
+<ul>
+<li>Maven: <code>pom.xml</code></li>
+<li>Python pip: <code>requirements.txt</code></li>
+<li>Poetry: <code>poetry.lock</code></li>
+<li>uv: <code>uv.lock</code> or <code>pyproject.toml</code> depending setup</li>
+<li>Node: <code>package-lock.json</code> / <code>yarn.lock</code></li>
+</ul>
+<h3>Cache policies</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Behavior</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pull-push</code></td>
+<td>Download cache at start, upload at end</td>
+<td>Default-ish for dependency install jobs</td>
+</tr>
+<tr>
+<td><code>pull</code></td>
+<td>Download only</td>
+<td>Test/build jobs that should not mutate cache</td>
+</tr>
+<tr>
+<td><code>push</code></td>
+<td>Upload only</td>
+<td>Specialized cache warmup jobs</td>
+</tr>
+</tbody>
+</table></div>
+<p>Example:</p>
+<pre><code class="language-yaml">maven-test:
+  cache:
+    policy: pull
+</code></pre>
+<p>Test job ko dependencies chahiye, lekin cache upload nahi karna chahiye.</p>
+<h3>Cache when</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>on_success</code></td>
+<td>Cache only save if job succeeds</td>
+</tr>
+<tr>
+<td><code>always</code></td>
+<td>Cache save even if job fails</td>
+</tr>
+</tbody>
+</table></div>
+<p>Default usually <code>on_success</code>. <code>always</code> tab use karo jab partial cache safe ho. Example: dependency download ho gaya lekin test fail hua — cache save karna useful ho sakta hai.</p>
+<h3>Critical trap: cache restored before artifacts</h3>
+<p>Agar cache aur artifacts same path use karte hain, toh cache restore hone ke baad artifacts overwrite kar sakte hain.</p>
+<p>Bad:</p>
+<pre><code class="language-yaml">build:
+  cache:
+    paths:
+      - target/
+  artifacts:
+    paths:
+      - target/
+</code></pre>
+<p>Better:</p>
+<pre><code class="language-yaml">build:
+  cache:
+    paths:
+      - .m2/repository
+  artifacts:
+    paths:
+      - dist/
+</code></pre>
+<p>Rule:</p>
+<blockquote>
+<p>Cache source/dependency dirs ke liye, artifacts output dirs ke liye. Same path overlap avoid karo.</p>
+</blockquote>
+<h3>Cache miss/corruption behavior</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Design response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cache miss</td>
+<td>Dependencies download from scratch</td>
+<td>Pipeline should still pass</td>
+</tr>
+<tr>
+<td>Cache stale</td>
+<td>Old deps used</td>
+<td>Key on lock files</td>
+</tr>
+<tr>
+<td>Cache corrupted</td>
+<td>Weird compile/test failures</td>
+<td>Unique prefixes, fallback keys, cache reset strategy</td>
+</tr>
+<tr>
+<td>Concurrent jobs same key</td>
+<td>Overwrite/race</td>
+<td>Use <code>prefix: ${CI_JOB_NAME}</code> or branch-specific keys</td>
+</tr>
+<tr>
+<td>Cache upload fails</td>
+<td>Job may still succeed</td>
+<td>Treat cache as optimization, not correctness</td>
+</tr>
+<tr>
+<td>Cache deleted by retention</td>
+<td>Next job slower</td>
+<td>Acceptable; don't depend on cache for correctness</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Cache fallback keys</h3>
+<p>Fallback keys ka idea:</p>
+<pre><code class="language-yaml">cache:
+  key:
+    files:
+      - requirements.txt
+  fallback_keys:
+    - pip-${CI_DEFAULT_BRANCH}
+  paths:
+    - .cache/pip
+</code></pre>
+<p>Behavior:</p>
+<ol>
+<li>Exact key try karo.</li>
+<li>Miss ho toh fallback keys order mein try karo.</li>
+<li>Koi cache na mile toh bina cache ke job chalo.</li>
+</ol>
+<h3>Artifacts examples</h3>
+<h4>JUnit test report</h4>
+<pre><code class="language-yaml">pytest:
+  stage: test
+  script:
+    - pytest -q --junitxml=junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit.xml
+    expire_in: 7 days
+</code></pre>
+<p><code>when: always</code> is important for test reports. Agar test fail hota hai, tab bhi JUnit XML upload hona chahiye taaki MR UI mein failure dikhe.</p>
+<h4>Build output</h4>
+<pre><code class="language-yaml">mvn-package:
+  stage: build
+  script:
+    - mvn -B -DskipTests package
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+</code></pre>
+<h4>dotenv report</h4>
+<pre><code class="language-yaml">prepare-env:
+  stage: .pre
+  script:
+    - echo &quot;RESOLVED_IMAGE=registry.example.com/team/app:sha-$CI_COMMIT_SHORT_SHA&quot; &gt; build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+</code></pre>
+<p>Downstream jobs ko <code>RESOLVED_IMAGE</code> env var milega. Dotenv reports powerful hain lekin precedence aur security ka dhyan rakho.</p>
+<h3>✅ Topic 1.4 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: Artifact vs cache?</strong>
+Artifact job ka official output hai. Cache best-effort speed optimization hai.</p>
+<p><strong>Q: Cache missing ho toh pipeline fail hona chahiye?</strong>
+Nahi. Pipeline cache ke bina bhi kaam karna chahiye. Fail ho toh design galat hai.</p>
+<p><strong>Q: Same path cache/artifacts ka risk?</strong>
+Cache restore artifacts se pehle ho sakta hai, isliye overlap se stale/overwrite issues aate hain.</p>
+<p><strong>Q: Test reports ke liye kya use karo?</strong>
+<code>artifacts:reports:junit</code>, aur failure pe bhi chahiye toh <code>artifacts:when: always</code>.</p>
+<p><strong>Q: Maven cache kya karna chahiye?</strong>
+<code>.m2/repository</code> cache karo, <code>target/</code> artifact karo.</p>
+<hr />
+<h1>📘 TOPIC 2 — GitLab Groups, Subgroups &amp; Project Structure for Platform Teams</h1>
+<h2>2.1 Group → Subgroup → Project Hierarchy</h2>
+<p>Platform team ke liye GitLab hierarchy sirf folders nahi hai. Ye boundary hai:</p>
+<ul>
+<li>permissions</li>
+<li>CI/CD variable inheritance</li>
+<li>runner scope</li>
+<li>registry namespace</li>
+<li>policy enforcement</li>
+<li>secret blast radius</li>
+</ul>
+<p>Example structure:</p>
+<pre><code class="language-text">platform
+├── ci
+│   ├── runner-config
+│   └── templates
+├── security
+│   ├── policies
+│   └── secret-scanning
+├── images
+│   ├── python-base
+│   └── java-base
+└── apps
+    ├── fastapi-service
+    └── springboot-service
+</code></pre>
+<h3>Permission inheritance model</h3>
+<pre><code class="language-text">Group: platform
+   members:
+      platform-eng: Maintainer
+
+Subgroup: platform/apps
+   inherits platform members
+
+Project: platform/apps/fastapi-service
+   inherits platform and apps members
+</code></pre>
+<p>Important rule:</p>
+<blockquote>
+<p>GitLab permissions are generally additive/inherited. You cannot easily &quot;subtract&quot; access at a lower level. If a user has Maintainer in parent group, adding Reporter in child project usually does not reduce effective access.</p>
+</blockquote>
+<p>Isliye structure design karte waqt:</p>
+<ul>
+<li>Broad access ko top group pe mat do agar lower projects restrict karne hain.</li>
+<li>Sensitive projects ko separate group/subgroup boundary mein rakho.</li>
+<li>Direct project membership ko exception ke liye use karo, primary control nahi.</li>
+</ul>
+<h3>Recommended role boundaries</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Purpose</th>
+<th>Typical role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Top group <code>platform</code></td>
+<td>Platform engineering shared assets</td>
+<td>Maintainer/Owner for platform leads</td>
+</tr>
+<tr>
+<td>Subgroup <code>platform/ci</code></td>
+<td>CI templates, runner config</td>
+<td>Maintainer for CI owners</td>
+</tr>
+<tr>
+<td>Subgroup <code>platform/apps</code></td>
+<td>Business services</td>
+<td>Developer for app teams</td>
+</tr>
+<tr>
+<td>Project <code>fastapi-service</code></td>
+<td>Service code + deploy secrets</td>
+<td>Maintainer restricted to release owners</td>
+</tr>
+<tr>
+<td>Project <code>platform/images/python-base</code></td>
+<td>Shared base images</td>
+<td>Maintainer for image owners</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2.2 Runner Scope — Instance vs Group vs Project</h2>
+<p>Runner scope decide karta hai kaunse projects jobs ko kis runner pe bhej sakte hain.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Runner scope</th>
+<th>Available to</th>
+<th>Best for</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instance runner</td>
+<td>Whole GitLab instance</td>
+<td>Generic shared CI</td>
+<td>Too broad for sensitive deploy jobs</td>
+</tr>
+<tr>
+<td>Group runner</td>
+<td>Group and subgroups</td>
+<td>Platform/team runners</td>
+<td>Group variable/permission leakage if careless</td>
+</tr>
+<tr>
+<td>Project runner</td>
+<td>Single project</td>
+<td>Isolated prod/deploy runners</td>
+<td>Operational overhead</td>
+</tr>
+</tbody>
+</table></div>
+<p>Teri self-hosted 16GB VM ke liye practical pattern:</p>
+<pre><code class="language-text">Group: platform
+Runner: platform-docker-runner
+Tags: docker, devsecops-net, linux
+Executor: docker
+Network: devsecops-net
+</code></pre>
+<p>Projects under <code>platform</code> group use this runner. Instance-wide shared runner ko sensitive deploy jobs ke liye avoid karo.</p>
+<h3>Runner selection mechanism</h3>
+<p>Runner selection depends on:</p>
+<ul>
+<li>runner scope</li>
+<li>tags</li>
+<li>protected/unprotected status</li>
+<li>group/project runner settings</li>
+<li>concurrency</li>
+<li>online status</li>
+<li>executor compatibility</li>
+</ul>
+<p>Example job:</p>
+<pre><code class="language-yaml">build:
+  tags:
+    - docker
+    - devsecops-net
+</code></pre>
+<p>Agar runner tags match nahi karte, job pending rahega.</p>
+<hr />
+<h2>2.3 CI/CD Variable Inheritance — Secret Kahan Rakhein?</h2>
+<p>Group variables recursively inherit hote hain. Subgroup variables bhi inherit hote hain. Same name group aur subgroup mein ho toh closest subgroup wins.</p>
+<pre><code class="language-text">platform
+  REGISTRY_PREFIX=registry.gitlab.example.com/platform
+
+platform/apps
+  REGISTRY_PREFIX=registry.gitlab.example.com/platform/apps
+
+platform/apps/fastapi-service
+  no variable
+</code></pre>
+<p>Effective:</p>
+<pre><code class="language-text">registry.gitlab.example.com/platform/apps
+</code></pre>
+<h3>Where does a secret belong?</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Secret/config type</th>
+<th>Best scope</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Registry host, default image, non-secret Maven options</td>
+<td>Group</td>
+<td>All apps need it</td>
+</tr>
+<tr>
+<td>SonarQube token for team</td>
+<td>Subgroup/group</td>
+<td>Team-wide but not instance-wide</td>
+</tr>
+<tr>
+<td>Prod DB password</td>
+<td>Project protected</td>
+<td>Narrow blast radius</td>
+</tr>
+<tr>
+<td>Prod kubeconfig</td>
+<td>Project protected file-type</td>
+<td>Only deploy-prod needs it</td>
+</tr>
+<tr>
+<td>MR test dummy secret</td>
+<td>Project unprotected or YAML default</td>
+<td>MR pipelines need non-secret value</td>
+</tr>
+<tr>
+<td>Shared base image pull token</td>
+<td>Target image project + job token allowlist</td>
+<td>Cross-project trust boundary</td>
+</tr>
+<tr>
+<td>Vault AppRole secret-id</td>
+<td>Project/environment</td>
+<td>Short-lived, narrow use</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p>Convenience ke liye prod secret group-wide mat karo. Group variables inheritance ke saath bohot door tak chal jate hain.</p>
+</blockquote>
+<hr />
+<h2>2.4 Container Registry Path Mapping &amp; Promotion</h2>
+<p>GitLab built-in registry path project namespace se map hota hai:</p>
+<pre><code class="language-text">registry.gitlab.example.com/&lt;group&gt;/&lt;subgroup&gt;/&lt;project&gt;[:tag]
+</code></pre>
+<p>Examples:</p>
+<pre><code class="language-text">registry.gitlab.example.com/platform/apps/fastapi-service:sha-8f3a1c2
+registry.gitlab.example.com/platform/apps/fastapi-service:v1.4.0
+registry.gitlab.example.com/platform/apps/springboot-service:main-20260109
+</code></pre>
+<p>Inside pipeline:</p>
+<pre><code class="language-yaml">script:
+  - echo &quot;$CI_REGISTRY_IMAGE&quot;
+</code></pre>
+<p>Possible output:</p>
+<pre><code class="language-text">registry.gitlab.example.com/platform/apps/fastapi-service
+</code></pre>
+<h3>Build Once, Promote Anywhere registry pattern</h3>
+<pre><code class="language-text">Build:
+  kaniko builds:
+    registry.../platform/apps/fastapi-service:sha-8f3a1c2
+
+Test/scan:
+  use same digest
+
+Promotion:
+  tag v1.4.0 points to same digest
+
+Deploy:
+  dev   -&gt; digest sha-8f3a1c2
+  stage -&gt; digest sha-8f3a1c2
+  prod  -&gt; digest sha-8f3a1c2
+</code></pre>
+<p>Best practice:</p>
+<blockquote>
+<p>Tags mutable convenience hain. Digest immutable truth hai. Production deploy mein digest pin karo.</p>
+</blockquote>
+<p>Example:</p>
+<pre><code class="language-yaml">promote-prod:
+  stage: deploy
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - echo &quot;Deploy image digest $CI_COMMIT_SHA&quot;
+</code></pre>
+<p>Better:</p>
+<pre><code class="language-text">Deploy manifest/image reference:
+  registry.gitlab.example.com/platform/apps/fastapi-service@sha256:&lt;digest&gt;
+</code></pre>
+<h3>Registry path pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Impact</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project path change</td>
+<td>Registry tags/path issues, migration complexity</td>
+<td>Namespace planning upfront</td>
+</tr>
+<tr>
+<td>Subgroup path confusion</td>
+<td><code>$CI_REGISTRY_IMAGE</code> longer than expected</td>
+<td>Echo variable before push</td>
+</tr>
+<tr>
+<td>Cross-project pull</td>
+<td>401/403</td>
+<td>Job token allowlist/target project permission</td>
+</tr>
+<tr>
+<td>Mutable tag promotion</td>
+<td>Tested image guarantee weak</td>
+<td>Digest pin</td>
+</tr>
+<tr>
+<td>Local registry storage</td>
+<td>VM crash = image loss</td>
+<td>Object storage/backup strategy</td>
+</tr>
+<tr>
+<td>Tag retention explosion</td>
+<td>Storage bloat</td>
+<td>Registry retention policies/GC</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2.5 Protected Branches, Environments, Approvals — CE Reality</h2>
+<p>GitLab CE mein governance features ka tier split samajhna important hai. Assume mat karo ki sab approvals/protected environments CE mein available hain.</p>
+<h3>Protected branches</h3>
+<p>Protected branches branch-level control dete hain:</p>
+<ul>
+<li>who can push</li>
+<li>who can merge</li>
+<li>who can force push</li>
+<li>whether pipeline must succeed</li>
+<li>whether code owner approval required, depending tier/feature</li>
+</ul>
+<p>Recommended trunk-based <code>main</code> protection:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Allowed to merge</td>
+<td>Maintainers</td>
+</tr>
+<tr>
+<td>Allowed to push</td>
+<td>No one, or Maintainers only if hotfix process exists</td>
+</tr>
+<tr>
+<td>Allowed to force push</td>
+<td>No one</td>
+</tr>
+<tr>
+<td>Require pipeline to succeed</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Require approval</td>
+<td>Yes if available in your tier</td>
+</tr>
+<tr>
+<td>Code owner approval</td>
+<td>Yes if available and configured correctly</td>
+</tr>
+</tbody>
+</table></div>
+<p>Gotcha:</p>
+<blockquote>
+<p>Users allowed to push directly to protected branch can bypass MR process unless you restrict push access. Trunk-based CI/CD ke liye &quot;allowed to merge = Maintainers, allowed to push = No one&quot; usually safer hai.</p>
+</blockquote>
+<h3>Merge request approvals</h3>
+<p>Basic approvals aur advanced approval rules tier-dependent hain.</p>
+<p>CE/free reality:</p>
+<ul>
+<li>Users may be able to approve MRs.</li>
+<li>Strict required approval rules, multiple approval rules, code owner required approvals, approval policies jaise advanced features paid tiers mein zyada robust hote hain.</li>
+</ul>
+<p>CE-friendly fallback:</p>
+<pre><code class="language-yaml">merge-gate:
+  stage: .post
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+  when: manual
+  script:
+    - echo &quot;Manual gate. Combine with protected branch pipeline requirement.&quot;
+</code></pre>
+<p>Lekin manual job alone strong governance nahi hai. Real control:</p>
+<pre><code class="language-text">protected main
++ required pipeline success
++ restricted merge role
++ optional manual gate
++ external audit/policy if needed
+</code></pre>
+<h3>Environments</h3>
+<p>Environment deploy target represent karta hai:</p>
+<pre><code class="language-yaml">deploy-dev:
+  stage: deploy
+  environment:
+    name: development
+    url: https://dev.example.com
+  script:
+    - echo &quot;Deploy to dev kind cluster&quot;
+</code></pre>
+<p>Environments useful hain:</p>
+<ul>
+<li>deployment tracking</li>
+<li>environment URLs</li>
+<li>scoped variables, if available</li>
+<li>protected environments, if tier supports</li>
+<li>deployment approvals, if tier supports</li>
+<li>deploy freeze, if tier supports</li>
+</ul>
+<h3>Protected environments and deployment approvals</h3>
+<p>Paid-tier caveat:</p>
+<blockquote>
+<p>Protected environments, deployment approvals, advanced environment controls generally are not fully available in CE. Apne GitLab edition/version mein Settings &gt; CI/CD &gt; Protected environments check karo.</p>
+</blockquote>
+<p>Agar available ho to:</p>
+<ul>
+<li>production environment protect karo</li>
+<li>deploy access restrict karo</li>
+<li>required approvals configure karo</li>
+<li>deploy freeze windows use karo</li>
+</ul>
+<p>Important:</p>
+<blockquote>
+<p>Protected environment tabhi effective hota hai jab deploy job <code>environment</code> declaration use karta ho.</p>
+</blockquote>
+<h3>CE-friendly production gate pattern</h3>
+<pre><code class="language-text">MR:
+  run tests with non-secret variables
+
+Merge to main:
+  protected branch requires pipeline success
+  Maintainers merge only
+
+Tag v*:
+  protected tag pipeline
+  prod secrets available because protected
+  deploy-prod manual or automatic based policy
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-yaml">deploy-prod:
+  stage: deploy
+  rules:
+    - if: $CI_COMMIT_TAG
+  when: manual
+  environment:
+    name: production
+  script:
+    - kubectl --kubeconfig &quot;$PROD_KUBECONFIG&quot; rollout status deployment/app
+</code></pre>
+<h3>✅ Topic 2.5 — Key Takeaways</h3>
+<p><strong>Q: CE mein strongest governance lever kya hai?</strong>
+Protected branches + required pipeline success + restricted merge role + protected variables.</p>
+<p><strong>Q: Protected environment CE mein milega?</strong>
+Generally paid feature. Verify your instance.</p>
+<p><strong>Q: MR approvals CE mein reliable blocking mechanism hain?</strong>
+Basic approvals optional ho sakte hain. Advanced required approval rules paid tiers mein stronger hain.</p>
+<hr />
+<h2>2.6 CI/CD Job Token Allowlist — Cross-Project Trust Boundary</h2>
+<p>Modern GitLab mein CI/CD job token default restricted hota hai. Job token generally sirf us project ke pipelines mein kaam karta hai jahan pipeline chal raha hai. Cross-project access chahiye toh target project/source ko allowlist mein add karna padta hai.</p>
+<h3>Example: shared base image</h3>
+<pre><code class="language-text">Source project:
+  platform/apps/fastapi-service
+
+Target project:
+  platform/images/python-base
+</code></pre>
+<p>FastAPI pipeline wants:</p>
+<pre><code class="language-dockerfile">FROM registry.gitlab.example.com/platform/images/python-base:3.12
+</code></pre>
+<p>For job token to pull from target registry, target project must allow source project or appropriate group.</p>
+<h3>Allowlist principles</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Principle</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prefer exact project path over whole group</td>
+<td>Smaller blast radius</td>
+</tr>
+<tr>
+<td>Grant only needed permission</td>
+<td>Read vs write vs repository access</td>
+</tr>
+<tr>
+<td>Do not disable allowlist globally</td>
+<td>Security regression</td>
+</tr>
+<tr>
+<td>Audit allowlist changes</td>
+<td>Cross-project access is supply-chain boundary</td>
+</tr>
+<tr>
+<td>Use fine-grained permissions if available</td>
+<td>Reduces token capability</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Risk</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whole group allowlist</td>
+<td>Broad access</td>
+<td>Exact project</td>
+</tr>
+<tr>
+<td>Repository write permission</td>
+<td>Job token push commits</td>
+<td>Only registry read/push as needed</td>
+</tr>
+<tr>
+<td>Allowlist disabled</td>
+<td>Unrestricted cross-project access</td>
+<td>Keep default restriction</td>
+</tr>
+<tr>
+<td>Missing allowlist</td>
+<td>401/403 registry pull/push</td>
+<td>Add target project allowlist</td>
+</tr>
+</tbody>
+</table></div>
+<h3>✅ Topic 2 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: Group hierarchy ka main purpose?</strong>
+Permission, variable, runner, registry, policy boundary.</p>
+<p><strong>Q: Inherited access ko lower level pe reduce kar sakte hain?</strong>
+Generally nahi. Permissions additive/inherited hote hain. Separate boundary design karo.</p>
+<p><strong>Q: Registry path kya hota hai?</strong>
+<code>host/group/subgroup/project:tag</code>.</p>
+<p><strong>Q: Build Once promote anywhere ke liye kya pin karna chahiye?</strong>
+Digest, not mutable tag.</p>
+<p><strong>Q: Job token allowlist kyun important?</strong>
+Cross-project registry/repo access ka security gate hai.</p>
+<p><strong>Q: CE mein production approvals ka realistic pattern?</strong>
+Protected branch + required pipeline + protected variables + manual tag deploy gate. Paid protected environments/approvals agar available ho toh use karo.</p>
+<hr />
+<h1>📘 TOPIC 3 — Writing Your First Real Pipeline: Hello-World → Maven/Pip Build</h1>
+<h2>3.1 Minimal Working Pipeline Anatomy</h2>
+<p>Ek production-minded <code>.gitlab-ci.yml</code> ka skeleton:</p>
+<pre><code class="language-yaml">workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH &amp;&amp; $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == &quot;web&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;schedule&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;api&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;trigger&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;pipeline&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;parent_pipeline&quot;
+
+stages:
+  - .pre
+  - lint
+  - test
+  - build
+  - package
+  - deploy-dev
+
+default:
+  interruptible: true
+  retry:
+    max: 1
+    when: script_failure
+
+variables:
+  PYTHON_VERSION: &quot;3.12&quot;
+  JAVA_VERSION: &quot;17&quot;
+</code></pre>
+<h3>Keyword responsibilities</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Keyword</th>
+<th>Scope</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workflow:rules</code></td>
+<td>Pipeline</td>
+<td>Decide pipeline banega ya nahi</td>
+</tr>
+<tr>
+<td><code>stages</code></td>
+<td>Pipeline</td>
+<td>Stage order</td>
+</tr>
+<tr>
+<td><code>default</code></td>
+<td>Jobs</td>
+<td>Default retry/interruptible/image/etc.</td>
+</tr>
+<tr>
+<td><code>variables</code> global</td>
+<td>Pipeline</td>
+<td>Default env vars</td>
+</tr>
+<tr>
+<td>Job <code>rules</code></td>
+<td>Job</td>
+<td>Job include/exclude</td>
+</tr>
+<tr>
+<td><code>image</code></td>
+<td>Job</td>
+<td>Container image</td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td>Job</td>
+<td>Commands</td>
+</tr>
+<tr>
+<td><code>cache</code></td>
+<td>Job/global</td>
+<td>Dependency reuse</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>Job</td>
+<td>Outputs/reports</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td>Deploy job</td>
+<td>Deployment tracking/gating</td>
+</tr>
+<tr>
+<td><code>needs</code></td>
+<td>Job</td>
+<td>DAG shortcut</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>rules</code> vs legacy <code>only/except</code></h3>
+<p>New pipelines mein <code>rules</code> use karo.</p>
+<p>Avoid mixing:</p>
+<pre><code class="language-yaml">old-job:
+  only:
+    - main
+
+new-job:
+  rules:
+    - if: $CI_COMMIT_BRANCH == &quot;main&quot;
+</code></pre>
+<p>Ye YAML invalid necessarily nahi hoga, lekin behavior confusing ho sakta hai, especially MR pipelines ke context mein.</p>
+<p>Rule:</p>
+<blockquote>
+<p>Ek pipeline mein either <code>rules</code> use karo, ya legacy <code>only/except</code>, mix nahi.</p>
+</blockquote>
+<hr />
+<h2>3.2 Pipeline Triggers &amp; Duplicate Pipelines</h2>
+<p><code>CI_PIPELINE_SOURCE</code> batata hai pipeline kaise trigger hua.</p>
+<p>Common values:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>push</code></td>
+<td>Git push, branch ya tag</td>
+</tr>
+<tr>
+<td><code>merge_request_event</code></td>
+<td>MR pipeline</td>
+</tr>
+<tr>
+<td><code>web</code></td>
+<td>UI se manual run</td>
+</tr>
+<tr>
+<td><code>schedule</code></td>
+<td>Scheduled pipeline</td>
+</tr>
+<tr>
+<td><code>api</code></td>
+<td>API triggered</td>
+</tr>
+<tr>
+<td><code>trigger</code></td>
+<td>Trigger token/API context</td>
+</tr>
+<tr>
+<td><code>pipeline</code></td>
+<td>Multi-project downstream pipeline</td>
+</tr>
+<tr>
+<td><code>parent_pipeline</code></td>
+<td>Parent-child child pipeline</td>
+</tr>
+<tr>
+<td><code>external</code></td>
+<td>External source</td>
+</tr>
+<tr>
+<td><code>chat</code></td>
+<td>ChatOps</td>
+</tr>
+<tr>
+<td><code>webide</code></td>
+<td>Web IDE</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Critical gotcha: tag pipeline source is <code>push</code></h3>
+<p>Tag pipeline ke liye:</p>
+<pre><code class="language-yaml">CI_PIPELINE_SOURCE == &quot;push&quot;
+</code></pre>
+<p>Tag detect karne ke liye:</p>
+<pre><code class="language-yaml">CI_COMMIT_TAG
+</code></pre>
+<p>Wrong:</p>
+<pre><code class="language-yaml">rules:
+  - if: $CI_PIPELINE_SOURCE == &quot;tag&quot;
+</code></pre>
+<p>Correct:</p>
+<pre><code class="language-yaml">rules:
+  - if: $CI_COMMIT_TAG
+</code></pre>
+<h3>Duplicate pipeline problem</h3>
+<p>Same event can create:</p>
+<pre><code class="language-text">branch pipeline
+merge request pipeline
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-text">Developer pushes to feature/login
+feature/login ka open MR main into hai
+</code></pre>
+<p>GitLab can trigger both:</p>
+<pre><code class="language-text">push to feature/login branch
+merge_request_event for MR
+</code></pre>
+<p>Fix with <code>workflow:rules</code>:</p>
+<pre><code class="language-yaml">workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH &amp;&amp; $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+</code></pre>
+<p>Logic:</p>
+<pre><code class="language-text">If MR pipeline exists, do not create duplicate branch pipeline for same branch push.
+</code></pre>
+<h3>Recommended workflow block for your setup</h3>
+<pre><code class="language-yaml">workflow:
+  rules:
+    # MR pipelines for pre-merge validation
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+
+    # Avoid duplicate branch pipeline when MR is open
+    - if: $CI_COMMIT_BRANCH &amp;&amp; $CI_OPEN_MERGE_REQUESTS
+      when: never
+
+    # Branch pipelines, especially main
+    - if: $CI_COMMIT_BRANCH
+
+    # Tag pipelines for releases
+    - if: $CI_COMMIT_TAG
+
+    # Manual/API/schedule/downstream triggers
+    - if: $CI_PIPELINE_SOURCE == &quot;web&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;schedule&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;api&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;trigger&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;pipeline&quot;
+    - if: $CI_PIPELINE_SOURCE == &quot;parent_pipeline&quot;
+</code></pre>
+<hr />
+<h2>3.3 Maven / Spring Boot Pipeline</h2>
+<p>Goal:</p>
+<ol>
+<li>Cache Maven dependencies.</li>
+<li>Build JAR as artifact.</li>
+<li>Run tests.</li>
+<li>Publish JUnit reports to MR.</li>
+<li>Keep <code>settings.xml</code> secrets out of repo.</li>
+</ol>
+<h3>Maven base template</h3>
+<pre><code class="language-yaml">.maven-base:
+  image: maven:3.9-eclipse-temurin-17
+  variables:
+    MAVEN_OPTS: &gt;-
+      -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
+      -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn
+  cache:
+    key:
+      prefix: maven-${CI_JOB_NAME}
+      files:
+        - pom.xml
+    paths:
+      - $CI_PROJECT_DIR/.m2/repository
+    policy: pull-push
+    when: on_success
+</code></pre>
+<h3>Maven build job</h3>
+<pre><code class="language-yaml">mvn-package:
+  stage: build
+  script:
+    - mvn -B -DskipTests package
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+</code></pre>
+<h3>Maven test job</h3>
+<pre><code class="language-yaml">mvn-test:
+  extends: .maven-base
+  stage: test
+  cache:
+    policy: pull
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - mvn -B test
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 1 week
+</code></pre>
+<h3>Maven settings.xml pattern</h3>
+<p>Bad:</p>
+<pre><code class="language-text">repo mein settings.xml with username/password
+</code></pre>
+<p>Better:</p>
+<p>GitLab UI:</p>
+<pre><code class="language-text">Key: MAVEN_SETTINGS
+Type: File
+Value: settings.xml content
+</code></pre>
+<p>Pipeline:</p>
+<pre><code class="language-yaml">mvn-deploy:
+  extends: .maven-base
+  stage: package
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - mvn -B -s &quot;$MAVEN_SETTINGS&quot; deploy
+</code></pre>
+<p>Remember:</p>
+<blockquote>
+<p>File-type variable env var path deta hai, content nahi.</p>
+</blockquote>
+<h3>Maven pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Symptom</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cache <code>target/</code></td>
+<td>Stale classes/tests</td>
+<td>Cache only <code>.m2/repository</code></td>
+</tr>
+<tr>
+<td>Same cache key for all jobs</td>
+<td>Race/overwrite</td>
+<td><code>prefix: ${CI_JOB_NAME}</code></td>
+</tr>
+<tr>
+<td><code>settings.xml</code> committed</td>
+<td>Secret leak</td>
+<td>File-type variable</td>
+</tr>
+<tr>
+<td>Tests fail but JUnit missing</td>
+<td>MR report absent</td>
+<td><code>artifacts:when: always</code></td>
+</tr>
+<tr>
+<td>Maven downloads every time</td>
+<td>Slow pipeline</td>
+<td>Key on <code>pom.xml</code>, verify cache restore</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.4 Python FastAPI / pip Pipeline</h2>
+<p>Goal:</p>
+<ol>
+<li>Cache pip wheels/downloads.</li>
+<li>Install dependencies.</li>
+<li>Run pytest.</li>
+<li>Publish JUnit XML.</li>
+<li>Optionally produce wheelhouse artifact for reproducible installs.</li>
+</ol>
+<h3>Python base template</h3>
+<pre><code class="language-yaml">.python-base:
+  image: python:3.12-slim
+  variables:
+    PYTHON_VERSION: &quot;3.12&quot;
+    PIP_CACHE_DIR: &quot;$CI_PROJECT_DIR/.cache/pip&quot;
+  cache:
+    key:
+      prefix: pip-${PYTHON_VERSION}-${CI_JOB_NAME}
+      files:
+        - requirements.txt
+    paths:
+      - $CI_PROJECT_DIR/.cache/pip
+    policy: pull-push
+    when: on_success
+</code></pre>
+<h3>Python install/wheel build</h3>
+<pre><code class="language-yaml">python-install:
+  extends: .python-base
+  stage: build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - python -m pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip wheel -r requirements.txt -w dist
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+</code></pre>
+<h3>Python test job</h3>
+<pre><code class="language-yaml">python-test:
+  extends: .python-base
+  stage: test
+  cache:
+    policy: pull
+  needs:
+    - job: python-install
+      artifacts: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - pip install --no-index --find-links=dist -r requirements.txt
+    - pip install pytest
+    - pytest -q --junitxml=junit-python.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit-python.xml
+    expire_in: 1 week
+</code></pre>
+<p>Why this pattern is strong:</p>
+<ul>
+<li><code>dist/</code> artifact hai, cache nahi.</li>
+<li>Test job official wheelhouse use karta hai.</li>
+<li>Cache corruption se pipeline correctness affected nahi hoti.</li>
+<li>JUnit report failure pe bhi upload hota hai.</li>
+</ul>
+<h3>Python pitfalls</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Symptom</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cache key only branch name</td>
+<td>Stale deps after requirements change</td>
+<td>Key on <code>requirements.txt</code></td>
+</tr>
+<tr>
+<td>Python version change but same cache</td>
+<td>ABI/wheel issues</td>
+<td>Include Python version in prefix</td>
+</tr>
+<tr>
+<td>Cache full virtualenv</td>
+<td>Permission/corruption weirdness</td>
+<td>Cache pip download/wheel dir</td>
+</tr>
+<tr>
+<td>Test reports missing on failure</td>
+<td>MR mein no JUnit</td>
+<td><code>artifacts:when: always</code></td>
+</tr>
+<tr>
+<td>Private PyPI creds in YAML</td>
+<td>Secret leak</td>
+<td>File-type variable/Vault</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.5 <code>gitlab-ci.yml</code> Validation &amp; Linting</h2>
+<p>Local YAML lint pass karna kaafi nahi. GitLab apna schema validate karta hai aur includes resolve karta hai.</p>
+<h3>Lint approaches</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Context</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local YAML linter</td>
+<td>Syntax only</td>
+<td>Formatting</td>
+</tr>
+<tr>
+<td><code>gitlab-ci-local</code></td>
+<td>Approximate simulation</td>
+<td>Developer fast feedback</td>
+</tr>
+<tr>
+<td>Generic CI Lint API</td>
+<td>Basic GitLab schema</td>
+<td>Quick validation</td>
+</tr>
+<tr>
+<td>Project-specific CI Lint endpoint</td>
+<td>Project context, includes, variables</td>
+<td>Best for real pipeline validation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Project-specific lint better hai kyunki wo project context mein config validate karta hai.</p>
+<h3>Example project lint call</h3>
+<pre><code class="language-bash">jq -Rs '{content: .}' .gitlab-ci.yml |
+curl --request POST \
+  --header &quot;PRIVATE-TOKEN: $GITLAB_TOKEN&quot; \
+  --header &quot;Content-Type: application/json&quot; \
+  --data @- \
+  &quot;https://gitlab.example.com/api/v4/projects/&lt;PROJECT_ID&gt;/ci/lint&quot;
+</code></pre>
+<p>Replace <code>&lt;PROJECT_ID&gt;</code> with numeric project ID or URL-encoded path.</p>
+<h3>Classic &quot;locally valid but pipeline fails&quot; cases</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Why local lint misses it</th>
+<th>GitLab behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing config at configured path</td>
+<td>File exists locally but wrong repo path/ref</td>
+<td>Missing CI config</td>
+</tr>
+<tr>
+<td>Unknown GitLab keyword</td>
+<td>YAML valid, schema invalid</td>
+<td>Pipeline creation failed</td>
+</tr>
+<tr>
+<td>Job without <code>script</code></td>
+<td>YAML valid</td>
+<td>Invalid job</td>
+</tr>
+<tr>
+<td>Stage undefined</td>
+<td>YAML valid</td>
+<td>Invalid config</td>
+</tr>
+<tr>
+<td><code>needs</code> points to excluded job</td>
+<td>Static YAML ok</td>
+<td>DAG invalid</td>
+</tr>
+<tr>
+<td>Remote include 404/permission denied</td>
+<td>Local file not checked</td>
+<td>Include resolution failed</td>
+</tr>
+<tr>
+<td>Nested includes too deep</td>
+<td>Local tree looks fine</td>
+<td>Include limit error</td>
+</tr>
+<tr>
+<td>Duplicate job names</td>
+<td>YAML anchors may hide it</td>
+<td>Unpredictable merge</td>
+</tr>
+<tr>
+<td>Custom variable in include</td>
+<td>YAML valid</td>
+<td>Unsupported include variable</td>
+</tr>
+<tr>
+<td>Mix <code>rules</code> and <code>only/except</code></td>
+<td>YAML valid</td>
+<td>Inconsistent behavior</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Recommended validation workflow</h3>
+<pre><code class="language-text">Developer IDE
+  │
+  ├── YAML formatting/linting
+  ├── gitlab-ci-local for quick simulation
+  │
+  ▼
+Pre-commit or CI
+  ├── GitLab project CI Lint API
+  ├── validate merged config
+  └── fail fast before merge
+</code></pre>
+<h3>✅ Topic 3 — Key Takeaways / Interview Questions</h3>
+<p><strong>Q: <code>workflow:rules</code> vs job <code>rules</code>?</strong>
+<code>workflow:rules</code> pipeline creation control karta hai. Job <code>rules</code> individual job inclusion control karta hai.</p>
+<p><strong>Q: Duplicate MR + branch pipeline kaise roko?</strong>
+<code>workflow:rules</code> mein <code>CI_OPEN_MERGE_REQUESTS</code> use karke branch pipeline block karo jab open MR ho.</p>
+<p><strong>Q: Tag pipeline ka source kya hota hai?</strong>
+<code>push</code>. Tag detect karne ke liye <code>$CI_COMMIT_TAG</code> use karo.</p>
+<p><strong>Q: Maven cache kaise kare?</strong>
+<code>.m2/repository</code> cache karo, key <code>pom.xml</code> pe, prefix job name se, test job <code>policy: pull</code>.</p>
+<p><strong>Q: Python pip cache kaise kare?</strong>
+<code>PIP_CACHE_DIR</code> set karo, cache key <code>requirements.txt</code>/lock file pe, Python version prefix mein.</p>
+<p><strong>Q: JUnit reports kaise dikhao?</strong>
+<code>artifacts:reports:junit</code>, failure pe bhi chahiye to <code>artifacts:when: always</code>.</p>
+<p><strong>Q: Lint API ka use?</strong>
+Project-specific lint endpoint best hai kyunki wo project context mein includes/config validate karta hai.</p>
+<hr />
+<h1>🎯 Final Top 5 Interview Gotchas for Day 2 — Corrected</h1>
+<h2>Gotcha 1: Tag pipeline ka source <code>tag</code> nahi, <code>push</code> hota hai</h2>
+<p>Wrong:</p>
+<pre><code class="language-yaml">rules:
+  - if: $CI_PIPELINE_SOURCE == &quot;tag&quot;
+</code></pre>
+<p>Correct:</p>
+<pre><code class="language-yaml">rules:
+  - if: $CI_COMMIT_TAG
+</code></pre>
+<p>Explanation: Tag pipeline GitLab mein exist karta hai, lekin <code>CI_PIPELINE_SOURCE</code> value <code>push</code> hoti hai. Tag presence <code>$CI_COMMIT_TAG</code> se detect karo.</p>
+<hr />
+<h2>Gotcha 2: Protected variables MR pipelines mein nahi milte</h2>
+<p>Protected variable sirf protected branches/tags ki branch/tag pipelines mein available hota hai.</p>
+<p>Even if:</p>
+<pre><code class="language-text">MR target = main
+main = protected
+</code></pre>
+<p>MR pipeline ko protected variable <strong>nahi</strong> milega.</p>
+<p>Interview answer:</p>
+<blockquote>
+<p>Prod secrets protected rakho, lekin MR tests ke liye dummy/non-secret variables use karo. Protected variable ko MR pipeline mein expect karna classic production bug hai.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 3: Cache best-effort hai, artifacts guaranteed output</h2>
+<p>Cache missing, stale, purged, corrupted, ya overwritten ho sakta hai.</p>
+<p>Artifacts job ke official outputs hain. Pipeline correctness artifacts pe depend karni chahiye.</p>
+<p>Examples:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Maven <code>.m2/repository</code></td>
+<td>Cache</td>
+</tr>
+<tr>
+<td>Built JAR</td>
+<td>Artifact</td>
+</tr>
+<tr>
+<td>pytest wheelhouse</td>
+<td>Artifact</td>
+</tr>
+<tr>
+<td>JUnit XML</td>
+<td>Artifact report</td>
+</tr>
+<tr>
+<td>Coverage report</td>
+<td>Artifact report</td>
+</tr>
+<tr>
+<td>dotenv resolved image digest</td>
+<td>Artifact report</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>Gotcha 4: <code>include</code> resolution jobs se pehle hota hai, aur remote/template includes pipeline creation ko break kar sakte hain</h2>
+<p>Includes resolve hone ke liye:</p>
+<ul>
+<li>file exist karna chahiye</li>
+<li>permission honi chahiye</li>
+<li>URL reachable hona chahiye</li>
+<li>template available hona chahiye</li>
+<li>nested include limit cross nahi honi chahiye</li>
+</ul>
+<p>Custom variables include fields mein reliably use nahi kar sakte.</p>
+<p>Interview answer:</p>
+<blockquote>
+<p><code>.gitlab-ci.yml</code> valid YAML hona kaafi nahi. GitLab ko include resolve karna padta hai. Remote/template/project includes ka permission aur availability pipeline creation time pe matter karta hai.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 5: Variable precedence mein project UI YAML ko override kar sakta hai</h2>
+<p>Developer <code>.gitlab-ci.yml</code> mein variable change karta hai, push karta hai, phir bhi old value dikhti hai.</p>
+<p>Reason:</p>
+<p>Project UI variable usually YAML variable ko outrank karta hai.</p>
+<p>Debug job:</p>
+<pre><code class="language-yaml">debug-vars:
+  stage: .pre
+  script:
+    - echo &quot;APP_ENV=$APP_ENV&quot;
+    - env | grep -E '^(APP_ENV|PYTHON_VERSION|MAVEN_OPTS)' | sort
+</code></pre>
+<p>Version caveat:</p>
+<blockquote>
+<p>Precedence GitLab version aur policies ke saath change kar sakta hai. Apne instance pe empirical test karo.</p>
+</blockquote>
+<hr />
+<h1>🧠 Day 2 Mental Model — One-Slide Version</h1>
+<pre><code class="language-text">GitLab CI =
+  YAML resolution
++ include merging
++ workflow filtering
++ variable precedence
++ DAG creation
++ Sidekiq state transitions
++ Runner job execution
++ artifact/cache lifecycle
++ registry namespace contract
++ group/project permission boundary
+</code></pre>
+<p>Platform design mantra:</p>
+<pre><code class="language-text">Group = reusable boundary.
+Project = secret/deploy boundary.
+Registry path = namespace contract.
+Job token allowlist = cross-project trust boundary.
+Cache = speed.
+Artifacts = truth.
+Protected variables = production guardrail.
+Digest = immutable promotion unit.
+</code></pre>
+<hr />
+<h1>🛠️ 30-Minute Lab Exercise After Commute</h1>
+<h2>Step 1: Create demo project</h2>
+<pre><code class="language-text">platform/apps/fastapi-demo
+</code></pre>
+<p>Add:</p>
+<pre><code class="language-text">requirements.txt
+test_app.py
+.gitlab-ci.yml
+</code></pre>
+<h2>Step 2: Add workflow rules</h2>
+<p>Use the dedup <code>workflow:rules</code> block from Section 3.2.</p>
+<h2>Step 3: Add Python test pipeline</h2>
+<pre><code class="language-yaml">python-test:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    PIP_CACHE_DIR: &quot;$CI_PROJECT_DIR/.cache/pip&quot;
+  cache:
+    key:
+      prefix: pip-${CI_JOB_NAME}
+      files:
+        - requirements.txt
+    paths:
+      - $CI_PROJECT_DIR/.cache/pip
+  script:
+    - pip install -r requirements.txt pytest
+    - pytest -q --junitxml=junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: junit.xml
+</code></pre>
+<h2>Step 4: Test variable precedence</h2>
+<p>Project UI mein set karo:</p>
+<pre><code class="language-text">PYTHON_VERSION=3.11
+</code></pre>
+<p>YAML mein set karo:</p>
+<pre><code class="language-yaml">variables:
+  PYTHON_VERSION: &quot;3.12&quot;
+</code></pre>
+<p>Debug job:</p>
+<pre><code class="language-yaml">show-python-version:
+  stage: .pre
+  script:
+    - echo &quot;$PYTHON_VERSION&quot;
+</code></pre>
+<p>Observe which wins — project UI jeetega (verify on your instance).</p>
+<h2>Step 5: Test protected variable behavior</h2>
+<p>Create variable:</p>
+<pre><code class="language-text">SECRET_TOKEN=supersecret123
+Protected: yes
+Masked: yes
+</code></pre>
+<p>Run:</p>
+<ol>
+<li>Feature branch without MR</li>
+<li>MR pipeline</li>
+<li>Merge to protected main</li>
+<li>Tag pipeline</li>
+</ol>
+<p>Observe where variable is available.</p>
+<h2>Step 6: Test cache invalidation</h2>
+<p>Change <code>requirements.txt</code>. Run pipeline. Observe cache key changes and dependency download behavior.</p>
+<hr />
+<p><em>Saved on 2026-12-08. Citation-safe. Variable precedence and job states are version-sensitive.</em></p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-2-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>

@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎧 DevSecOps Deep-Dive Study Guide — DAY 3 (V2)</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 3 Guide · V2</div>
+  <h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 3 (V2)</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 3 (V2)</h1>
+<h3>Modular Pipelines (<code>include</code>/<code>extends</code>/<code>!reference</code>) • DAG Orchestration &amp; Speed • Central Templates Repo Design</h3>
+<blockquote>
+<p><strong>V2 (2026-12-09)</strong> — reorganized, interview-focused rewrite; errata applied on save vs the pasted draft:
+(1) nonexistent <code>.hidden: true</code> keyword removed (dot-prefix is the <em>only</em> hidden mechanism),
+(2) includes limit corrected: <strong>150 default</strong> (15.10+; 100 on 14.9–15.9; self-managed 16.0+ Admin → Settings → CI/CD → &quot;Maximum includes&quot;),
+(3) <code>extends</code> depth corrected: <strong>max 11 levels</strong> (docs advise ≤3); nested <code>!reference</code> hard cap is <strong>10</strong> (scripts only),
+(4) CI/CD Catalog / components / inputs GA is <strong>GitLab 17.0</strong> (May 2024, GitLab.com + self-managed) — self-managed catalog is <strong>empty &amp; org-scoped</strong>; not &quot;16.x&quot;,
+(5) Kaniko component example pinned (<code>executor:v1.23.2-debug</code>).
+Companion to <code>Day-3-Reading.md</code> (errata-corrected v1, kept).</p>
+</blockquote>
+<blockquote>
+<p><strong>Assumed (Day 1-2 done):</strong> Git internals, Omnibus architecture, Runner/Docker networking, <code>include</code> merge precedence (main file last, strongest), variable precedence, artifacts vs cache, groups/subgroups, protected branches CE pattern, <code>workflow:rules</code> duplicate-pipeline patterns, Kaniko build job.</p>
+</blockquote>
+<blockquote>
+<p><strong>Your fixed context:</strong> GitLab CE (16GB tuned) + built-in registry • Runner Docker executor on <code>devsecops-net</code> • Trunk-Based / Build Once • Kaniko + multi-stage + <code>--cache</code> • <strong>Central templates: <code>platform/ci-templates</code> via <code>include: project:</code></strong> • kind dev/stage/prod • Vault later • Gitleaks + SonarQube + Trivy + Kubescape + ZAP + Falco • Python (FastAPI) + Java (Spring Boot/Maven) • CE: protected branches + &quot;Pipelines must succeed&quot; + manual jobs.</p>
+</blockquote>
+<hr />
+<h2>📑 Table of Contents</h2>
+<ol>
+<li><a href="#topic-1">Modular &amp; Reusable Pipelines — <code>include</code> / <code>extends</code> / <code>!reference</code> in Depth</a></li>
+<li><a href="#topic-2">Pipeline Orchestration &amp; Speed — <code>needs</code>, DAG, Child Pipelines, <code>parallel</code></a></li>
+<li><a href="#topic-3">Designing the Central CI Templates Repo</a></li>
+<li><a href="#gotchas">Top 5 Interview Gotchas for Day 3</a></li>
+<li><a href="#lab">30-Minute Lab: <code>ci/lint</code> + Pipeline Simulation</a></li>
+</ol>
+<hr />
+<p><a id="topic-1"></a></p>
+<h1>TOPIC 1: Modular &amp; Reusable Pipelines — <code>include</code> / <code>extends</code> / <code>!reference</code> in Depth</h1>
+<hr />
+<h2>1.1 The Big Picture: Composition vs Inheritance</h2>
+<pre><code>COMPOSITION (include)          INHERITANCE (extends)         FRAGMENT INJECTION (!reference)
+─────────────────────          ─────────────────────         ──────────────────────────────
+File-level, poori jobs         Job-level, ek job doosre      Key-level, kisi bhi job ke
+ko laata hai                   ko extend karta hai           kisi bhi key ka fragment uthata hai
+
+include:                       maven_build:                  unit_tests:
+  - project: platform/           extends: .maven-base         script:
+    ci-templates                 script:                        - !reference [.test-base, script]
+    file: maven.yml                - mvn package                - echo &quot;extra step&quot;
+                                 (child keys REPLACE/DEEP-MERGE
+                                  parents)
+</code></pre>
+<p><strong>Gold rule:</strong> <code>include</code> = <em>kaunsi files pipeline me hain</em> (composition). <code>extends</code>/<code>!reference</code> = <em>un files ke andar jobs kaise milte hain</em> (inheritance/composition at job level). Dono alag layers hain — interview me pehle ye frame karo.</p>
+<hr />
+<h2>1.2 <code>extends</code> Deep-Dive: Internal Merge Semantics</h2>
+<h3>Deep merge rules (exact — yaad rakhna)</h3>
+<p><code>extends</code> ek <strong>recursive hash merge</strong> karta hai:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Value type in child vs parent</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hash vs Hash</strong> (<code>variables</code>, <code>environment</code>, <code>cache</code> ke andar ke maps)</td>
+<td><strong>Deep merge</strong> — child ke keys parent ke keys ko per-key override karte hain, baaki parent keys <strong>bach jaati hain</strong></td>
+</tr>
+<tr>
+<td><strong>Array vs Array</strong> (<code>script</code>, <code>rules</code>, <code>tags</code>, <code>before_script</code>, <code>image</code> list forms)</td>
+<td><strong>REPLACE — append NAHI hota.</strong> Child ka array parent ka poora array hata deta hai</td>
+</tr>
+<tr>
+<td><strong>Scalar vs anything</strong></td>
+<td>Child ka scalar jeet-ta hai</td>
+</tr>
+<tr>
+<td>Child me key hai hi nahi</td>
+<td>Parent ki value <strong>inherit</strong> hoti hai</td>
+</tr>
+<tr>
+<td>Parent me key hai hi nahi</td>
+<td>Child ki value as-is</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p>🔥 <strong>The #1 extends surprise:</strong> Child ne <code>script:</code> likha → parent ka <strong>poora script GAYA</strong>. Log expect karte hain &quot;append&quot; hoga. Nahi hota. Arrays <strong>replace</strong> hote hain. (Fix: <code>!reference</code> — Section 1.3.)</p>
+</blockquote>
+<h3>Multiple parents &amp; ordering</h3>
+<pre><code class="language-yaml">.build-base:
+  image: python:3.12
+  before_script: [echo &quot;base before&quot;]
+  tags: [docker]
+
+.python-base:
+  variables:
+    PIP_CACHE_DIR: &quot;$CI_PROJECT_DIR/.cache/pip&quot;
+  cache:
+    key: [requirements.txt]
+    paths: [.cache/pip]
+
+python_build:
+  extends: [.build-base, .python-base]   # array of parents
+  script: [pip install -r requirements.txt]
+</code></pre>
+<p><strong>Ordering rules:</strong></p>
+<ol>
+<li><strong>Parents ki list me BAAD wala parent PEHLE wale ko override karta hai</strong> (same key conflict pe).</li>
+<li><strong>Job ke apne keys hamesha sab parents ko override</strong> karte hain — job &gt; last parent &gt; earlier parent.</li>
+<li>Parents khud extend kar sakte hain (<strong>multi-level inheritance</strong> — max <strong>11 levels</strong>, docs advise <strong>≤3</strong>; cyclic <code>extends</code> → pipeline creation fail with cyclic dependency error).</li>
+</ol>
+<p><strong>Double inheritance surprise:</strong> jab parent-A aur parent-B dono me <code>rules:</code> hai aur child dono ko extend karta hai — child ko <strong>sirf parent-B ke rules milte hain</strong> (last parent wins, array replace). Log expect karte hain &quot;dono templates ke rules merge ho gaye&quot;. <strong>Kabhi nahi hota.</strong> Rules ka union banana ho to <code>!reference</code> se manually compose karo ya dono parents me ek hi rules set rakho.</p>
+<h3><code>.hidden</code> / dot-prefixed jobs</h3>
+<pre><code class="language-yaml">.maven-base:
+  image: maven:3.9-eclipse-temurin-21
+  variables:
+    MAVEN_OPTS: &quot;-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository&quot;
+  before_script:
+    - mvn --version
+  # Dot-prefix = GitLab ise PIPELINE ME ADD NAHI KARTA.
+  # Ye sirf ek template/anchor hai — no ci_builds row, no runner pickup.
+</code></pre>
+<ul>
+<li>Dot-prefixed jobs pipeline me <strong>kabhi nahi chalte</strong> — pure reusable definitions.</li>
+<li><strong>Dot-prefix hi ekmatra hidden mechanism hai</strong> — GitLab CI me koi <code>hidden:</code> / <code>template:</code> job keyword <strong>nahi</strong> hai. Dot-prefix har GitLab version me universally kaam karta hai; readability hamesha acchi hoti hai.</li>
+<li><strong>Convention:</strong> templates repo me har reusable job dot-prefix se shuru karo (<code>.</code>) — warna consumer ki pipeline me accidental &quot;khaali template job&quot; dikhne lagega.</li>
+</ul>
+<hr />
+<h2>1.3 YAML Anchors vs <code>extends</code> vs <code>!reference</code> — Kab Kaunsa</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>YAML anchors (<code>&amp;</code> / <code>*</code>)</th>
+<th><code>extends</code></th>
+<th><code>!reference [job, key]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kya hai</td>
+<td><strong>YAML language feature</strong> — same file me node reuse</td>
+<td><strong>GitLab keyword</strong> — job inheritance + deep merge</td>
+<td><strong>GitLab custom YAML tag</strong> — kisi bhi job ki kisi key ka fragment copy</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td><strong>Sirf usi file me</strong> (anchors <code>include:</code> ki files me travel NAHI karte!)</td>
+<td>Cross-file (extends parent include se aa sakta hai)</td>
+<td>Cross-file (referenced job include se aa sakta hai)</td>
+</tr>
+<tr>
+<td>Merge semantics</td>
+<td>Literal node copy — koi merge nahi</td>
+<td>Deep merge (hash), array replace</td>
+<td>Poora fragment as-is inject (array me append jaisa effect mil jaata hai)</td>
+</tr>
+<tr>
+<td>Readability</td>
+<td>Chhoti files me fine</td>
+<td>Sabse common, sabse readable</td>
+<td>Thoda verbose, but <strong>sirf way hai &quot;append instead of replace&quot; ka</strong></td>
+</tr>
+<tr>
+<td>Limitations</td>
+<td>include boundaries cross nahi kar sakta; alias har jagah valid nahi (e.g. <code>include:</code> ke andar anchors nahi)</td>
+<td>Rules/scripts replace ho jaate hain</td>
+<td><code>include:</code>, <code>image:</code>, <code>services:</code> ke andar <strong>use nahi kar sakte</strong>; referenced job must exist (validate ho pipeline-creation pe)</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Ek file ke andar chhote repeats</td>
+<td>Template inheritance (default choice)</td>
+<td>Fragment composition: parent script + extra steps, rules union</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Decision tree (interview me ye bolo):</strong></p>
+<pre><code>Kya same file me repeat hai aur koi merge logic nahi chahiye? ──▶ YAML anchor
+Kya ek job doosre job ka &quot;base + overrides&quot; hai?              ──▶ extends
+Kya parent ka array (script/rules) RAKHNA hai aur kuch ADD    ──▶ !reference
+    karna hai (append jaisa behaviour)?                          (ya extends +
+                                                                  full rewrite)
+</code></pre>
+<h3><code>!reference</code> exact behaviour</h3>
+<pre><code class="language-yaml"># templates/test-base.yml (platform/ci-templates me)
+.test-base:
+  script:
+    - echo &quot;setup venv&quot;
+    - pip install -r requirements.txt -r requirements-dev.txt
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+
+# consumer billing-api
+pytest:
+  extends: .test-base                      # inheritance: image, variables inherit
+  script:
+    - !reference [.test-base, script]      # ★ parent ka poora script array YAHIN paste
+    - pytest --junitxml=report.xml tests/  # ★ phir extra steps APPEND ho gaye
+  rules:
+    - !reference [.test-base, rules]       # parent rules + neeche wala extra rule
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+</code></pre>
+<ul>
+<li><code>!reference</code> <strong>copy-by-value</strong> hai — inject hua fragment pipeline-creation pe resolve hota hai, live link nahi banta.</li>
+<li>Reference <strong>dot-prefixed job</strong> ko kar sakte ho (common) ya kisi bhi real job ko.</li>
+<li>Nested <code>!reference</code> allowed hai — <code>script</code>/<code>before_script</code>/<code>after_script</code> me <strong>10 levels</strong> tak nest ho sakta hai; practical <strong>2–3 levels</strong> rakho warna debugging nightmare.</li>
+</ul>
+<p><strong>Combined pattern (production-grade):</strong> <code>extends:</code> for hashes/variables + <code>!reference</code> for script/rules arrays = append-where-needed, inherit-where-possible.</p>
+<hr />
+<h2>1.4 Merge Semantics Deep-Dive: Top-level Keys, <code>default:</code>, aur <code>rules</code> Interaction</h2>
+<h3>Top-level keys (includes vs main file) — Day 2 recall + precision</h3>
+<ul>
+<li><code>include:</code> ki files ka content <strong>listed order me</strong> merge hota hai, <strong>main <code>.gitlab-ci.yml</code> sabse last</strong> → main file ke top-level keys included content <strong>override</strong> karte hain.</li>
+<li>Include-merge top-level pe <strong>key-level replace</strong> hai (poora top-level block ya template ka ya main ka — main jeet-ta hai, per-key nahi). Lekin <strong>job execution pe</strong> <code>default:</code> aur job-level settings ka GitLab ka apna merge rule chalta hai: <strong>job-level har <code>default:</code> key ko per-key override karta hai.</strong> To agar template me <code>default: {image: X, tags: [docker]}</code> hai aur consumer ka <code>default: {image: Y}</code> — consumer ka poora <code>default:</code> block template wale ko <strong>replace</strong> karega (include-merge, key-level), matlab template ka <strong>tags bhi gaya</strong>. Isliye templates me <code>default:</code> kam se kam use karo, har template job me explicit keys rakho.</li>
+</ul>
+<h3><code>rules</code> interaction: parent template vs child job</h3>
+<p><strong>Rule (memorize):</strong> <code>rules</code> ek <strong>array</strong> hai → child ke <code>rules</code> parent ke <code>rules</code> ko <strong>poora replace</strong> karte hain. Append kabhi nahi. Iske 3 concrete before/after examples:</p>
+<hr />
+<p><strong>Example 1 — The surprise (replacement):</strong></p>
+<pre><code class="language-yaml"># BEFORE: template
+.scan-base:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+      when: on_success
+
+trivy_scan:
+  extends: .scan-base
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'   # sirf main
+</code></pre>
+<pre><code class="language-yaml"># AFTER (effective config) — MR rule GAYA, sirf main rule bacha:
+trivy_scan:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+# Effect: MR pipelines me scan kabhi nahi chalega — consumer ko laga tha dono honge.
+</code></pre>
+<hr />
+<p><strong>Example 2 — The fix (rules union via <code>!reference</code>):</strong></p>
+<pre><code class="language-yaml"># AFTER (fixed consumer):
+trivy_scan:
+  extends: .scan-base
+  rules:
+    - !reference [.scan-base, rules]       # MR rule wapas aa gaya
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+# Effective: MR me bhi chalega, main pe bhi — true union.
+</code></pre>
+<hr />
+<p><strong>Example 3 — <code>default:</code> vs job-level override (per-key, unlike include merge):</strong></p>
+<pre><code class="language-yaml"># Template file me:
+default:
+  image: python:3.12-slim
+  tags: [docker]
+  interruptible: true
+
+# Consumer main file:
+default:
+  image: maven:3.9-eclipse-temurin-21     # consumer ka poora default block
+                                          # template ke default ko REPLACE karta hai
+maven_build:
+  script: [mvn package]
+  tags: [docker-big]                       # job-level per-key override — default ke tags ko
+                                           # SIRF is job ke liye replace karta hai
+</code></pre>
+<p><strong>Three-layer takeaway:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Merge granularity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>include</code> (file level)</td>
+<td>Top-level key <strong>replace</strong> (main file last)</td>
+</tr>
+<tr>
+<td><code>extends</code> (job level)</td>
+<td><strong>Deep merge</strong>: hashes per-key, arrays replace</td>
+</tr>
+<tr>
+<td><code>default:</code> → job (execution level)</td>
+<td><strong>Per-key override</strong> — job jo bhi set kare wo default ki us key ko jeet-ta hai</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1.5 Components &amp; CI/CD Catalog (GA in GitLab 17.0)</h2>
+<h3>Kya hai?</h3>
+<p><strong>CI/CD Catalog</strong> = GitLab ke andar ek &quot;template marketplace&quot; jisme projects apne reusable pipelines ko <strong>components</strong> ke roop me publish karte hain. Component = ek special-structured project jisme <code>spec:</code> (inputs) hota hai:</p>
+<pre><code class="language-yaml"># platform/ci-templates/templates/kaniko.yml — component form me
+spec:
+  inputs:
+    dockerfile:
+      default: 'Dockerfile'
+    cache_repo:
+      default: '$CI_REGISTRY_IMAGE/cache'
+---
+kaniko_build:
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug   # ★ pinned — :latest/:debug kabhi nahi
+    entrypoint: [&quot;&quot;]
+  script:
+    - /kaniko/executor --context &quot;$CI_PROJECT_DIR&quot;
+        --dockerfile &quot;$[[ inputs.dockerfile ]]&quot;
+        --destination &quot;$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA&quot;
+        --cache=true --cache-repo &quot;$[[ inputs.cache_repo ]]&quot;
+</code></pre>
+<p>Consumer side:</p>
+<pre><code class="language-yaml">include:
+  - component: $CI_SERVER_FQDN/platform/ci-templates/kaniko@1.2.0
+    inputs:
+      dockerfile: 'docker/Dockerfile.prod'
+</code></pre>
+<h3><code>include: component:</code> vs <code>include: project:</code></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th><code>include: project:</code></th>
+<th><code>include: component:</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Structure</td>
+<td>Koi bhi <code>.yml</code> file include</td>
+<td>Component project (<code>spec:</code> + <code>---</code> separation, inputs)</td>
+</tr>
+<tr>
+<td>Parameterization</td>
+<td>Manually variables se</td>
+<td><strong>First-class <code>inputs</code></strong> (<code>$[[ inputs.x ]]</code>) — validated (type/regex/options/default)</td>
+</tr>
+<tr>
+<td>Discovery</td>
+<td>Docs/README me manual</td>
+<td><strong>Catalog UI</strong> me searchable</td>
+</tr>
+<tr>
+<td>Version pinning</td>
+<td><code>ref:</code> (tag/branch)</td>
+<td><code>@&lt;version&gt;</code> (semver component version)</td>
+</tr>
+<tr>
+<td>Maturity</td>
+<td>Universal, sab versions</td>
+<td><strong>GA in GitLab 17.0</strong> (May 2024 — GitLab.com + self-managed; inputs GA 17.0, tier: Free/Premium/Ultimate)</td>
+</tr>
+<tr>
+<td>Self-managed catalog</td>
+<td>N/A</td>
+<td><strong>Empty, org-scoped</strong> — tum khud apne components publish karte ho; gitlab.com ke components ko mirror karke import karna padta hai</td>
+</tr>
+<tr>
+<td>Tumhare stack ke liye</td>
+<td><strong>Abhi ka stable choice</strong></td>
+<td>Migration target jab tumhari CE instance 17.0+ ho aur components verified hon</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>CE reality check:</strong> catalog/components/inputs <strong>tier-wise Free me bhi available hain (inputs docs)</strong>, lekin <strong>version 17.0+ chahiye</strong> aur <strong>self-managed catalog empty hota hai</strong> — ye gitlab.com jaisa ready-made marketplace nahi, tumhara apna org catalog hai. Purane 16.x instances pe ye stable nahi hai. <strong>Practical strategy:</strong> templates abhi <code>include: project:</code> + <code>ref: tag</code> pe chalao; file/job structure inputs-friendly rakho (defaults in template <code>variables:</code>) taaki 17.x upgrade + catalog publish <strong>mechanical</strong> ho jaaye. Components ko pilot sirf ek consumer pe karke adopt karo.</p>
+<p><strong>Include limits:</strong> ek pipeline me total/nested includes ki default hard limit <strong>150</strong> hai (GitLab 15.10+; 14.9–15.9 me 100 thi). Self-managed 16.0+ me <strong>Admin → Settings → CI/CD → &quot;CI/CD limits&quot; → Maximum includes</strong> se badha sakte ho. Mega-templates me nested chains limit tod sakti hain — chain depth <strong>2–3</strong> se zyada mat rakho.</p>
+<hr />
+<h3>✅ Topic 1 — Key Takeaways</h3>
+<ul>
+<li><code>include</code> = file composition; <code>extends</code> = job inheritance (deep merge); <code>!reference</code> = fragment injection (sirf rasta &quot;array append&quot; ka).</li>
+<li>extends: <strong>hashes deep-merge, arrays REPLACE</strong>; multiple parents me <strong>last parent wins</strong>; job apne keys hamesha sab ko override; max <strong>11 levels</strong>, docs advise ≤3; cyclic extends = pipeline creation error.</li>
+<li>Dot-prefix (<code>.</code>) hi ekmatra hidden mechanism hai — templates ka standard; koi <code>hidden:</code> keyword nahi.</li>
+<li>Anchors include boundaries cross <strong>nahi</strong> karte; <code>!reference</code> cross karta hai but <code>include/image/services</code> me invalid.</li>
+<li><code>rules</code> parent template me ho ya child me — child ke rules <strong>hamesha replace</strong>, union sirf <code>!reference</code> se.</li>
+<li>Three merge layers: include = key-replace (main last), extends = deep-merge, default→job = per-key override.</li>
+<li>Components/catalog = inputs + marketplace, <strong>GA 17.0</strong>; self-managed catalog org-scoped &amp; empty; <code>include: project:</code> + tag pin abhi ka stable pattern; pilot after upgrade.</li>
+</ul>
+<h3>❓ Topic 1 — Interview Questions</h3>
+<ol>
+<li><code>extends</code> me child ka <code>script</code> parent ke script ke saath merge hota hai ya replace? Exact semantics batao.</li>
+<li>Multiple <code>extends</code> parents me ordering kaise hoti hai? Double inheritance ka surprise kya hai?</li>
+<li>YAML anchors kyun <code>include:</code> se aayi file me kaam nahi karte?</li>
+<li><code>!reference</code> kya nahi kar sakta (3 restrictions)?</li>
+<li>Template me <code>rules</code> hai, consumer ne apne <code>rules</code> likhe — effective rules kya honge? Union kaise banega?</li>
+<li><code>default:</code> include-merge me kaise behave karta hai vs job-level override?</li>
+<li>Components vs <code>include: project:</code> — inputs kya solve karte hain? CE pe kya use kar sakte ho (version + catalog nuance)?</li>
+</ol>
+<hr />
+<p><a id="topic-2"></a></p>
+<h1>TOPIC 2: Pipeline Orchestration &amp; Speed — <code>needs</code>, DAG, Child Pipelines, <code>parallel</code></h1>
+<hr />
+<h2>2.1 <code>needs:</code> &amp; DAG Mechanics</h2>
+<h3>Default model vs DAG model</h3>
+<pre><code>STAGE MODEL (default):                 DAG MODEL (needs:):
+
+stages: build → test → scan → deploy   har job ka apna dependency graph
+                                       build ──┬──▶ unit_test ──┬──▶ deploy
+Har stage ke SAARE jobs               │        └──▶ sonar ─────┤
+finish hone chahiye                    └──▶ trivy ──────────────┘ (image ready hote hi)
+next stage start hone se pehle.        jobs jaise hi dependencies poori,
+Slow job = sabko block.                start — stage boundaries irrelevant.
+</code></pre>
+<pre><code class="language-yaml">build_image:            # Kaniko (Day 2 job recall)
+  stage: build
+  script: [...kaniko push...]
+
+unit_tests:
+  stage: test
+  needs: [&quot;build_image&quot;]          # is job ko build ke ARTIFACTS bhi milte hain (default!)
+
+trivy_scan:
+  stage: scan
+  needs:
+    - job: build_image
+      artifacts: false            # ★ image scan ko sirf &quot;build DONE&quot; chahiye, artifact nahi
+      # (Kaniko image registry pe push kar deta hai — jar artifact download karne ka
+      #  point nahi. Artifacts: false = faster job start, less storage transfer)
+
+deploy_dev:
+  stage: deploy
+  needs:
+    - job: unit_tests
+      artifacts: true             # junit report artifact chahiye (default true)
+    - job: trivy_scan
+      artifacts: false
+    - job: sonar_scan
+      optional: true              # ★ ye job rules ki wajah se exist na bhi kare to bhi OK
+</code></pre>
+<h3><code>needs:</code> semantics — precise table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Matlab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>needs: []</code></td>
+<td><strong>Koi dependency nahi</strong> — pipeline start hote hi turant start; artifacts bhi <strong>nahi</strong> milte (empty array = zero artifacts). Fastest path for independent jobs (lint, gitleaks)</td>
+</tr>
+<tr>
+<td><code>needs: [&quot;job_name&quot;]</code></td>
+<td>Dependency + <strong>poore artifacts</strong> download (default)</td>
+</tr>
+<tr>
+<td><code>needs: [{job: x, artifacts: false}]</code></td>
+<td>Sirf &quot;x finish ho&quot; condition, artifact transfer skip</td>
+</tr>
+<tr>
+<td><code>needs: [{job: x, artifacts: [path/to/file]}]</code></td>
+<td><strong>Selective artifact</strong> download (sirf specific file) — bade artifacts me huge win</td>
+</tr>
+<tr>
+<td><code>needs: [{job: x, optional: true}]</code></td>
+<td>x rules ki wajah se pipeline me hai hi nahi (skipped/excluded) to bhi job chalega. <strong>Without optional:</strong> &quot;x not in any previous stage&quot; type error → pipeline create hi nahi hota</td>
+</tr>
+<tr>
+<td><code>needs: [{job: x, parallel: [1, 3]}]</code></td>
+<td>Fan-in: sirf specific matrix indices ke artifacts (2.4 me detail)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Hard limits:</strong> per-job <code>needs:</code> limit (~50, version-dependent) aur DAG me <strong>cycle</strong> banana = pipeline creation fail with cyclic dependency error (lint API ye bhi pakad leta hai — Day 2 lab me use karenge).</p>
+<p><strong>DAG + stages coexistence:</strong> Stages ab bhi exist karte hain (jobs ko organize karne ke liye), but <code>needs:</code> stage boundaries <strong>bypass</strong> karta hai. Ye <strong>allowed</strong> hai ki needs wala job <em>aage</em> ke stage me ho — DAG hi scheduling decide karta hai. <strong>Lekin:</strong> agar job me <code>needs:</code> hai hi nahi, to default stage-order behavior (sab previous stages finish) apply hota hai — mixed DAG pipelines me yehi inconsistency bugs laata hai. <strong>Team rule banao:</strong> ya to har job me explicit <code>needs:</code>, ya kisi me nahi.</p>
+<hr />
+<h2>2.2 Designing Lint→Test→Build→Scan→Deploy DAG (tumhare stack ke liye)</h2>
+<pre><code>                                (pipeline start)
+        ┌──────────────┬───────────────┬────────────────┐
+        ▼              ▼               ▼                ▼
+   gitleaks       lint_python      lint_maven      unit_tests_py   unit_tests_mvn
+   (needs: [])    (needs: [])      (needs: [])     (needs: [])     (needs: [])
+   FAIL-FAST:     ▲ secrets mile to turant red, build bhi nahi shuru hote
+   secret gate
+        │              │               │                │               │
+        └──────────────┴───────┬───────┴────────────────┴───────┬───────┘
+                               ▼                                ▼
+                        sonar_scan (needs: unit tests —         kaniko_build
+                        junit + coverage artifacts)             (needs: [])
+                               │                                │  registry pe image
+                               │                                ▼
+                               │                         trivy_scan
+                               │                         (needs: build, artifacts: false)
+                               │                                │
+                               └───────────┬────────────────────┘
+                                           ▼ (sab green + no critical vulns)
+                                   kubescape_manifest_scan   ← deploy se PEHLE, configs pe
+                                           │
+                                           ▼
+                                   deploy_dev  (manual prod gate — Day 2 CE pattern)
+                                           │
+                                           ▼
+                                   zap_baseline_scan (needs: deploy_dev, running app ke against)
+</code></pre>
+<p><strong>Fail-fast principle:</strong> gitleaks <code>needs: []</code> + stage <code>.pre</code> me — push karte hi 10 second me secret gate result. Trivy <strong>post-build</strong> (image ke against hi scan hota hai). Kubescape <strong>pre-deploy</strong> (manifests/kind configs scan). ZAP <strong>post-deploy</strong> (live target chahiye). Falco <strong>CI me nahi</strong> — runtime/cluster-side hai (kind clusters me DaemonSet; CI se iska koi DAG relationship nahi).</p>
+<h3><code>allow_failure</code> — report-only vs hard gate (correct orchestration)</h3>
+<pre><code class="language-yaml">gitleaks_gate:
+  stage: .pre
+  needs: []
+  script: [gitleaks detect --report-path gitleaks.json --redact]
+  allow_failure: false          # ★ HARD GATE — secret mila to pipeline RED, aage kuch nahi
+
+trivy_scan:
+  stage: scan
+  needs: [{job: build_image, artifacts: false}]
+  script: [trivy image --format json --output trivy.json $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA]
+  allow_failure: true           # REPORT-ONLY pehle 2 mahine — baselines banao
+  artifacts:
+    when: always
+    reports:
+      container_scanning: trivy.json
+</code></pre>
+<p><strong>Policy matrix (DevSecOps rollout ka standard playbook):</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scanner</th>
+<th>Rollout phase 1</th>
+<th>Phase 2 (baseline ready)</th>
+<th>Kabhi bhi gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gitleaks</td>
+<td><strong>Hard gate</strong> (day 1)</td>
+<td>Hard gate</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Trivy (HIGH/CRITICAL)</td>
+<td><code>allow_failure: true</code></td>
+<td><code>allow_failure: false</code> + severity filter</td>
+<td>Sab trivy findings pe gate mat karo — <strong>noise kill karta hai trust ko</strong></td>
+</tr>
+<tr>
+<td>SonarQube</td>
+<td>Report-only (quality gate dashboard)</td>
+<td>Quality gate passing condition</td>
+<td>Legacy debt pe gate = team pipeline se naraz</td>
+</tr>
+<tr>
+<td>Kubescape</td>
+<td>Report-only</td>
+<td>Gate on critical control failures</td>
+<td>—</td>
+</tr>
+<tr>
+<td>ZAP baseline</td>
+<td>Report-only</td>
+<td>Gate on high findings</td>
+<td>Baseline scans me false positives common</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>allow_failure: true</code> + exit codes ka nuance:</strong> failed-with-allow-failure job <strong>green dikhta hai</strong> but GitLab &quot;warning&quot; icon deta hai; <strong>uske downstream needs wale jobs phir bhi chalte hain</strong>. Agar chahiye ki downstream manual decide kare, to <code>when: manual</code> on downstream ya needs job status use karo.</p>
+<hr />
+<h2>2.3 Child/Parent Pipelines (<code>trigger:</code>)</h2>
+<h3>Types</h3>
+<pre><code>1. CHILD (same project):                 2. MULTI-PROJECT (cross project):
+
+staging_pipeline:                        trigger_downstream:
+  trigger:                                 trigger:
+    include:                                 project: platform/infra-deploy
+      - local: 'ci/deploy.yml'               branch: main
+    strategy: depend                       # target project ke Settings →
+                                           # Pipeline trigger tokens (glptt-...)
+</code></pre>
+<ul>
+<li><strong>Child pipeline:</strong> same ref ke doosri config file se <strong>poori nayi pipeline</strong> banti hai (apni <code>ci_pipelines</code> row, apne stages). Parent ka <strong>bridge job</strong> usse trigger karta hai.</li>
+<li><strong><code>strategy: depend</code>:</strong> parent <strong>wait</strong> karta hai child finish hone tak; child fail → parent bridge job fail. Bina strategy ke parent fire-and-forget.</li>
+<li><strong><code>CI_PIPELINE_SOURCE = parent_pipeline</code></strong> child jobs me set hota hai — child ke <code>workflow:rules</code> me ise handle karna zaroori (warna child pipeline khud skip ho jaati hai!):<pre><code class="language-yaml"># ci/deploy.yml (child file) ke andar:
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;parent_pipeline&quot;'   # ★ warna child kabhi nahi chalega
+</code></pre>
+</li>
+<li><strong>Trigger tokens:</strong> multi-project triggers ko target project me <strong>token</strong> (<code>glptt-...</code>) chahiye — ye CI variable me protected rakho (Day 2 variable precedence recall). Job-token allowlist bhi relevant (Day 2 Topic 2.6).</li>
+</ul>
+<h3>Artifact passing child → parent</h3>
+<pre><code class="language-yaml"># Parent pipeline me:
+deploy_stage:
+  stage: deploy
+  needs:
+    - job: build_image            # same pipeline ka job
+    - {job: staging_pipeline, artifacts: true}   # bridge/child se artifacts
+  script: [./deploy.sh]
+</code></pre>
+<p>Child ke jobs ke artifacts <strong>needs ke through</strong> parent pipeline ke jobs tak aa sakte hain (same-ref hierarchy me GitLab support karta hai). Practical pattern: child me built manifests/image digest report banao, parent deploy job digest use kare (Build Once + digest pinning — Day 2 registry promotion recall).</p>
+<h3>Child pipelines ka real use case (tumhare stack)</h3>
+<ul>
+<li><strong>Monorepo / multi-app group:</strong> har app ka apna <code>ci/pipeline.yml</code>, root <code>.gitlab-ci.yml</code> <code>rules: changes:</code> se decide kare kaunse child pipelines trigger hon. Kind clusters deploy jobs ko <strong>child pipeline</strong> me isolate karna bhi common hai — parent me sirf &quot;deploy pipeline ran ok&quot; dikhta hai, complexity chhupi rehti hai.</li>
+<li><strong>Scheduled nightly full-scan</strong> as child pipeline (ZAP + Kubescape full mode) — daily PR pipeline chhota rehta hai.</li>
+</ul>
+<hr />
+<h2>2.4 <code>parallel:matrix</code> — Test Fan-Out</h2>
+<pre><code class="language-yaml">python_tests:
+  stage: test
+  image: python:${PYTHON_VERSION}      # matrix variable image me bhi!
+  parallel:
+    matrix:
+      - PYTHON_VERSION: [&quot;3.11&quot;, &quot;3.12&quot;, &quot;3.13&quot;]
+        TEST_SUITE: [&quot;unit&quot;, &quot;integration&quot;]
+  script:
+    - pytest tests/$TEST_SUITE --junitxml=report-$CI_NODE_INDEX.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report-*.xml
+
+maven_tests:
+  stage: test
+  image: maven:3.9-eclipse-temurin-${JAVA_VERSION}
+  parallel:
+    matrix:
+      - JAVA_VERSION: [&quot;17&quot;, &quot;21&quot;]
+  script:
+    - mvn -B test
+</code></pre>
+<ul>
+<li>Har matrix combo = <strong>alag job instance</strong> (alag <code>ci_builds</code> row, <code>CI_NODE_INDEX</code>/<code>CI_NODE_TOTAL</code> env).</li>
+<li><strong>Limits:</strong> max parallel/matrix combos ki version-specific hard limit hai (config validation pakad legi) — 3×2 = 6 jobs theek, 50 combos = runner <code>concurrent</code> saturation (Day 1 <code>concurrent=4</code> recall!) — <strong>fan-out ko apni runner capacity se match karo</strong>, warna queue me sab atak jaata hai.</li>
+<li><strong>Cache interaction (crucial):</strong> matrix jobs <strong>same cache key share</strong> karenge jab tak matrix var key me nahi hai → cache thrash (ek 3.11 ka pip cache 3.13 pe invalid parts...). Fix:</li>
+</ul>
+<pre><code class="language-yaml">  cache:
+    key:
+      files: [requirements.txt]
+      prefix: &quot;$PYTHON_VERSION&quot;        # ★ matrix var cache key me — per-version cache
+    paths: [.cache/pip]
+</code></pre>
+<hr />
+<h2>2.5 <code>workflow:rules</code> Inheritance &amp; Include Order Trap</h2>
+<p><strong>Day 2 rule recall:</strong> include merge me <strong>main file last</strong>, top-level keys replace. <code>workflow:</code> bhi top-level key hai → <strong>consumer ki <code>workflow:</code> template ki <code>workflow:</code> ko poora replace karti hai.</strong></p>
+<pre><code class="language-yaml"># TEMPLATE me (platform/ci-templates/templates/base.yml):
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# CONSUMER me (billing-api/.gitlab-ci.yml):
+include:
+  - project: 'platform/ci-templates'
+    ref: v1.4.0
+    file: '/templates/base.yml'
+workflow:                # consumer ne apni workflow likhi (tag pipelines ke liye)
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+</code></pre>
+<p><strong>Result:</strong> consumer ki pipeline me <strong>template ki workflow GONE</strong> — sirf tag rule bacha. Template jo duplicate-pipeline protection de raha tha, wo silently hat gaya. Ye &quot;kyun mere feature branch pe duplicate pipelines aa gaye&quot; ka classic root cause hai.</p>
+<p><strong>Anti-patterns &amp; fixes:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Template me <code>workflow:</code> define + consumer bhi define</td>
+<td><strong>Templates me <code>workflow:</code> kabhi mat rakho</strong> — ye consumer ki responsibility hai. Template sirf jobs de</td>
+</tr>
+<tr>
+<td>Consumer <code>workflow:</code> hata ke template pe rely</td>
+<td>Consumer me <strong>explicit workflow</strong> — templates change pe pipeline shape stable rahe</td>
+</tr>
+<tr>
+<td>Child pipeline file me workflow nahi</td>
+<td>Child files me <code>CI_PIPELINE_SOURCE == &quot;parent_pipeline&quot;</code> rule <strong>zaroori</strong> (2.3)</td>
+</tr>
+<tr>
+<td><code>workflow</code> + <code>rules</code> ke alag alag patterns har template me</td>
+<td>Ek documented standard — repo me <code>ci/PIPELINE_CONTRACT.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>✅ Topic 2 — Key Takeaways</h3>
+<ul>
+<li><code>needs:</code> scheduling ko <strong>stage order se DAG pe</strong> shift karta hai; <code>needs: []</code> = instant start + zero artifacts.</li>
+<li><code>artifacts: false</code> (sirf completion condition), selective artifacts (<code>artifacts: [path]</code>), <code>optional: true</code> (rules-conditional dependencies) — DAG speed toolkit.</li>
+<li>Gitleaks <code>needs: []</code> fail-fast gate; Trivy post-build (image), Kubescape pre-deploy (configs), ZAP post-deploy, Falco runtime-only.</li>
+<li>Scanner rollout: pehle <code>allow_failure: true</code> (report-only) → baseline → hard gate. Findings noise se trust mar jaata hai.</li>
+<li>Child pipelines: <code>strategy: depend</code>, child files me <strong><code>parent_pipeline</code> workflow rule mandatory</strong>, multi-project ke liye <code>glptt-</code> trigger tokens + allowlist.</li>
+<li><code>parallel:matrix</code> fan-out ko runner <code>concurrent</code> se match karo; <strong>matrix var cache key me daalo</strong> warna thrash.</li>
+<li><code>workflow:</code> consumer file ki <strong>template ki workflow replace</strong> karti hai — templates me workflow kabhi nahi.</li>
+</ul>
+<h3>❓ Topic 2 — Interview Questions</h3>
+<ol>
+<li><code>needs: []</code> aur koi <code>needs:</code> na hona — farak kya hai? Artifacts kaise behave karte hain?</li>
+<li>Ek DAG design karo jisme gitleaks, kaniko, trivy, deploy sab optimally placed hon — kyun aisi placement?</li>
+<li><code>optional: true</code> kab zaroori hota hai? Bina iske kya error aata hai?</li>
+<li>Child pipeline ke jobs me <code>CI_PIPELINE_SOURCE</code> kya hota hai aur workflow rules me kyu handle karna padta hai?</li>
+<li>Child se parent artifacts kaise pass karte ho?</li>
+<li><code>parallel:matrix</code> me cache thrash kaise hota hai, fix kya hai?</li>
+<li>Scanner ko hard gate kab banate ho aur kab report-only? Rollout strategy batao.</li>
+<li>Template ki <code>workflow:rules</code> consumer me kyun gayab ho jaati hai? Iska production impact kya hoga?</li>
+</ol>
+<hr />
+<p><a id="topic-3"></a></p>
+<h1>TOPIC 3: Designing the Central CI Templates Repo (the Real Platform Pattern)</h1>
+<hr />
+<h2>3.1 Repo Anatomy — <code>platform/ci-templates</code></h2>
+<pre><code>platform/ci-templates/
+├── templates/
+│   ├── base.yml                ← common default job config (NO workflow! Topic 2.5)
+│   ├── build-python.yml        ← .python-build-base (.hidden), pip caching pattern
+│   ├── build-maven.yml         ← .maven-build-base (.hidden), ~/.m2 in project dir
+│   ├── kaniko-push.yml         ← .kaniko-build (image build + push + digest report)
+│   ├── gitleaks.yml            ← gitleaks_gate (needs: [], hard gate)
+│   ├── sonarqube.yml           ← sonar_scan (needs: unit tests artifacts)
+│   ├── trivy.yml               ← trivy_scan (needs: build, artifacts: false)
+│   ├── kubescape.yml           ← kubescape_scan (needs: [], manifests/configs)
+│   ├── zap.yml                 ← zap_baseline (needs: deploy, report-only default)
+│   └── deploy-kind.yml         ← .deploy-base (k8s manifests apply, digest input)
+├── fixtures/                   ← template TESTING ke liye mini projects (3.2)
+│   ├── fixture-python/
+│   │   ├── .gitlab-ci.yml      ← includes templates, dummy FastAPI app
+│   │   └── requirements.txt
+│   └── fixture-maven/
+│       ├── .gitlab-ci.yml
+│       └── pom.xml
+├── .gitlab-ci.yml              ← templates repo KHUD ka pipeline (3.2)
+├── CODEOWNERS
+└── docs/
+    └── PIPELINE_CONTRACT.md    ← variables contract, job names, semver policy
+</code></pre>
+<p><strong>Design rules built into this layout:</strong></p>
+<ul>
+<li>Har template file <strong>ek domain</strong> handle karti hai (build / scan / deploy) — kabhi bhi &quot;mega.yml&quot; nahi (3.5).</li>
+<li>Reusable jobs <strong>dot-prefixed</strong> (<code>.kaniko-build</code>) jab consumer ko extends/!reference karna hai; <strong>ready-to-run jobs</strong> (gitleaks_gate) jab template khud job define kare. Dono patterns ko docs me clearly alag rakho.</li>
+<li><strong>Job names = API contract.</strong> Consumer ke <code>needs:</code> templates ke job names pe dependent hain — isliye <strong>job rename = breaking change</strong> (3.4).</li>
+</ul>
+<h3>Templates repo ka apna <code>.gitlab-ci.yml</code> (dogfooding)</h3>
+<pre><code class="language-yaml"># .gitlab-ci.yml (templates repo khud) — templates ko test karta hai
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+default:
+  tags: [docker]
+
+lint_templates:
+  stage: .pre
+  image: python:3.12-slim
+  script:
+    - pip install yamllint
+    - yamllint -d relaxed templates/ fixtures/     # YAML hygiene
+    - python3 scripts/check_hidden_prefix.py        # custom: reusable jobs dot-prefixed?
+    - python3 scripts/check_no_workflow.py          # custom: kisi template me workflow: nahi
+
+# ★ Fixture jobs: ACTUAL templates include karke ek dummy app pe run karte hain
+test_fixture_python:
+  trigger:
+    include: fixtures/fixture-python/.gitlab-ci.yml   # child pipeline (Topic 2.3)
+    strategy: depend                                   # fixture red → templates repo red
+
+test_fixture_maven:
+  trigger:
+    include: fixtures/fixture-maven/.gitlab-ci.yml
+    strategy: depend
+</code></pre>
+<p><strong>Dogfooding logic:</strong> template change → fixture child pipeline chalti hai → templates ka <strong>merge request khud prove</strong> karta hai ki templates kaam kar rahe hain. Yehi &quot;testing templates before rollout&quot; ka core hai.</p>
+<h3>CODEOWNERS (templates repo me mandatory)</h3>
+<pre><code># CODEOWNERS — har template change platform team se review hoga
+/templates/            @platform/ci-core
+/CODEOWNERS            @platform/ci-core
+/docs/                 @platform/ci-core
+/fixtures/             @platform/ci-core
+</code></pre>
+<ul>
+<li>Templates repo = <strong>product</strong> hai. Isme koi bhi &quot;chhota sa tweak&quot; bhi 20 projects ki pipelines badal sakta hai (blast radius — 3.4). CODEOWNERS + protected <code>main</code> (Day 2 pattern) + <strong>&quot;Pipelines must succeed&quot;</strong> = CE-compliant change control.</li>
+<li>Consumers ka CODEOWNERS alag — app teams apne <code>.gitlab-ci.yml</code> ki owners.</li>
+</ul>
+<hr />
+<h2>3.2 Testing Templates Before Rollout &amp; Semantic Release</h2>
+<h3>Testing layers (cheap → expensive)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Tool</th>
+<th>Kya pakadta hai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Static lint</td>
+<td><code>yamllint</code> + custom checks</td>
+<td>YAML syntax, naming conventions, forbidden keys (<code>workflow:</code> in templates)</td>
+</tr>
+<tr>
+<td>2. <strong>CI Lint API</strong></td>
+<td><code>POST /projects/:id/ci/lint</code></td>
+<td>GitLab keyword validity, include resolution, <code>needs</code> DAG validity (Day 2 recall)</td>
+</tr>
+<tr>
+<td>3. <strong>Fixture child pipelines</strong></td>
+<td><code>trigger: include: fixtures/...</code></td>
+<td>End-to-end: template actually chalti hai dummy app pe</td>
+</tr>
+<tr>
+<td>4. Staged rollout</td>
+<td>1 pilot consumer project</td>
+<td>Real app, real registry, real runner — phir group-wide</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>CI Lint API scripted use (pre-merge check):</strong></p>
+<pre><code class="language-bash"># templates repo ke MR pipeline me — har template file lint hoti hai
+for f in templates/*.yml fixtures/*/.gitlab-ci.yml; do
+  RESP=$(curl -s --header &quot;PRIVATE-TOKEN: $GITLAB_TOKEN&quot; \
+    --data-urlencode &quot;content@${f}&quot; \
+    --data-urlencode &quot;include_jobs=false&quot; \
+    &quot;https://gitlab.example.com/api/v4/projects/${CI_PROJECT_ID}/ci/lint&quot;)
+  echo &quot;$RESP&quot; | grep -q '&quot;status&quot;:&quot;valid&quot;' || { echo &quot;INVALID: $f&quot;; echo &quot;$RESP&quot;; exit 1; }
+done
+</code></pre>
+<h3>Semantic release of templates</h3>
+<pre><code>v1.0.0 ──▶ v1.1.0 (new optional template, additive) ──▶ v2.0.0 (breaking: job rename)
+   ▲                                                            │
+   └── annotated tags (Day 1 recall: tag = pipeline trigger +    │
+       immutable pin)                                           ▼
+                                                    migration MR campaign (3.4)
+</code></pre>
+<ul>
+<li><strong>Release = annotated tag</strong> <code>v1.1.0</code> + release notes (kya naya, kya deprecated, migration steps).</li>
+<li>Consumer pin: <code>include: project: platform/ci-templates, ref: v1.1.0, file: ...</code> — <strong><code>ref: main</code> NEVER</strong> (3.5).</li>
+<li><strong>Staged rollout:</strong> tag release ke baad pehle 1-2 pilot projects <code>vNext</code> pe le aao (ya pilot branch/tag <code>v2.0.0-rc1</code>), ek din observe karo, phir group-wide MR campaign.</li>
+</ul>
+<hr />
+<h2>3.3 Consumer Ergonomics — The ~20-Line Consumer File</h2>
+<pre><code class="language-yaml"># billing-api/.gitlab-ci.yml — poora file, kuch aur nahi chahiye
+include:
+  - project: 'platform/ci-templates'
+    ref: v1.4.0                        # ★ semver pin, NEVER main
+    file:
+      - '/templates/gitleaks.yml'      # gitleaks_gate (hard gate, needs: [])
+      - '/templates/build-python.yml'  # .python-build-base
+      - '/templates/kaniko-push.yml'   # .kaniko-build
+      - '/templates/trivy.yml'         # trivy_scan
+      - '/templates/deploy-kind.yml'   # .deploy-base
+  - local: '/ci/pipeline.yml'          # consumer-specific overrides (agar zaroorat)
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+variables:                             # ★ REQUIRED CONTRACT — values app-specific
+  APP_NAME: &quot;billing-api&quot;
+  DEPLOY_NAMESPACE: &quot;billing-dev&quot;
+  SONAR_PROJECT_KEY: &quot;platform_apps_billing-api&quot;    # sirf agar sonar include kiya
+  PYTHON_VERSION: &quot;3.12&quot;               # template default override (optional)
+
+python_build:
+  extends: .python-build-base
+
+kaniko_build:
+  extends: .kaniko-build
+
+deploy_dev:
+  extends: .deploy-base
+  environment:
+    name: dev
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+</code></pre>
+<h3>Variables contract (PIPELINE_CONTRACT.md se)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Required?</th>
+<th>Default (template me)</th>
+<th>Kab override</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APP_NAME</code></td>
+<td>✅ always</td>
+<td>—</td>
+<td>Har app</td>
+</tr>
+<tr>
+<td><code>DEPLOY_NAMESPACE</code></td>
+<td>✅ deploy include karne pe</td>
+<td>—</td>
+<td>Per environment</td>
+</tr>
+<tr>
+<td><code>SONAR_PROJECT_KEY</code></td>
+<td>Sirf sonar include pe</td>
+<td>—</td>
+<td>Har app (SonarQube project)</td>
+</tr>
+<tr>
+<td><code>PYTHON_VERSION</code> / <code>JAVA_VERSION</code></td>
+<td>Optional</td>
+<td><code>3.12</code> / <code>21</code></td>
+<td>Version matrix needs</td>
+</tr>
+<tr>
+<td><code>TRIVY_SEVERITIES</code></td>
+<td>Optional</td>
+<td><code>CRITICAL,HIGH</code></td>
+<td>Phase-1 report-only tuning</td>
+</tr>
+<tr>
+<td><code>KANIKO_CACHE_REPO</code></td>
+<td>Optional</td>
+<td><code>$CI_REGISTRY_IMAGE/cache</code></td>
+<td>Rarely</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Design principle (templates me defaults hona hi ergonomics hai):</strong></p>
+<pre><code class="language-yaml"># templates/trivy.yml me:
+.trivy-base:
+  variables:              # extends deep-merge: consumer isko override kar sakta hai
+    TRIVY_SEVERITIES: &quot;CRITICAL,HIGH&quot;   # sensible default — consumer optional override
+</code></pre>
+<ul>
+<li>Template <code>variables:</code> me <strong>defaults</strong> rakho (hash deep-merge se consumer override kar sake — Topic 1.2).</li>
+<li><strong>Secrets kabhi templates me nahi</strong> — secrets sirf group/project CI/CD variables ya (future) Vault (Day 2 secret placement recall). Template repo <strong>bina secrets ke public-within-group</strong> rehna chahiye.</li>
+</ul>
+<hr />
+<h2>3.4 Versioning &amp; Migration — v1 → v2 Without Breaking 10 Projects</h2>
+<h3>The migration playbook</h3>
+<pre><code>1. v2 branch me develop karo → fixture child pipelines green → v2.0.0-rc1 tag
+2. Pilot: 1-2 dev projects rc1 pe (unke MRs se real feedback)
+3. v2.0.0 annotated tag + CHANGELOG (breaking changes list + copy-paste diffs)
+4. MR CAMPAIGN: sab consumers me ek-ek line change:
+     ref: v1.4.0  →  ref: v2.0.0
+   (gitlab API se bulk MR bana sakte ho — ya simple bash + project-list script)
+5. v1.4.0 ko 1 release cycle tak ZINDA rakho (rollback path) → phir deprecate notice
+6. Consumers migrate ho jaane ke baad hi v1 tags delete/lock karo (protected tags — Day 1 recall)
+</code></pre>
+<h3>Backwards-compatible template evolution rules (API thinking)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Breaking?</th>
+<th>Policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Naya job add karna</strong></td>
+<td>❌</td>
+<td>Minor version — safe</td>
+</tr>
+<tr>
+<td><strong>Naya optional variable (with default)</strong></td>
+<td>❌</td>
+<td>Minor — safe</td>
+</tr>
+<tr>
+<td><strong>Job ka script fix (same behaviour contract)</strong></td>
+<td>❌</td>
+<td>Patch — safe</td>
+</tr>
+<tr>
+<td><strong>Job RENAME</strong></td>
+<td>✅</td>
+<td><strong>NEVER silently</strong> — consumers ke <code>needs:</code> us naam pe. Naya job add karo, purana deprecated alias rakho 1-2 releases</td>
+</tr>
+<tr>
+<td><strong>Required variable add karna</strong></td>
+<td>✅</td>
+<td>Default ke saath add karo, phir ek release cycle me required banao</td>
+</tr>
+<tr>
+<td><strong>Default value change (e.g. TRIVY_SEVERITIES)</strong></td>
+<td>⚠️</td>
+<td>Minor me ok, CHANGELOG me highlight — consumers ke outputs badal sakte hain</td>
+</tr>
+<tr>
+<td><strong>Template file rename/path change</strong></td>
+<td>✅</td>
+<td>Old path keep + thin re-include file, new path promote</td>
+</tr>
+<tr>
+<td><strong><code>workflow:</code> template me add</strong></td>
+<td>✅</td>
+<td><strong>Kabhi nahi</strong> — consumer workflow replace ho jaayegi (Topic 2.5)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Golden rule:</strong> templates repo ek <strong>library</strong> hai jiska API = job names + variables contract. Semver follow karo, additive evolution, deprecation windows.</p>
+<hr />
+<h2>3.5 Anti-Patterns (har ek ka production incident story hota hai)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Kyun fatal</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One mega-template file</strong> (500 lines, sab kuch)</td>
+<td>Consumer ko sirf gitleaks chahiye tha, poora DAG aaya; merge conflicts; review impossible; cache keys collision</td>
+<td>Ek domain = ek file; compose consumers me</td>
+</tr>
+<tr>
+<td><strong>Templates requiring &gt;10 variables</strong></td>
+<td>Har consumer copy-paste config — templates ka point hi khatam; onboarding = archaeology</td>
+<td>Defaults in templates; contract chhota; inputs/components future me</td>
+</tr>
+<tr>
+<td><strong>Secrets in templates</strong></td>
+<td>Template repo = group-wide readable → secret leak; aur git history me hamesha (Day 1 secret recall!)</td>
+<td>Secrets sirf CI/CD variables / Vault; templates me sirf <strong>references</strong> (<code>$VAULT_ADDR</code>)</td>
+</tr>
+<tr>
+<td><strong><code>include: remote:</code></strong> templates me</td>
+<td>Pipeline creation ke waqt <strong>GitLab server</strong> URL fetch karta hai (Day 2 recall) → air-gapped/proxy me poora group red; supply-chain risk</td>
+<td>Sab kuch same GitLab instance ke <code>project:</code> includes me</td>
+</tr>
+<tr>
+<td><strong><code>ref: main</code> on shared templates</strong></td>
+<td>Template push → <strong>instant group-wide blast radius</strong>; ek bad change = 20 projects ki pipelines red; rollback manual</td>
+<td><strong>Semver tag pin</strong> + staged rollout + MR campaign</td>
+</tr>
+<tr>
+<td><strong>Template me <code>workflow:</code></strong></td>
+<td>Consumer override silent breakage (Topic 2.5)</td>
+<td>Templates me workflow kabhi nahi; contract doc me likho</td>
+</tr>
+<tr>
+<td><strong>Template jobs bina dot-prefix</strong></td>
+<td>Consumer pipelines me ghost jobs dikhte hain (empty/skipped), confusion</td>
+<td>Dot-prefix for reusable definitions</td>
+</tr>
+<tr>
+<td><strong>Unpinned tool images</strong> (<code>executor:debug</code>, <code>:latest</code>)</td>
+<td>Kaniko/Trivy/Gitleaks upgrade silent breakage</td>
+<td>Pin exact version; internal mirror prefer karo</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>✅ Topic 3 — Key Takeaways</h3>
+<ul>
+<li>Templates repo = <strong>product with an API</strong>: job names + variables contract + semver tags. Har file ek domain, reusable jobs dot-prefixed.</li>
+<li>Testing ladder: yamllint + custom checks → CI Lint API → <strong>fixture child pipelines</strong> (<code>strategy: depend</code>) → pilot consumer → group rollout.</li>
+<li>Consumer file ~20 lines: semver-pinned includes + <code>workflow:rules</code> + required variables. Defaults templates me, secrets kabhi nahi.</li>
+<li>Migration: vNext tag → pilot → annotated release → <strong>bulk MR campaign</strong> → v1 rollback window. Breaking = rename/required-var/workflow-add — inme se kisi ko bhi silent release mat karo.</li>
+<li>Anti-patterns me sabse common: <code>ref: main</code> (blast radius), <code>remote:</code> includes (air-gap trap), mega-file, secrets in templates.</li>
+</ul>
+<h3>❓ Topic 3 — Interview Questions</h3>
+<ol>
+<li>Templates repo ki directory structure aur &quot;ek domain ek file&quot; principle justify karo.</li>
+<li>Templates ko test karne ke 4 layers kya hain? Fixture child pipeline kaise kaam karti hai?</li>
+<li>Consumer <code>.gitlab-ci.yml</code> ka design kya hona chahiye — required variables vs defaults ka boundary kahan?</li>
+<li>Job rename kyun breaking change hai? Safe migration path kya hai?</li>
+<li><code>ref: main</code> kyun group-wide incident hai? Blast radius reduce karne ke steps?</li>
+<li>Templates me <code>remote:</code> include kyun nahi karni chahiye (2 alag reasons)?</li>
+<li>Semver templates me kaise apply hota hai — kya minor me allowed hai jo major nahi?</li>
+</ol>
+<hr />
+<p><a id="gotchas"></a></p>
+<h1>🔥 Top 5 Interview Gotchas for Day 3</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Gotcha</th>
+<th>Ek line ka interview answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong><code>extends</code> arrays REPLACE, hashes DEEP-MERGE</strong></td>
+<td>&quot;Script/rules/tags child me likhne pe parent ka poora array replace hota hai; variables me per-key merge. Append chahiye to <code>!reference</code> — aur multiple parents me last parent wins.&quot;</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>Child pipeline ke jobs me <code>CI_PIPELINE_SOURCE = parent_pipeline</code></strong></td>
+<td>&quot;Child config file ki apni <code>workflow:rules</code> hoti hai — parent_pipeline rule handle nahi kiya to child pipeline khud skip ho jaati hai, aur lagta hai trigger hi fail hua.&quot;</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>Consumer <code>workflow:</code> template ki <code>workflow:</code> replace karti hai</strong></td>
+<td>&quot;Include merge main-file-last hai — consumer workflow template protection ko silently hata deta hai (duplicate pipelines wapas aa jaate hain). Isliye templates me workflow kabhi nahi.&quot;</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong><code>needs:</code> artifacts default ON hain</strong></td>
+<td>&quot;Bina <code>artifacts: false</code> ke har needs-edge artifact download karta hai — trivy/image-scan jobs ko sirf completion chahiye hoti hai; selective <code>artifacts: [path]</code> se transfer cost cut hota hai.&quot;</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>Templates me <code>ref: main</code> = group-wide blast radius</strong></td>
+<td>&quot;Shared template ka push instant sab consumers ki pipelines badal deta hai — semver tag pin + fixture pipelines + staged rollout + MR campaign = platform team ka change management.&quot;</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<p><a id="lab"></a></p>
+<h1>🧪 30-Minute Lab: <code>ci/lint</code> + Pipeline Simulation</h1>
+<p><strong>Goal:</strong> Aaj ke concepts haath se feel karo — extend replace vs <code>!reference</code>, workflow override, needs DAG validation.</p>
+<h3>Part A — Setup (5 min)</h3>
+<ol>
+<li>GitLab pe ek sandbox project banao (<code>&lt;yourname&gt;/ci-lab</code>).</li>
+<li>Is <code>.gitlab-ci.yml</code> ko paste karo:</li>
+</ol>
+<pre><code class="language-yaml">workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+.base:
+  image: alpine:3.19
+  before_script: [echo &quot;BASE BEFORE&quot;]
+  script:
+    - echo &quot;BASE SCRIPT 1&quot;
+    - echo &quot;BASE SCRIPT 2&quot;
+  variables:
+    GREETING: &quot;hello-from-base&quot;
+    EXTRA: &quot;base-extra&quot;
+
+job_a:
+  extends: .base
+  script:
+    - echo &quot;CHILD SCRIPT&quot;
+
+job_b:
+  extends: .base
+  script:
+    - !reference [.base, script]
+    - echo &quot;CHILD APPENDED&quot;
+
+job_c:
+  needs: []                       # DAG bypass demo
+  script: [echo &quot;runs instantly&quot;]
+</code></pre>
+<h3>Part B — Lint + Simulation (10 min)</h3>
+<ol start="3">
+<li><strong>Pipeline editor</strong> kholo (Build → Pipeline editor). &quot;Validate&quot; tab pe jaake <strong>simulation</strong> chalao (MR source select karke) — dekho kaunse jobs include hote hain.</li>
+<li>Lint response me <strong>effective merged config</strong> dekho. Confirm karo:
+<ul>
+<li><code>job_a</code> ke script me <strong>sirf</strong> &quot;CHILD SCRIPT&quot; (base script replaced!)</li>
+<li><code>job_b</code> me base ke <strong>dono lines + child line</strong> (reference append)</li>
+<li><code>job_a</code> ke variables me <strong>dono</strong> <code>GREETING</code> aur <code>EXTRA</code> (deep merge)</li>
+</ul>
+</li>
+<li>Ab <code>job_a</code> me <code>variables: {GREETING: &quot;child-wins&quot;}</code> add karo → lint → <code>EXTRA</code> bhi bacha rahta hai, <code>GREETING</code> child ka (deep merge proof).</li>
+</ol>
+<h3>Part C — The Workflow Override Trap (7 min)</h3>
+<ol start="6">
+<li>Main file me ek aur <code>workflow:</code> block add karo:</li>
+</ol>
+<pre><code class="language-yaml">workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+</code></pre>
+<ol start="7">
+<li>Dobara simulate karo — MR source select karke. <strong>Kuch jobs simulate nahi honge</strong> (branch/MR pe workflow sirf tags allow karta hai — template-style rules poore gaye). Yehi Topic 2.5 ka live proof hai. Workflow ko wapas original rules pe lao.</li>
+</ol>
+<h3>Part D — DAG Validation (8 min)</h3>
+<ol start="8">
+<li><code>job_c</code> me change karo: <code>needs: [&quot;job_a&quot;, &quot;nonexistent_job&quot;]</code> → <strong>Validate</strong>. Lint error dekho (needs referencing missing job). Phir <code>optional: true</code> add karo:</li>
+</ol>
+<pre><code class="language-yaml">job_c:
+  needs:
+    - job: job_a
+      artifacts: false
+    - job: nonexistent_job
+      optional: true
+  script: [echo &quot;runs instantly&quot;]
+</code></pre>
+<ol start="9">
+<li>Validate → ab <strong>valid</strong> hai (optional ne bacha liya). Ye production me rules-conditional dependencies ka pattern hai.</li>
+<li>Bonus: ek cyclic needs banao (<code>job_a needs: job_c</code>, <code>job_c needs: job_a</code>) → lint cycle error dikhayega. Wapas karo.</li>
+</ol>
+<p><strong>Lab se seekhne wali 3 cheezein:</strong> (1) extends replace vs <code>!reference</code> append, (2) variables deep-merge vs workflow top-level replace, (3) lint API DAG + rules validation ka real power — template MRs me ye automated hona chahiye (Topic 3.2).</p>
+<hr />
+<p><strong>Commute tip:</strong> Pehla pass — Topic 1 ke merge-semantics tables aur 3 before/after examples; doosra pass — DAG diagram aur security scanner placement; teesra pass — templates repo anatomy + migration playbook; last 15 min — Top 5 Gotchas + lab mental walkthrough. All the best! 🎧</p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-3-Reading-v2.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
