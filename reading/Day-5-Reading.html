@@ -1,0 +1,1893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📘 Day 5 Reading — Container Supply-Chain Security (Kaniko · Trivy · Kubescape)</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 5 Guide </div>
+  <h1>📘 Day 5 Reading — Container Supply-Chain Security (Kaniko · Trivy · Kubescape)</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>📘 Day 5 Reading — Container Supply-Chain Security (Kaniko · Trivy · Kubescape)</h1>
+<blockquote>
+<p><strong>Errata — applied 2026-12-12 (v1, saved after in-session fact-check):</strong></p>
+<ol>
+<li><strong>Guide's example Dockerfiles ≠ repo reality.</strong> Ours (<code>lab/day-2/apps/*/Dockerfile</code>): Python uses <code>--target=/deps</code> (not <code>--prefix=/install</code>), <code>EXPOSE 8080</code>, non-root UID 10001; <strong>Go app is stdlib-only with NO <code>go.sum</code></strong> — <code>COPY go.mod go.sum ./</code> fails on it; CI uses <code>golang:1.24-alpine</code>. Use repo Dockerfiles, not the illustrative ones here.</li>
+<li><strong>Part 1/2 consumer YAMLs <code>include: templates/gitleaks.yml</code> — does not exist yet</strong> (Day 4 Lab pending). As pasted, consumers fail creation with &quot;template not found&quot;. Drop that include (or run Day 4 Lab first).</li>
+<li><strong>quay.io (Kubescape image) + ghcr.io (Trivy DB default source) reachability unknown on egress-filtered server.</strong> Docker Hub &amp; Maven Central work; pypi.org blocked; ghcr.io/quay.io must be test-pulled BEFORE wiring. If blocked → mirror to <code>gitlab:3050/...</code> (crane/skopeo copy) or pre-load Trivy DB.</li>
+<li>Part 1 lab <code>pip install ... pytest</code> violates the vendored-deps rule — use vendored pytest (or the Day-2 <code>python-test</code> job pattern: <code>python -m pytest</code>).</li>
+<li><code>kubescape scan</code> flag surface changes across v3.x (<code>--framework</code> vs <code>--frameworks</code>, <code>--fail-threshold</code>, <code>--exceptions</code>) — every snippet below is illustrative; verify against the pinned release docs before running in CI.</li>
+<li>Kaniko <code>--snapshot-mode=redo</code> and <code>--digest-file</code> are version-dependent — verify on the pinned executor's docs/release notes (the guide already flags these inline; repeated here for emphasis).</li>
+<li>Guide's Python template preamble says <code>EXPOSE 8000</code>; repo uses <strong>8080</strong> — harmonize to 8080 when you write Day 5 Lab.</li>
+<li><code>.m2</code> CI cache vs Kaniko <code>--cache-repo</code> distinction, Kaniko-ignores-daemon.json, CE registry <code>namespace/project</code> prefix rule, <code>--ignore-unfixed</code> hollow-green warning, SARIF-not-rendered-on-CE — all correct as written and preserved.</li>
+</ol>
+<p><strong>Merge note:</strong> the guide is otherwise faithful to final decisions (Kaniko not DinD/socket; Build Once + digest promotion; report-only → baseline → hard gate; Day 5 = pre-deploy YAML scan, Operator = Day 9). Hinglish preserved from the pasted draft.</p>
+</blockquote>
+<hr />
+<p>Bhai, Day 5 ka focus hai: <strong>daemonless image builds (Kaniko), vulnerability scanning (Trivy), aur K8s manifest pre-deploy security (Kubescape)</strong> — teeno tumhare self-hosted GitLab CE + egress-filtered intranet + 16GB VM reality pe grounded.</p>
+<p>Day 1–4 ke basics repeat nahi kar raha. Bas jahan connection banta hai, wahan reference dunga.</p>
+<hr />
+<h1>📘 TOPIC 1 — Kaniko: Daemonless Image Builds Deep Dive</h1>
+<h2>1.1 Kaniko kya hai aur kya nahi hai</h2>
+<p>Kaniko ek Go binary hai jo Docker daemon ke bina container images build karta hai. Ye Google Cloud Build ke liye bana tha, lekin ab CNCF project hai.</p>
+<pre><code class="language-text">Traditional Docker Build:
+┌──────────────────────────────────────────────────┐
+│  Docker Daemon (root, long-running, privileged)  │
+│  ┌────────────────────────────────────────────┐  │
+│  │  dockerd → containerd → runc → kernel      │  │
+│  │  (full root access to host)                │  │
+│  └────────────────────────────────────────────┘  │
+│  ▲                                               │
+│  │ docker.sock / DinD / privileged               │
+│  └── Job container talks to daemon               │
+└──────────────────────────────────────────────────┘
+
+Kaniko Build:
+┌──────────────────────────────────────────────────┐
+│  Kaniko Executor (Go binary, userspace)          │
+│  ┌────────────────────────────────────────────┐  │
+│  │  Parse Dockerfile                          │  │
+│  │  → Snapshot rootfs per layer               │  │
+│  │  → Hash content                            │  │
+│  │  → Push layers to registry                 │  │
+│  │  → Assemble manifest                       │  │
+│  │  (NO daemon, NO runc, NO kernel escape)    │  │
+│  └────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────┘
+</code></pre>
+<h3>Security argument — why Kaniko won the decision</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Privilege needed</th>
+<th>Attack surface</th>
+<th>Isolation</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker Socket Bind (<code>/var/run/docker.sock</code>)</td>
+<td>No <code>privileged</code>, but socket = <strong>root on host</strong></td>
+<td>Full daemon control, any container/image</td>
+<td>None — socket is root-equivalent</td>
+<td>❌ Worst for multi-tenant</td>
+</tr>
+<tr>
+<td>Docker-in-Docker (DinD)</td>
+<td><code>privileged = true</code></td>
+<td>Nested daemon, kernel capabilities</td>
+<td>Weak — privileged container</td>
+<td>❌ Kernel escape risk</td>
+</tr>
+<tr>
+<td>Kaniko</td>
+<td>Runs as container, <strong>no daemon</strong></td>
+<td>Userspace file operations only</td>
+<td>Container-level isolation</td>
+<td>✅ Best for self-hosted CI</td>
+</tr>
+</tbody>
+</table></div>
+<p>Kaniko ka core security property:</p>
+<blockquote>
+<p><strong>Docker daemon build path mein nahi hai.</strong> Iska matlab <code>/etc/docker/daemon.json</code> ke <code>insecure-registries</code> Kaniko ko affect nahi karte. Agar tumhara registry HTTP pe hai ya self-signed cert use karta hai, toh Kaniko-side flags chahiye — daemon.json se kaam nahi chalega. Verify exact flag names for your pinned Kaniko version on docs.</p>
+</blockquote>
+<h3>Kaniko image structure</h3>
+<pre><code class="language-text">gcr.io/kaniko-project/executor:v1.23.2
+├── /kaniko/executor        ← main build binary
+├── /kaniko/warmer          ← cache warming utility
+├── /kaniko/executor_debug  ← debug variant with shell
+└── /busybox                ← minimal utilities (in debug image)
+</code></pre>
+<p>Two image variants:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Use</th>
+<th>Caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>executor:v1.23.2</code></td>
+<td>Production builds, no shell</td>
+<td>Cannot debug interactively</td>
+</tr>
+<tr>
+<td><code>executor:v1.23.2-debug</code></td>
+<td>Troubleshooting, has shell</td>
+<td>Larger attack surface, not for prod templates</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Pin to specific version.</strong> Verify current stable tag on Kaniko releases page before adopting. Never use <code>:latest</code>.</p>
+<h3>Kaniko internal flow</h3>
+<pre><code class="language-text">Dockerfile
+    │
+    ▼
+┌─────────────────────┐
+│  Parse Dockerfile   │
+│  → ordered commands │
+│  → build context    │
+└──────────┬──────────┘
+           │
+           ▼
+┌─────────────────────┐
+│  For each instruction│
+│  ┌───────────────┐  │
+│  │ Execute in    │  │
+│  │ userspace     │  │
+│  │ (no runc)     │  │
+│  └───────┬───────┘  │
+│          │          │
+│          ▼          │
+│  ┌───────────────┐  │
+│  │ Snapshot      │  │
+│  │ rootfs delta  │  │
+│  │ (changed files│  │
+│  │  from prev    │  │
+│  │  layer)       │  │
+│  └───────┬───────┘  │
+│          │          │
+│          ▼          │
+│  ┌───────────────┐  │
+│  │ Hash content  │  │
+│  │ → layer digest│  │
+│  └───────┬───────┘  │
+│          │          │
+│          ▼          │
+│  ┌───────────────┐  │
+│  │ Check cache   │  │
+│  │ hit?          │  │
+│  │ → skip push   │  │
+│  │ → reuse layer │  │
+│  └───────┬───────┘  │
+│          │          │
+│          ▼          │
+│  ┌───────────────┐  │
+│  │ Push layer    │  │
+│  │ to registry   │  │
+│  └───────────────┘  │
+└──────────┬──────────┘
+           │
+           ▼
+┌─────────────────────┐
+│  Assemble manifest  │
+│  + config blob      │
+│  → push to          │
+│    --destination    │
+└─────────────────────┘
+</code></pre>
+<h3>Snapshot modes</h3>
+<p>Kaniko ke paas multiple snapshot strategies hain. Exact flag names aur behavior <strong>verify on docs for your pinned version</strong>:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Concept</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>full</code></td>
+<td>Har step pe poora rootfs snapshot</td>
+<td>Accurate but slow, memory heavy</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>File modification time se changed files detect karo</td>
+<td>Faster, but edge cases with same-second writes</td>
+</tr>
+<tr>
+<td><code>redo</code></td>
+<td>Previous layers re-apply, sirf current step snapshot</td>
+<td>Balanced, commonly recommended</td>
+</tr>
+</tbody>
+</table></div>
+<p>Flag example (verify syntax):</p>
+<pre><code class="language-bash">--snapshot-mode=redo
+</code></pre>
+<h3><code>--use-new-run</code> flag</h3>
+<p>Kuch Kaniko versions mein ek experimental flag hai jo <code>RUN</code> instructions ko alag tarike se execute karta hai. <strong>Verify on docs</strong> — ye flag version-specific hai aur behavior change ho sakta hai.</p>
+<h3>Provenance / attestation</h3>
+<p>Kaniko ke paas SLSA-style provenance generation ka kuch support hai, lekin ye area rapidly evolving hai. <strong>Overclaim mat karo.</strong> Verify on docs whether your pinned version supports:</p>
+<ul>
+<li><code>--attest</code> flags</li>
+<li>SLSA provenance attestations</li>
+<li>Build provenance in OCI annotations</li>
+</ul>
+<p>Agar supported nahi hai, toh Day 5 scope mein provenance skip karo. Falco/Sigstore signing alag discussion hai (future Day).</p>
+<hr />
+<h2>1.2 Multi-stage Dockerfiles — our three apps</h2>
+<h3>Python FastAPI — vendored wheels, offline build</h3>
+<pre><code class="language-dockerfile"># Dockerfile.python
+FROM python:3.12-slim AS builder
+
+# Vendor wheels are already in the repo
+COPY vendor/ /tmp/vendor/
+COPY requirements.txt .
+
+# Offline install — pypi.org blocked from job containers
+RUN pip install --no-index --find-links=/tmp/vendor \
+    -r requirements.txt \
+    --prefix=/install
+
+FROM python:3.12-slim
+
+COPY --from=builder /install /usr/local
+COPY app/ /app/
+
+EXPOSE 8000
+CMD [&quot;uvicorn&quot;, &quot;app.main:app&quot;, &quot;--host&quot;, &quot;0.0.0.0&quot;, &quot;--port&quot;, &quot;8000&quot;]
+</code></pre>
+<blockquote>
+<p>Repo truth (errata #1): actual repo Dockerfile uses <code>--target=/deps</code> + <code>PYTHONPATH=/deps</code> (user directive — not entrypoint-heavy), <code>EXPOSE 8080</code>, UID 10001. Example above is illustrative.</p>
+</blockquote>
+<p>Kaniko build context:</p>
+<pre><code class="language-text">CI job container
+    │
+    ├── /builds/devsecops-platform/project-alpha/python-fastapi/
+    │     ├── Dockerfile.python
+    │     ├── vendor/          ← .whl files, committed to repo
+    │     ├── requirements.txt
+    │     └── app/
+    │
+    ▼
+Kaniko executor
+    ├── COPY vendor/ → builder stage
+    ├── pip install --no-index --find-links=vendor → /install
+    ├── COPY --from=builder /install → final stage
+    └── Push layers to gitlab:3050/...
+</code></pre>
+<p>Key insight:</p>
+<blockquote>
+<p><strong>Vendoring doesn't hide what's inside.</strong> Trivy <code>fs</code> scan on <code>vendor/</code> will parse <code>.whl</code> files and find CVEs in the actual packages. Vendoring solves the egress problem, not the vulnerability problem.</p>
+</blockquote>
+<h3>Java Spring Boot — Maven Central reachable, cache mandatory</h3>
+<pre><code class="language-dockerfile"># Dockerfile.java
+FROM maven:3.9-eclipse-temurin-17 AS builder
+
+WORKDIR /build
+COPY pom.xml .
+# Download dependencies first (cache-friendly layer ordering)
+RUN mvn -B dependency:go-offline
+
+COPY src/ src/
+RUN mvn -B package -DskipTests
+
+FROM eclipse-temurin:17-jre
+
+COPY --from=builder /build/target/app.jar /app/app.jar
+
+EXPOSE 8080
+ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;/app/app.jar&quot;]
+</code></pre>
+<p>Kaniko + CI cache interaction:</p>
+<pre><code class="language-text">Problem:
+  Maven Central se ~200+ JARs download
+  First build: 10+ minutes
+  Every subsequent build: re-download if cache missed
+
+Solution:
+  1. Kaniko --cache=true --cache-repo=...
+     → layer with dependency:go-offline gets cached
+     → if pom.xml unchanged, layer reused, 10 min → seconds
+
+  2. CI-level .m2 cache (Day 2 pattern)
+     → helps unit_tests job, NOT Kaniko build job
+     → Kaniko build context doesn't see .m2 cache
+     → Kaniko cache is registry-side, not filesystem-side
+
+  3. Both together:
+     unit_tests: .m2 cache → fast test
+     kaniko_build: --cache-repo → fast dependency layer
+</code></pre>
+<p>Critical distinction:</p>
+<blockquote>
+<p><strong>CI <code>.m2</code> cache and Kaniko <code>--cache-repo</code> are different caching layers.</strong> CI cache helps the test job. Kaniko cache helps the build job. Don't conflate them.</p>
+</blockquote>
+<h3>Go — <code>FROM scratch</code>, statically linked</h3>
+<pre><code class="language-dockerfile"># Dockerfile.go
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /build
+# go.sum only exists if you have dependencies.
+# stdlib-only app (our go-inventory-service): just COPY go.mod.
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags=&quot;-s -w&quot; -o /app/server .
+
+FROM scratch
+
+COPY --from=builder /app/server /server
+
+EXPOSE 8080
+ENTRYPOINT [&quot;/server&quot;]
+</code></pre>
+<blockquote>
+<p>Errata #1 again: repo's <code>go.mod</code> is stdlib-only (no go.sum); CI image is <code>golang:1.24-alpine</code>. The <code>COPY go.sum</code> line above fails on our repo.</p>
+</blockquote>
+<p>Attack surface lesson:</p>
+<pre><code class="language-text">FROM scratch:
+  ├── No OS packages
+  ├── No package manager
+  ├── No shell
+  ├── No /etc/passwd
+  ├── Trivy image scan finds: Go binary + maybe Go stdlib CVEs
+  └── Final image: ~5–15 MB
+
+vs distroless:
+  ├── Minimal but has CA certs, timezone data
+  ├── Trivy finds: distroless base CVEs (usually few)
+  └── Final image: ~20–50 MB
+
+vs alpine:
+  ├── musl libc, apk package manager
+  ├── Trivy finds: Alpine CVEs (can be many)
+  └── Final image: ~30–80 MB
+</code></pre>
+<p>Practical trade-off:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Base</th>
+<th>Size</th>
+<th>CVE surface</th>
+<th>TLS certs</th>
+<th>DNS resolution</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scratch</code></td>
+<td>Smallest</td>
+<td>Near zero (binary only)</td>
+<td>❌ Must bundle</td>
+<td>❌ Must bundle or use static IPs</td>
+<td>Pure API server, no outbound TLS</td>
+</tr>
+<tr>
+<td><code>distroless/static</code></td>
+<td>Small</td>
+<td>Very low</td>
+<td>❌</td>
+<td>❌</td>
+<td>Similar to scratch but with some structure</td>
+</tr>
+<tr>
+<td><code>distroless/base</code></td>
+<td>Medium</td>
+<td>Low</td>
+<td>✅</td>
+<td>✅</td>
+<td>Needs outbound HTTPS</td>
+</tr>
+<tr>
+<td><code>alpine</code></td>
+<td>Small-medium</td>
+<td>Medium (Alpine CVEs)</td>
+<td>✅</td>
+<td>✅</td>
+<td>Need shell for debugging</td>
+</tr>
+<tr>
+<td><code>debian-slim</code></td>
+<td>Medium</td>
+<td>Higher (Debian CVEs)</td>
+<td>✅</td>
+<td>✅</td>
+<td>Compatibility requirements</td>
+</tr>
+</tbody>
+</table></div>
+<p>Go app ke liye:</p>
+<blockquote>
+<p>Agar Go binary ko outbound TLS chahiye (e.g. calling external APIs), toh <code>scratch</code> mein CA certs bundle karna padega:</p>
+<pre><code class="language-dockerfile">FROM scratch
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /app/server /server
+</code></pre>
+<p>Nahi toh <code>x509: certificate signed by unknown authority</code> milega. Verify on Go docs.</p>
+</blockquote>
+<hr />
+<h2>1.3 Registry auth patterns</h2>
+<h3>Same-project registry push — <code>CI_JOB_TOKEN</code></h3>
+<p>GitLab built-in registry ke liye, same project ke pipeline se push:</p>
+<pre><code class="language-text">Username: gitlab-ci-token
+Password: $CI_JOB_TOKEN
+Registry: gitlab:3050
+</code></pre>
+<p>Kaniko auth setup:</p>
+<pre><code class="language-yaml">kaniko_build:
+  stage: build
+  image: gcr.io/kaniko-project/executor:v1.23.2  # verify current stable
+  variables:
+    REGISTRY: &quot;gitlab:3050&quot;
+    IMAGE_NAME: &quot;$CI_REGISTRY_IMAGE&quot;
+  before_script:
+    - mkdir -p /kaniko/.docker
+    - |
+      AUTH=$(printf '%s:%s' &quot;gitlab-ci-token&quot; &quot;$CI_JOB_TOKEN&quot; | base64 | tr -d '\n')
+      printf '{&quot;auths&quot;:{&quot;%s&quot;:{&quot;auth&quot;:&quot;%s&quot;}}}' &quot;$REGISTRY&quot; &quot;$AUTH&quot; &gt; /kaniko/.docker/config.json
+  script:
+    - /kaniko/executor
+      --context &quot;$CI_PROJECT_DIR&quot;
+      --dockerfile &quot;$CI_PROJECT_DIR/Dockerfile&quot;
+      --destination &quot;$IMAGE_NAME:$CI_COMMIT_SHORT_SHA&quot;
+      --cache=true
+      --cache-repo &quot;$IMAGE_NAME/kaniko-cache&quot;
+</code></pre>
+<p><code>CI_JOB_TOKEN</code> characteristics:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lifetime</td>
+<td>Job ke saath expire hota hai</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td>Sirf us project ke registry path pe push/pull</td>
+</tr>
+<tr>
+<td>Username</td>
+<td><code>gitlab-ci-token</code></td>
+</tr>
+<tr>
+<td>Cross-project</td>
+<td>❌ Default restricted (Day 2 job token allowlist)</td>
+</tr>
+<tr>
+<td>Expiry during build</td>
+<td>Agar build token expiry se zyada lamba hai, push fail hoga</td>
+</tr>
+</tbody>
+</table></div>
+<h3>External registries — <code>DOCKER_AUTH_CONFIG</code></h3>
+<p>Agar Docker Hub ya ghcr.io se base images pull karni hain:</p>
+<pre><code class="language-yaml">variables:
+  DOCKER_AUTH_CONFIG: '{&quot;auths&quot;:{&quot;https://index.docker.io/v1/&quot;:{&quot;auth&quot;:&quot;base64user:pass&quot;}}}'
+</code></pre>
+<p>Lekin tumhare case mein:</p>
+<pre><code class="language-text">Docker Hub pulls: ✅ work (egress allows)
+gcr.io: ❓ reachability unknown — flag it
+Maven Central: ✅ work
+pypi.org: ❌ blocked → vendored wheels
+</code></pre>
+<p>Kaniko base image pulls Docker Hub se karega agar <code>FROM python:3.12-slim</code> hai. Ye egress-filtered network pe kaam karega kyunki Docker Hub reachable hai. Lekin <code>gcr.io/kaniko-project/executor</code> khud Kaniko image hai — ye Runner host pe pull hota hai, job container ke andar nahi. Isliye egress filtering job containers pe apply hoti hai, Runner host pe nahi (typically).</p>
+<h3>Cross-project pushes — when PAT/deploy token needed</h3>
+<pre><code class="language-text">Scenario:
+  Project A pipeline wants to push to Project B's registry path
+
+Problem:
+  CI_JOB_TOKEN scoped to Project A only
+  Project B registry push = 401/403
+
+Solution:
+  1. Project B's CI/CD job token allowlist → add Project A
+  2. Fine-grained permissions (verify CE availability)
+  3. Project access token / deploy token (broader, more secret management)
+</code></pre>
+<blockquote>
+<p><strong>Cross-project push with PAT is a smell.</strong> Pehla choice: job token allowlist. PAT sirf tab jab allowlist insufficient ho. Verify exact allowlist configuration on your GitLab CE version docs.</p>
+</blockquote>
+<hr />
+<h2>1.4 Layer caching done right</h2>
+<h3><code>--cache-repo</code> mechanics</h3>
+<pre><code class="language-text">--cache=true --cache-repo=gitlab:3050/devsecops-platform/project-alpha/java-payment-service/kaniko-cache
+</code></pre>
+<p>Kaniko cache flow:</p>
+<pre><code class="language-text">Build step: RUN mvn dependency:go-offline
+    │
+    ▼
+Compute layer content hash
+    │
+    ├── Cache HIT in --cache-repo?
+    │     ├── Yes → skip execution, reuse cached layer
+    │     └── No → execute, push layer to cache-repo
+    │
+    ▼
+Next step: COPY src/ → always re-executes (source changed)
+</code></pre>
+<p>Cache blobs kahan rehte hain:</p>
+<pre><code class="language-text">gitlab:3050/&lt;namespace&gt;/&lt;project&gt;/kaniko-cache/&lt;layer-hash&gt;
+</code></pre>
+<p>Ye <strong>registry-side</strong> hai, filesystem-side nahi. Iska matlab:</p>
+<ul>
+<li>Multiple runners share the same cache (same registry)</li>
+<li>Cache survives runner container restarts</li>
+<li>Cache survives VM reboots (registry storage persists)</li>
+<li>Cache corruption = registry-side issue, not local</li>
+</ul>
+<h3>Layer ordering — the 10x difference</h3>
+<pre><code class="language-dockerfile"># BAD: source changes invalidate everything
+COPY . .
+RUN pip install -r requirements.txt
+RUN mvn package
+
+# GOOD: dependencies first, source last
+COPY requirements.txt .
+RUN pip install -r requirements.txt    ← cached if reqs unchanged
+COPY app/ .                            ← changes here don't invalidate above
+RUN uvicorn ...
+
+# GOOD Java:
+COPY pom.xml .
+RUN mvn dependency:go-offline          ← cached if pom unchanged
+COPY src/ src/
+RUN mvn package                        ← re-executes on source change
+</code></pre>
+<p>Impact:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>BAD ordering</th>
+<th>GOOD ordering</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source-only change</td>
+<td>Re-download all deps (~10 min Java)</td>
+<td>Skip dep layer, only rebuild source (~1 min)</td>
+</tr>
+<tr>
+<td>Dep change</td>
+<td>Re-download all deps</td>
+<td>Re-download all deps (unavoidable)</td>
+</tr>
+<tr>
+<td>Cache cold</td>
+<td>Full build</td>
+<td>Full build</td>
+</tr>
+<tr>
+<td>Cache warm + source change</td>
+<td>Full build</td>
+<td>Partial build</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>--cache-ttl</code></h3>
+<p>Verify on docs for your pinned Kaniko version. Concept:</p>
+<pre><code class="language-text">--cache-ttl=24h
+→ Cache layers older than 24h are evicted
+→ Prevents stale cache accumulation
+→ Trade-off: more frequent cache misses
+</code></pre>
+<h3>Cache corruption / when to nuke</h3>
+<pre><code class="language-text">Symptoms:
+  - Build fails with unexpected layer mismatch
+  - Image runs but behaves strangely
+  - Cache hit but layer content seems wrong
+
+Causes:
+  - Registry GC partially deleted layers
+  - Concurrent builds racing on same cache key
+  - Kaniko version upgrade changed hashing
+
+Fix:
+  1. Delete cache repo tags:
+     use GitLab registry UI/API to delete kaniko-cache tags.
+  2. Build with --no-push --cache=false to verify clean build
+  3. Re-enable cache after clean build succeeds
+</code></pre>
+<blockquote>
+<p><strong>Nuke cache repo sirf tab jab clean build verify ho chuka ho.</strong> Blindly deleting cache = next build slow for everyone.</p>
+</blockquote>
+<hr />
+<h2>1.5 CI job design — production-grade template</h2>
+<h3><code>templates/kaniko-push.yml</code> for <code>central-ci-templates</code></h3>
+<pre><code class="language-yaml"># DevSecOps-Platform/central-ci-templates/templates/kaniko-push.yml
+
+.kaniko-base:
+  stage: build
+  tags:
+    - docker
+  image: gcr.io/kaniko-project/executor:v1.23.2  # verify current stable tag
+  interruptible: false
+  variables:
+    REGISTRY_HOST: &quot;gitlab:3050&quot;
+    KANIKO_CACHE: &quot;true&quot;
+    KANIKO_SNAPSHOT_MODE: &quot;redo&quot;  # verify on docs for pinned version
+    DOCKERFILE_PATH: &quot;Dockerfile&quot;
+    BUILD_CONTEXT: &quot;$CI_PROJECT_DIR&quot;
+  before_script:
+    - |
+      set -eu
+      mkdir -p /kaniko/.docker
+      AUTH=$(printf '%s:%s' &quot;gitlab-ci-token&quot; &quot;$CI_JOB_TOKEN&quot; | base64 | tr -d '\n')
+      printf '{&quot;auths&quot;:{&quot;%s&quot;:{&quot;auth&quot;:&quot;%s&quot;}}}' &quot;$REGISTRY_HOST&quot; &quot;$AUTH&quot; &gt; /kaniko/.docker/config.json
+  script:
+    - |
+      set -eu
+
+      DEST=&quot;${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHORT_SHA}&quot;
+      CACHE_REPO=&quot;${CI_REGISTRY_IMAGE}/kaniko-cache&quot;
+
+      KANIKO_FLAGS=&quot;--context ${BUILD_CONTEXT}&quot;
+      KANIKO_FLAGS=&quot;${KANIKO_FLAGS} --dockerfile ${BUILD_CONTEXT}/${DOCKERFILE_PATH}&quot;
+      KANIKO_FLAGS=&quot;${KANIKO_FLAGS} --destination ${DEST}&quot;
+
+      if [ &quot;${KANIKO_CACHE}&quot; = &quot;true&quot; ]; then
+        KANIKO_FLAGS=&quot;${KANIKO_FLAGS} --cache=true --cache-repo ${CACHE_REPO}&quot;
+      fi
+
+      if [ -n &quot;${KANIKO_SNAPSHOT_MODE:-}&quot; ]; then
+        KANIKO_FLAGS=&quot;${KANIKO_FLAGS} --snapshot-mode=${KANIKO_SNAPSHOT_MODE}&quot;
+      fi
+
+      # Add --insecure or --insecure-registry if registry is HTTP
+      # VERIFY exact flag for pinned Kaniko version
+      # KANIKO_FLAGS=&quot;${KANIKO_FLAGS} --insecure-registry ${REGISTRY_HOST}&quot;
+
+      echo &quot;Building: ${DEST}&quot;
+      echo &quot;Cache repo: ${CACHE_REPO}&quot;
+      echo &quot;Flags: ${KANIKO_FLAGS}&quot;
+
+      /kaniko/executor ${KANIKO_FLAGS}
+
+      echo &quot;Build complete. Digest should be in Kaniko output above.&quot;
+
+kaniko_build:
+  extends: .kaniko-base
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+    # MR pipelines must NOT push images (Build Once: only main/tag)
+</code></pre>
+<h3>Digest capture for Build Once promotion</h3>
+<pre><code class="language-text">Problem:
+  Kaniko pushes image with tag $CI_COMMIT_SHORT_SHA
+  Day 7 deploy needs the DIGEST, not the tag
+  Tags are mutable; digests are immutable
+
+Solutions (verify which works with pinned Kaniko):
+
+1. --digest-file=/kaniko/digest.txt (if flag exists)
+   Then: cp /kaniko/digest.txt $CI_PROJECT_DIR/image-digest.txt
+   artifacts: paths: [image-digest.txt]
+
+2. Parse Kaniko stdout:
+   Kaniko output typically includes the pushed digest
+   grep + awk to extract
+
+3. Post-build: crane digest $IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+
+4. Use $CI_COMMIT_SHORT_SHA as tag, resolve digest at deploy time
+</code></pre>
+<p>Recommended for Day 5:</p>
+<pre><code class="language-yaml">  after_script:
+    - |
+      DIGEST=$(grep -oP 'sha256:[a-f0-9]+' /kaniko/build.log 2&gt;/dev/null || echo &quot;&quot;)
+      if [ -n &quot;$DIGEST&quot; ]; then
+        echo &quot;$DIGEST&quot; &gt; image-digest.txt
+        echo &quot;Captured digest: $DIGEST&quot;
+      else
+        echo &quot;WARNING: Could not capture digest. Check Kaniko output format.&quot;
+      fi
+  artifacts:
+    when: always
+    paths:
+      - image-digest.txt
+    expire_in: 30 days
+</code></pre>
+<blockquote>
+<p><strong>Verify the exact digest capture mechanism for your pinned Kaniko version.</strong></p>
+</blockquote>
+<h3>DAG placement</h3>
+<pre><code class="language-text">unit_tests ──► kaniko_build ──► trivy_image_scan
+    │              │                    │
+    │              │                    ▼
+    │              │              deploy-dev (Day 6/7)
+    │              │
+    │              ▼
+    │         (push to registry)
+    │
+    ▼
+(coverage artifacts for Sonar)
+</code></pre>
+<pre><code class="language-yaml">kaniko_build:
+  needs:
+    - job: unit_tests
+      artifacts: false  # ordering dependency, test artifacts not needed
+</code></pre>
+<h3>MR pipelines must NOT push</h3>
+<pre><code class="language-yaml">rules:
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $CI_COMMIT_TAG
+</code></pre>
+<p>Agar MR pe Dockerfile verify karna zaroori ho:</p>
+<pre><code class="language-yaml">kaniko_dry_run:
+  extends: .kaniko-base
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+  script:
+    - /kaniko/executor
+      --context &quot;$CI_PROJECT_DIR&quot;
+      --dockerfile &quot;$CI_PROJECT_DIR/Dockerfile&quot;
+      --no-push
+      --cache=false
+      --snapshot-mode=redo
+</code></pre>
+<p><code>--no-push</code> verify on docs. Ye Dockerfile parse + build verify karta hai bina registry push ke.</p>
+<hr />
+<h2>1.6 Registry namespace caveat — CE built-in registry</h2>
+<p>GitLab built-in registry path constraint:</p>
+<pre><code class="language-text">✅ Valid:
+  gitlab:3050/devsecops-platform/project-alpha/java-payment-service:sha-abc123
+  gitlab:3050/devsecops-platform/project-alpha/java-payment-service/kaniko-cache:layer-hash
+
+❌ Invalid:
+  gitlab:3050/apps/foo:latest
+  gitlab:3050/my-random-image:v1
+</code></pre>
+<blockquote>
+<p>Repository path must start with <code>&lt;namespace&gt;/&lt;project&gt;</code>. Standalone names rejected. Verify exact constraint on your GitLab CE version docs.</p>
+</blockquote>
+<p>Multi-image-per-repo layout:</p>
+<pre><code class="language-text">Project: devsecops-platform/project-alpha
+Registry paths:
+  /devsecops-platform/project-alpha/java-payment-service:sha-abc123
+  /devsecops-platform/project-alpha/java-payment-service/kaniko-cache:deadbeef
+  /devsecops-platform/project-alpha/python-fastapi:sha-def456
+  /devsecops-platform/project-alpha/go-service:sha-ghi789
+</code></pre>
+<p>Per-service path manually construct karo:</p>
+<pre><code class="language-yaml">variables:
+  SERVICE_NAME: &quot;java-payment-service&quot;
+  FULL_IMAGE: &quot;$CI_REGISTRY_IMAGE/$SERVICE_NAME&quot;
+</code></pre>
+<blockquote>
+<p>⚠️ <strong>Verify:</strong> kya GitLab CE built-in registry project ke andar sub-paths allow karta hai? Kuch versions mein <code>$CI_REGISTRY_IMAGE</code> hi maximum path hota hai. <strong>Verify on docs.</strong></p>
+</blockquote>
+<h3><code>:latest</code> vs digest — cardinality trap</h3>
+<pre><code class="language-text">:latest tag:
+  - Mutable
+  - Points to whatever was pushed last
+  - Deploy using :latest = non-reproducible
+  - Two builds pushing :latest concurrently = race
+
+sha-abc123 tag:
+  - Semi-immutable (convention: don't move)
+  - Traceable to commit
+
+sha256:digest:
+  - Truly immutable
+  - Content-addressed
+  - Build Once: deploy by digest, not tag
+</code></pre>
+<h3>Registry cleanup</h3>
+<pre><code class="language-text">Problem:
+  Kaniko cache layers accumulate
+  Old SHA tags pile up
+  16GB VM disk fills
+
+Solutions:
+  1. GitLab registry retention policies (verify CE availability)
+  2. Scheduled cleanup job: delete tags older than N days, GC registry storage
+  3. Kaniko --cache-ttl (verify flag)
+  4. Monitor disk: df -h, du -sh /var/opt/gitlab/gitlab-rails/shared/registry/
+</code></pre>
+<hr />
+<h2>✅ Topic 1 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Kaniko = daemonless, userspace build. No Docker daemon in path. <code>daemon.json</code> irrelevant.</li>
+<li>Security: beats DinD (privileged) and socket bind (root-on-host).</li>
+<li>Multi-stage + dependency-first layer ordering = 10x cache benefit.</li>
+<li><code>CI_JOB_TOKEN</code> + <code>gitlab-ci-token</code> = zero-secret same-project push.</li>
+<li>Cross-project push = job token allowlist first, PAT is a smell.</li>
+<li>Digest capture for Build Once promotion. Verify exact mechanism per Kaniko version.</li>
+<li>MR pipelines must NOT push. <code>--no-push</code> for Dockerfile validation only.</li>
+<li>Registry paths: <code>namespace/project/...</code> constraint. Verify on CE docs.</li>
+<li><code>--cache-repo</code> is registry-side, shared across runners. Different from CI <code>.m2</code> cache.</li>
+<li>Pin Kaniko image. Verify flags against pinned docs. Never from memory.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Kaniko vs DinD vs socket bind — security comparison?</strong>
+Kaniko: no daemon, userspace only. DinD: privileged container, kernel escape risk. Socket bind: root-on-host equivalent. Kaniko wins for multi-tenant self-hosted CI.</p>
+<p><strong>Q2. Kaniko <code>daemon.json</code> insecure-registries kyun ignore karta hai?</strong>
+Kyunki Docker daemon build path mein nahi hai. Kaniko registry se directly HTTP/HTTPS talk karta hai. Insecure/HTTP registry ke liye Kaniko-side flags chahiye — verify exact flag for pinned version.</p>
+<p><strong>Q3. <code>--cache-repo</code> vs CI <code>.m2</code> cache — difference?</strong>
+<code>--cache-repo</code> registry-side layer cache, Kaniko build job ke liye. <code>.m2</code> cache filesystem-side, unit_tests job ke liye. Dono alag jobs, alag layers.</p>
+<p><strong>Q4. Build Once promote anywhere — Kaniko se kaise ensure kare?</strong>
+Sirf main/tag pipelines push karte hain. Digest capture karo. Deploy mein digest pin karo, tag nahi. MR pipelines <code>--no-push</code> ya skip.</p>
+<p><strong>Q5. Go <code>FROM scratch</code> image mein Trivy kya find karega?</strong>
+Bahut kam. No OS packages. Maybe Go stdlib CVEs in binary. Attack surface near zero. Lekin TLS certs nahi hain — outbound HTTPS break. Verify Go docs for cert bundling.</p>
+<hr />
+<h1>📘 TOPIC 2 — Trivy: Dependency, Filesystem, Config &amp; Image Scanning</h1>
+<h2>2.1 Trivy kya hai</h2>
+<p>Trivy ek Go binary hai (Aquasecurity) jo multiple targets scan karta hai:</p>
+<pre><code class="language-text">Trivy Scanner
+├── Vulnerability DB (CVE/advisory data)
+│     ├── Source: NVD, Debian, Red Hat, GitHub Advisories, etc.
+│     ├── Updated multiple times per day
+│     └── Delivered as OCI artifact (default: ghcr.io)
+│
+├── Scan Modes
+│     ├── fs      — filesystem/source tree
+│     ├── image   — container image (OS + language packages)
+│     ├── config  — IaC/misconfig (Dockerfile, K8s YAML, Terraform)
+│     ├── repo    — remote git repo (not needed in CI)
+│     └── rootfs  — mounted rootfs
+│
+└── Output
+      ├── table (human)
+      ├── json (machine)
+      ├── sarif (SARIF standard)
+      └── gitlab (GitLab-specific report format — verify CE availability)
+</code></pre>
+<h3>Vulnerability DB delivery — egress filter problem</h3>
+<pre><code class="language-text">Default behavior:
+  Trivy downloads DB from ghcr.io/aquasecurity/trivy-db
+  → Egress-filtered network: ghcr.io reachability UNKNOWN
+  → If blocked: Trivy fails or uses stale cached DB
+
+Mirror options:
+  → TRIVY_DB_REPOSITORY env var (VERIFY exact variable name on current docs)
+  → Pre-download DB and mount as volume
+  → Internal OCI registry mirror
+  → Cached DB in CI artifact
+
+DO NOT assume the variable name from memory.
+Verify on Trivy docs for your pinned version.
+</code></pre>
+<p>Production pattern for egress-filtered setup:</p>
+<pre><code class="language-text">Option A: Pre-download DB
+  1. On a machine with internet access:
+     trivy image --download-db-only
+  2. Copy DB to internal location
+  3. In CI: mount DB or set mirror env var
+  4. Schedule weekly DB refresh from internal mirror
+
+Option B: Internal registry mirror
+  1. Mirror ghcr.io/aquasecurity/trivy-db to gitlab:3050/...
+  2. Set Trivy to use internal mirror
+  3. VERIFY exact configuration on docs
+
+Option C: Accept stale DB with warning
+  1. Trivy uses cached DB from previous run
+  2. --skip-db-update if DB pre-loaded
+  3. Risk: missing recent CVEs
+</code></pre>
+<blockquote>
+<p><strong>Flag it in your architecture doc:</strong> ghcr.io reachability is unknown. Before Day 5 lab, verify: <code>curl -sI https://ghcr.io/v2/</code> from a job container. If blocked, implement Option A or B.</p>
+</blockquote>
+<h3>Pin Trivy image</h3>
+<pre><code class="language-yaml">image: aquasec/trivy:0.58.1  # verify current stable version
+</code></pre>
+<p>Never <code>:latest</code>. Verify release notes for breaking changes between versions.</p>
+<hr />
+<h2>2.2 Scan modes — when to use each</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Target</th>
+<th>When in CI</th>
+<th>What it finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fs</code></td>
+<td>Source tree / lockfiles / vendored wheels</td>
+<td>MR pipeline, pre-build</td>
+<td>Dependency CVEs from <code>requirements.txt</code>, <code>pom.xml</code>, <code>go.sum</code>, vendored <code>.whl</code> files</td>
+</tr>
+<tr>
+<td><code>image</code></td>
+<td>Built container image</td>
+<td>Post-Kaniko, pre-deploy</td>
+<td>OS package CVEs + language package CVEs in final image</td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td>Dockerfile, K8s YAML, docker-compose, Terraform</td>
+<td>Parallel to builds</td>
+<td>Misconfigurations: root user, missing healthcheck, <code>privileged: true</code></td>
+</tr>
+<tr>
+<td><code>repo</code></td>
+<td>Remote git repo</td>
+<td>Not needed in CI</td>
+<td>Same as <code>fs</code> but fetches remotely</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Vendored wheels — Trivy parses them</h3>
+<pre><code class="language-text">vendor/
+  ├── fastapi-0.115.6-py3-none-any.whl
+  ├── pydantic-2.14.4-py3-none-any.whl
+  └── ...
+
+Trivy fs scan on vendor/:
+  → Parses .whl metadata
+  → Identifies package names + versions
+  → Matches against vulnerability DB
+  → Reports CVEs
+</code></pre>
+<h3><code>fs</code> vs <code>image</code> — different results</h3>
+<pre><code class="language-text">fs scan (source tree):
+  Finds: CVEs in declared dependencies
+  Misses: CVEs in base image OS packages
+
+image scan (built image):
+  Finds: CVEs in OS packages + language packages IN the image
+  Misses: CVEs in dependencies not in final image
+</code></pre>
+<hr />
+<h2>2.3 CI job design — three jobs or one?</h2>
+<p>Recommended: THREE separate jobs (deps fs, config, image):</p>
+<pre><code class="language-text">MR Pipeline:
+  trivy_deps (fs, .pre, needs []) | trivy_config (.pre, needs [])
+
+Main/Tag Pipeline:
+  trivy_deps + trivy_config
+  → kaniko_build
+  → trivy_image (needs kaniko_build)
+</code></pre>
+<h3><code>trivy_deps</code> — filesystem scan</h3>
+<pre><code class="language-yaml">trivy_deps:
+  stage: .pre
+  needs: []
+  tags: [docker]
+  image: aquasec/trivy:0.58.1  # verify current stable
+  variables:
+    TRIVY_DB_REPOSITORY: &quot;&quot;  # VERIFY: internal mirror if ghcr.io blocked
+  script:
+    - |
+      set -eu
+      trivy fs \
+        --scanners vuln \
+        --severity HIGH,CRITICAL \
+        --ignore-unfixed \
+        --format json \
+        --output trivy-deps.json \
+        --exit-code 1 \
+        .
+  artifacts:
+    when: always
+    paths: [trivy-deps.json]
+    expire_in: 7 days
+  allow_failure: true  # Day 3 policy: report-only initially
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+</code></pre>
+<h3><code>trivy_image</code> — post-build image scan</h3>
+<pre><code class="language-yaml">trivy_image:
+  stage: scan
+  needs:
+    - job: kaniko_build
+      artifacts: false
+  tags: [docker]
+  image: aquasec/trivy:0.58.1
+  before_script:
+    - mkdir -p /trivy/.docker
+    - |
+      AUTH=$(printf '%s:%s' &quot;gitlab-ci-token&quot; &quot;$CI_JOB_TOKEN&quot; | base64 | tr -d '\n')
+      printf '{&quot;auths&quot;:{&quot;%s&quot;:{&quot;auth&quot;:&quot;%s&quot;}}}' &quot;gitlab:3050&quot; &quot;$AUTH&quot; &gt; /trivy/.docker/config.json
+  script:
+    - |
+      set -eu
+      IMAGE=&quot;gitlab:3050/${CI_PROJECT_PATH}:${CI_COMMIT_SHORT_SHA}&quot;
+      echo &quot;Scanning: ${IMAGE}&quot;
+      trivy image \
+        --severity HIGH,CRITICAL \
+        --ignore-unfixed \
+        --format json \
+        --output trivy-image.json \
+        --exit-code 1 \
+        &quot;${IMAGE}&quot;
+  artifacts:
+    when: always
+    paths: [trivy-image.json]
+    expire_in: 7 days
+  allow_failure: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+</code></pre>
+<h3><code>trivy_config</code> — Dockerfile + K8s YAML misconfig scan</h3>
+<pre><code class="language-yaml">trivy_config:
+  stage: .pre
+  needs: []
+  tags: [docker]
+  image: aquasec/trivy:0.58.1
+  script:
+    - |
+      set -eu
+      trivy config \
+        --severity HIGH,CRITICAL \
+        --format json \
+        --output trivy-config.json \
+        --exit-code 1 \
+        .
+  artifacts:
+    when: always
+    paths: [trivy-config.json]
+    expire_in: 7 days
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+</code></pre>
+<h3><code>--exit-code 1</code> semantics</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>No findings at specified severity</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Findings detected at specified severity</td>
+</tr>
+<tr>
+<td>Other</td>
+<td>Error (DB download fail, auth fail, etc.)</td>
+</tr>
+</tbody>
+</table></div>
+<h3><code>--severity HIGH,CRITICAL</code></h3>
+<p>Gate on HIGH,CRITICAL initially. Expand to MEDIUM after baseline stabilized.</p>
+<h3><code>--ignore-unfixed</code> — the silent norm problem</h3>
+<pre><code class="language-text">--ignore-unfixed:
+  Skips vulnerabilities where NO fix version is available
+
+Rationale:
+  Reduces noise. If upstream hasn't fixed it, you can't bump.
+
+Trade-off:
+  SILENT on unpatchable-but-known issues.
+  A CRITICAL CVE with no fix → invisible in report.
+
+Danger:
+  If EVERYTHING is ignored-unfixed, your &quot;green&quot; scan is hollow.
+
+Policy:
+  Use --ignore-unfixed for gating.
+  BUT also run a separate report WITHOUT --ignore-unfixed for visibility.
+  Track unfixed CRITICALs in a separate baseline.
+</code></pre>
+<pre><code class="language-yaml"># Gating job: ignore unfixed
+trivy_image_gate:
+  script:
+    - trivy image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 ...
+
+# Visibility job: show everything
+trivy_image_full:
+  script:
+    - trivy image --severity HIGH,CRITICAL --format json --output full-report.json ...
+  allow_failure: true
+</code></pre>
+<h3>Output formats</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Use</th>
+<th>CE rendering</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>table</code></td>
+<td>Human-readable in job logs</td>
+<td>✅ visible in CI log</td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td>Machine parsing, artifact storage</td>
+<td>❌ raw JSON, no UI</td>
+</tr>
+<tr>
+<td><code>sarif</code></td>
+<td>SARIF standard, IDE/tool integration</td>
+<td>❌ <strong>GitLab CE does NOT natively render SARIF</strong></td>
+</tr>
+<tr>
+<td><code>gitlab</code></td>
+<td>GitLab-specific container scanning report</td>
+<td>Verify CE availability</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>GitLab CE reality:</strong> Native SARIF display, container scanning dashboards = paid/Ultimate. CE mein Trivy report sirf JSON artifact hai. <strong>Verify on docs</strong> whether <code>--format gitlab</code> works on CE.</p>
+</blockquote>
+<hr />
+<h2>2.4 Gate policy — report-only → baseline → hard gate</h2>
+<pre><code class="language-text">Phase 1: Report-only (Day 3/4 policy)
+  allow_failure: true
+  Reports uploaded as artifacts
+  No pipeline blocking
+
+Phase 2: Baseline
+  Triage all HIGH/CRITICAL findings
+  .trivyignore for confirmed false positives / accepted risks
+  Unfixed CRITICALs tracked separately
+
+Phase 3: Hard gate
+  allow_failure: false
+  --exit-code 1 blocks pipeline
+  New HIGH/CRITICAL without ignore = pipeline fail
+  Weekly review of ignore file
+</code></pre>
+<h3><code>.trivyignore</code> format</h3>
+<pre><code class="language-text"># .trivyignore
+# Format: CVE ID or vulnerability ID, one per line. Comments start with #
+
+# CVE-2024-XXXXX — flask 3.0.0 — fixed in 3.0.1 — ticket SEC-142 — expiry 2025-03-01
+CVE-2024-XXXXX
+
+# GHSA-xxxx-xxxx-xxxx — pydantic — unfixed upstream — ticket SEC-155 — expiry 2025-06-01
+GHSA-xxxx-xxxx-xxxx
+</code></pre>
+<blockquote>
+<p><strong>Do NOT invent CVE IDs.</strong> Entries must have: ticket reference, expiry date, owner, reason.</p>
+</blockquote>
+<h3>Suppression discipline</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Never suppress whole package family</td>
+<td><code>flask*</code> ignore = blindfold</td>
+</tr>
+<tr>
+<td>Path-level ignores &gt; global</td>
+<td>scope ignores narrowly</td>
+</tr>
+<tr>
+<td>Every suppression has owner + expiry + reason</td>
+<td>Accountability</td>
+</tr>
+<tr>
+<td>Weekly review of <code>.trivyignore</code></td>
+<td>Entries expire, get fixed, or re-triaged</td>
+</tr>
+<tr>
+<td>Count tracked ignores</td>
+<td>If ignore file &gt; 50 entries, baseline is broken</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Noise triage workflow</h3>
+<pre><code class="language-text">Trivy finds HIGH/CRITICAL
+        │
+        ▼
+1. Is it REACHABLE?
+   ├── Build-time only dep → lower priority
+   ├── Test-only dep → lower priority
+   └── Runtime dep (in final image) → HIGH priority
+        │
+        ▼
+2. Is exploit KNOWN IN WILD?
+   └── Check advisory (don't invent)
+        │
+        ▼
+3. Is FIXED VERSION AVAILABLE?
+   ├── Yes → bump dependency, rebuild
+   └── No → .trivyignore with expiry + ticket
+</code></pre>
+<hr />
+<h2>2.5 Template artifact: <code>templates/trivy.yml</code></h2>
+<pre><code class="language-yaml"># DevSecOps-Platform/central-ci-templates/templates/trivy.yml
+
+.trivy-base:
+  tags: [docker]
+  image: aquasec/trivy:0.58.1  # verify current stable
+  interruptible: true
+  variables:
+    TRIVY_SEVERITY: &quot;HIGH,CRITICAL&quot;
+    TRIVY_IGNORE_UNFIXED: &quot;true&quot;
+    TRIVY_DB_REPOSITORY: &quot;&quot;  # VERIFY: internal mirror if ghcr.io blocked
+    TRIVY_CACHE_DIR: &quot;$CI_PROJECT_DIR/.trivy-cache&quot;
+  cache:
+    key:
+      prefix: trivy
+    paths:
+      - $CI_PROJECT_DIR/.trivy-cache
+  artifacts:
+    when: always
+    expire_in: 7 days
+
+trivy_deps:
+  extends: .trivy-base
+  stage: .pre
+  needs: []
+  script:
+    - |
+      set -eu
+      trivy fs \
+        --scanners vuln \
+        --severity &quot;${TRIVY_SEVERITY}&quot; \
+        --ignore-unfixed=&quot;${TRIVY_IGNORE_UNFIXED}&quot; \
+        --cache-dir &quot;${TRIVY_CACHE_DIR}&quot; \
+        --format json \
+        --output trivy-deps.json \
+        --exit-code 1 \
+        .
+  artifacts:
+    paths: [trivy-deps.json]
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+trivy_image:
+  extends: .trivy-base
+  stage: scan
+  needs:
+    - job: kaniko_build
+      artifacts: false
+  before_script:
+    - mkdir -p /trivy/.docker
+    - |
+      AUTH=$(printf '%s:%s' &quot;gitlab-ci-token&quot; &quot;$CI_JOB_TOKEN&quot; | base64 | tr -d '\n')
+      printf '{&quot;auths&quot;:{&quot;%s&quot;:{&quot;auth&quot;:&quot;%s&quot;}}}' &quot;gitlab:3050&quot; &quot;$AUTH&quot; &gt; /trivy/.docker/config.json
+  script:
+    - |
+      set -eu
+      IMAGE=&quot;gitlab:3050/${CI_PROJECT_PATH}:${CI_COMMIT_SHORT_SHA}&quot;
+      trivy image \
+        --severity &quot;${TRIVY_SEVERITY}&quot; \
+        --ignore-unfixed=&quot;${TRIVY_IGNORE_UNFIXED}&quot; \
+        --cache-dir &quot;${TRIVY_CACHE_DIR}&quot; \
+        --format json \
+        --output trivy-image.json \
+        --exit-code 1 \
+        &quot;${IMAGE}&quot;
+  artifacts:
+    paths: [trivy-image.json]
+  allow_failure: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+trivy_config:
+  extends: .trivy-base
+  stage: .pre
+  needs: []
+  script:
+    - |
+      set -eu
+      trivy config \
+        --severity &quot;${TRIVY_SEVERITY}&quot; \
+        --cache-dir &quot;${TRIVY_CACHE_DIR}&quot; \
+        --format json \
+        --output trivy-config.json \
+        --exit-code 1 \
+        .
+  artifacts:
+    paths: [trivy-config.json]
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+</code></pre>
+<hr />
+<h2>✅ Topic 2 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Trivy DB comes from external infra (ghcr.io by default). Egress-filtered networks need mirror/pre-load. <strong>Verify exact env var on docs.</strong></li>
+<li>Three scan modes in CI: <code>fs</code> (deps), <code>image</code> (built artifact), <code>config</code> (Dockerfile/YAML).</li>
+<li>Vendoring solves egress, not vulnerability. Trivy parses vendored wheels.</li>
+<li><code>--ignore-unfixed</code> reduces noise but hides unpatchable CRITICALs. Run separate full report.</li>
+<li>Gate policy: report-only → baseline → hard gate. Same DNA as Day 4 Sonar rollout.</li>
+<li><code>.trivyignore</code> entries must have ticket ref + expiry + owner. Never bare CVE.</li>
+<li>GitLab CE does NOT natively render SARIF or container scanning dashboards. Reports are JSON artifacts.</li>
+<li>Pin Trivy image. Verify flags against pinned docs.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Trivy <code>fs</code> scan vs <code>image</code> scan — kya difference?</strong>
+<code>fs</code> source tree/lockfiles scan karta hai (declared deps). <code>image</code> built container scan karta hai (actual shipped packages + OS). Results can differ.</p>
+<p><strong>Q2. Vendored wheels — Trivy pakadega?</strong>
+Haan. Trivy <code>.whl</code> metadata parse karta hai. Vendoring egress solve karta hai, vulnerability nahi.</p>
+<p><strong>Q3. <code>--ignore-unfixed</code> ka danger?</strong>
+Unpatchable CRITICALs silently hidden. Green scan hollow ho jata hai. Separate full report rakho visibility ke liye.</p>
+<p><strong>Q4. Trivy DB egress-filtered network pe kaise?</strong>
+Mirror/pre-load DB. Verify exact env var name on current Trivy docs. Don't assume.</p>
+<p><strong>Q5. GitLab CE mein Trivy report kaise dikhega?</strong>
+JSON artifact. No native SARIF rendering. No security dashboard. Parse manually or use external tooling.</p>
+<hr />
+<h1>📘 TOPIC 3 — Kubescape: K8s Manifest (IaC) Security Pre-Deploy</h1>
+<h2>3.1 Kubescape kya hai</h2>
+<p>Kubescape ek OSS scanner hai (ARMO) jo Kubernetes manifests, Helm charts, Kustomize overlays, aur Dockerfiles ko security frameworks ke against scan karta hai.</p>
+<pre><code class="language-text">Kubescape Scanner
+├── Input
+│     ├── K8s YAML manifests (k8s/ directory)
+│     ├── Helm charts (helm template output)
+│     ├── Kustomize overlays
+│     ├── Dockerfiles
+│     └── Live cluster (operator mode — NOT Day 5 scope)
+│
+├── Frameworks (verify current list on docs)
+│     ├── NSA-CISA
+│     ├── MITRE ATT&amp;CK
+│     ├── CIS Kubernetes Benchmark
+│     ├── SOC2
+│     └── PCI
+│
+├── Controls (~200+, verify exact count on docs)
+│
+└── Output
+      ├── JSON report
+      ├── HTML report
+      └── Exit code based on --fail-threshold
+</code></pre>
+<blockquote>
+<p><strong>Verify current framework list and control count on Kubescape docs for your pinned version.</strong></p>
+</blockquote>
+<h3>Pin Kubescape image</h3>
+<pre><code class="language-yaml">image: quay.io/kubescape/kubescape:v3.0.0  # verify current stable
+</code></pre>
+<blockquote>
+<p>⚠️ <strong>Egress check needed:</strong> quay.io reachability unverified on the shared server (Docker Hub OK, ghcr.io unknown, quay.io unknown). Test-pull the image on the runner/host before relying on it — if blocked, mirror it into <code>gitlab:3050/...</code> (e.g. with crane/skopeo) or use the Trivy <code>config</code> mode as the interim scanner.</p>
+</blockquote>
+<p>Never <code>:latest</code>. Verify release notes.</p>
+<hr />
+<h2>3.2 How it works — manifest scanning flow</h2>
+<pre><code class="language-text">k8s/
+  ├── deployment.yaml
+  ├── service.yaml
+  ├── configmap.yaml
+  ├── networkpolicy.yaml
+  └── rbac/
+        ├── role.yaml
+        └── rolebinding.yaml
+
+        │
+        ▼
+┌─────────────────────────┐
+│  Kubescape CLI          │
+│  Parse YAML manifests   │
+│  → Identify resource    │
+│    kinds                │
+│  → Match against        │
+│    framework controls   │
+│  → Score each resource  │
+│  → Aggregate score      │
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│  --fail-threshold N     │
+│  Score &lt; N → exit 1     │
+│  Score &gt;= N → exit 0    │
+└─────────────────────────┘
+</code></pre>
+<h3><code>--fail-threshold</code> semantics</h3>
+<pre><code class="language-text">--fail-threshold 80:
+  Overall score &lt; 80 → exit code 1 (fail)
+  Overall score &gt;= 80 → exit code 0 (pass)
+
+This is WHOLE-RUN score, not per-severity.
+Verify exact flag behavior on docs for pinned version.
+</code></pre>
+<h3>Exceptions mechanism</h3>
+<pre><code class="language-text">Format: verify exact mechanism on docs
+  → Could be --exceptions flag with YAML/JSON file
+  → Could be inline annotations
+  → Could be control-ID based exclusion
+
+Every exception must have:
+  - Control ID
+  - Resource name/kind
+  - Reason
+  - Ticket reference
+  - Expiry date
+</code></pre>
+<blockquote>
+<p><strong>Verify exact exception file format and flag on Kubescape docs for your pinned version.</strong></p>
+</blockquote>
+<hr />
+<h2>3.3 CI job design — Day 5 scope</h2>
+<p>Day 5 = pre-deploy YAML scan only. NOT in-cluster operator.</p>
+<pre><code class="language-text">Day 5 (this guide):
+  kubescape scan on k8s/ manifests
+  needs: [] (pure repo scan)
+  allow_failure: true (report-only initially)
+
+Day 9 (NOT Day 5):
+  Kubescape operator in-cluster
+  Watches live pods, runtime drift
+</code></pre>
+<h3>Template: <code>templates/kubescape.yml</code></h3>
+<pre><code class="language-yaml"># DevSecOps-Platform/central-ci-templates/templates/kubescape.yml
+
+.kubescape-base:
+  tags: [docker]
+  image: quay.io/kubescape/kubescape:v3.0.0  # verify current stable + egress
+  interruptible: true
+  variables:
+    KUBESCAPE_FRAMEWORK: &quot;nsa&quot;  # verify framework identifier on docs
+    KUBESCAPE_FAIL_THRESHOLD: &quot;80&quot;  # verify flag on docs
+    KUBESCAPE_EXCEPTIONS_FILE: &quot;&quot;  # optional, verify format on docs
+  artifacts:
+    when: always
+    expire_in: 7 days
+
+kubescape_scan:
+  extends: .kubescape-base
+  stage: .pre
+  needs: []
+  script:
+    - |
+      set -eu
+      K8S_DIR=&quot;k8s&quot;
+      if [ ! -d &quot;$K8S_DIR&quot; ]; then
+        echo &quot;No k8s/ directory found. Skipping Kubescape scan.&quot;
+        exit 0
+      fi
+      EXCEPT_FLAG=&quot;&quot;
+      if [ -n &quot;${KUBESCAPE_EXCEPTIONS_FILE:-}&quot; ] &amp;&amp; [ -f &quot;$KUBESCAPE_EXCEPTIONS_FILE&quot; ]; then
+        EXCEPT_FLAG=&quot;--exceptions $KUBESCAPE_EXCEPTIONS_FILE&quot;
+      fi
+      # VERIFY exact flags on docs for pinned version
+      kubescape scan \
+        --framework &quot;${KUBESCAPE_FRAMEWORK}&quot; \
+        --fail-threshold &quot;${KUBESCAPE_FAIL_THRESHOLD}&quot; \
+        --format json \
+        --output kubescape-report.json \
+        ${EXCEPT_FLAG} \
+        &quot;${K8S_DIR}/&quot;
+      echo &quot;Kubescape scan complete. Report: kubescape-report.json&quot;
+  artifacts:
+    paths: [kubescape-report.json]
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == &quot;merge_request_event&quot;
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+</code></pre>
+<h3>DAG placement</h3>
+<pre><code class="language-text">Push / MR
+    │
+    ├──► gitleaks_gate (.pre, needs [])
+    ├──► trivy_deps (.pre, needs [])
+    ├──► trivy_config (.pre, needs [])
+    ├──► kubescape_scan (.pre, needs [])  ← PARALLEL, pure repo scan
+    │
+    ▼
+    lint → unit_tests → kaniko_build → trivy_image → sonar_scan
+</code></pre>
+<hr />
+<h2>3.4 Findings people actually get wrong</h2>
+<h3><code>allowPrivilegeEscalation: false</code> vs <code>privileged: true</code></h3>
+<pre><code class="language-yaml"># WRONG — people confuse these
+securityContext:
+  privileged: true               # ← FULL container privilege
+  allowPrivilegeEscalation: false  # ← contradicts privileged: true
+</code></pre>
+<pre><code class="language-text">privileged: true
+  → Container gets ALL capabilities
+  → Can access host devices
+  → Seccomp/AppArmor disabled
+  → Kubescape flags this as CRITICAL
+
+allowPrivilegeEscalation: false
+  → Prevents setuid/setgid binaries from escalating
+  → Does NOT prevent privileged: true
+  → Different control entirely
+</code></pre>
+<h3><code>readOnlyRootFilesystem</code></h3>
+<pre><code class="language-yaml"># GOOD
+securityContext:
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [&quot;ALL&quot;]
+</code></pre>
+<p>App needs to write logs? → mount <code>emptyDir</code> for <code>/tmp</code> or <code>/var/log</code> — don't disable the read-only root fs.</p>
+<h3><code>runAsNonRoot</code> vs UID 10001 pattern</h3>
+<pre><code class="language-dockerfile">FROM python:3.12-slim
+RUN useradd -r -u 10001 appuser
+USER appuser
+</code></pre>
+<pre><code class="language-yaml">securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+</code></pre>
+<p>Mismatch (Dockerfile UID 10001, manifest runAsUser: 0) = security context bypassed — Kubescape flags it.</p>
+<h3>PodDisruptionBudget / NetworkPolicy — noise vs signal</h3>
+<pre><code class="language-text">Day 5 (kind, single service): accept MEDIUM findings, track them.
+Day 7+ (prod-like): elevate to hard gate.
+Don't block Day 5 on PDB/NetworkPolicy.
+</code></pre>
+<h3>Kubescape vs OPA/conftest vs Checkov</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Primary focus</th>
+<th>Strength</th>
+<th>When to add</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Kubescape</strong></td>
+<td>K8s manifests, frameworks baked in</td>
+<td>Fast adoption, built-in controls</td>
+<td>Day 5 — primary YAML scanner</td>
+</tr>
+<tr>
+<td><strong>OPA/conftest</strong></td>
+<td>Custom policy engine (Rego)</td>
+<td>Flexible, custom rules</td>
+<td>Day 8+ — when controls insufficient</td>
+</tr>
+<tr>
+<td><strong>Checkov</strong></td>
+<td>Terraform + K8s + Dockerfile + cloud</td>
+<td>Broad coverage</td>
+<td>If Terraform/cloud enters picture</td>
+</tr>
+<tr>
+<td><strong>Trivy config</strong></td>
+<td>Dockerfile + K8s YAML</td>
+<td>Already in pipeline</td>
+<td>Supplementary on K8s YAML</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.5 Kubescape Operator boundary — do NOT blur</h2>
+<pre><code class="language-text">Day 5 scope:
+  ┌─────────────────────────────────┐
+  │  kubescape scan (CLI)           │
+  │  Input: k8s/ YAML files         │
+  │  When: CI pipeline, pre-deploy  │
+  │  Gate: --fail-threshold         │
+  └─────────────────────────────────┘
+
+Day 9 scope (NOT Day 5):
+  ┌─────────────────────────────────┐
+  │  kubescape operator (in-cluster)│
+  │  Input: live pods, nodes, RBAC  │
+  │  When: continuous, post-deploy  │
+  │  Failure modes: operator crash, │
+  │  drift-detection lag, API reach │
+  └─────────────────────────────────┘
+</code></pre>
+<hr />
+<h2>3.6 Gate policy — report-only → baseline → hard gate</h2>
+<pre><code class="language-text">Phase 1: Report-only
+  allow_failure: true; review findings; no blocking
+
+Phase 2: Baseline
+  Triage; exceptions with ticket refs + expiry
+  --fail-threshold tuned to current score
+
+Phase 3: Hard gate
+  allow_failure: false
+  Threshold raised; new violations fail the pipeline
+  Weekly exception review
+</code></pre>
+<h3>&quot;Gate on NEW violations, baseline known ones&quot;</h3>
+<pre><code class="language-text">Problem: legacy manifests have 30 findings; hard gate = instant fail.
+Solution:
+  1. Run scan, note current score (e.g. 72)
+  2. Set --fail-threshold 70 (baseline)
+  3. New violations drag score below 70 → fail
+  4. Gradually raise as team fixes issues
+  5. Exceptions for accepted risks with expiry
+</code></pre>
+<hr />
+<h2>3.7 Finding → exception flow</h2>
+<pre><code class="language-text">Kubescape finds: &quot;Container runs as root&quot;
+        │
+        ▼
+1. Verify: real?
+   ├── Yes → FIX the manifest
+   └── No (false positive) → step 2
+        │
+        ▼
+2. Acceptable risk?
+   ├── Yes → exceptions file: control ID + resource + reason + ticket + expiry + owner
+   └── No → FIX
+        │
+        ▼
+3. Weekly exception review: expired entries re-triaged; fixed resources cleaned
+</code></pre>
+<blockquote>
+<p><strong>Verify exact exception file format and flag on Kubescape docs for your pinned version.</strong></p>
+</blockquote>
+<hr />
+<h2>✅ Topic 3 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Kubescape Day 5 = pre-deploy YAML scan only. NOT operator. NOT runtime.</li>
+<li>Frameworks: NSA-CISA, MITRE ATT&amp;CK, CIS, SOC2, PCI — verify list on docs.</li>
+<li><code>--fail-threshold</code> = whole-run score gate. Verify per-severity options on docs.</li>
+<li>Common findings: <code>privileged: true</code>, missing <code>readOnlyRootFilesystem</code>, <code>runAsNonRoot</code> inconsistency.</li>
+<li>Gate policy: report-only → baseline → hard gate.</li>
+<li>Exceptions must have control ID + ticket + expiry + owner.</li>
+<li>Kubescape vs OPA/conftest: Kubescape = K8s-first baked frameworks; OPA = custom policy engine.</li>
+<li>Trivy config overlaps with Kubescape on K8s YAML. Run both, gate on Kubescape.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Kubescape operator vs CLI scan — difference?</strong>
+CLI = pre-deploy YAML scan, deterministic, CI-friendly. Operator = in-cluster, watches live pods, runtime drift. Day 5 = CLI only.</p>
+<p><strong>Q2. <code>privileged: true</code> vs <code>allowPrivilegeEscalation: false</code> — confuse kyun hote hain?</strong>
+Different controls. <code>privileged: true</code> = full kernel access. <code>allowPrivilegeEscalation: false</code> = prevents setuid escalation.</p>
+<p><strong>Q3. Legacy manifests mein 30 findings hain. Hard gate kaise introduce karoge?</strong>
+Baseline approach: current score pe threshold set karo, new violations block karo, gradually raise.</p>
+<p><strong>Q4. Kubescape vs Checkov vs OPA — positioning?</strong>
+Kubescape = K8s-first. Checkov = broad IaC. OPA = custom policy engine.</p>
+<p><strong>Q5. <code>readOnlyRootFilesystem: true</code> lagane se app break ho gayi. Kya karoge?</strong>
+App writes → mount <code>emptyDir</code> for write paths. Don't disable readOnlyRootFilesystem.</p>
+<hr />
+<h1>🎯 Top 5 Interview Gotchas for Day 5</h1>
+<h2>Gotcha 1: Kaniko ignores <code>/etc/docker/daemon.json</code></h2>
+<pre><code class="language-text">Junior assumption:
+  Registry HTTP pe hai → daemon.json mein insecure-registries → Kaniko kaam karega
+
+Reality:
+  Kaniko mein Docker daemon nahi hai.
+  daemon.json build path mein nahi hai.
+  Insecure/HTTP registry → Kaniko-side flags chahiye.
+  Verify exact flag for pinned Kaniko version on docs.
+</code></pre>
+<p>Interview answer: Kaniko daemonless hai. Docker daemon configuration irrelevant hai. Registry connectivity Kaniko ke apne flags se handle hoti hai.</p>
+<hr />
+<h2>Gotcha 2: Trivy <code>--ignore-unfixed</code> se green scan hollow ho sakta hai</h2>
+<pre><code class="language-text">Junior assumption:
+  --ignore-unfixed lagao → noise khatam → green pipeline → done
+
+Reality:
+  Unpatchable CRITICAL CVEs silently hidden.
+  Green ka matlab kuch nahi agar sab ignore hai.
+  Separate full report rakho visibility ke liye.
+</code></pre>
+<p>Interview answer: <code>--ignore-unfixed</code> gating ke liye useful hai, lekin visibility ke liye bina iske report bhi chahiye. Unfixed CRITICALs ko track karo.</p>
+<hr />
+<h2>Gotcha 3: Vendored wheels don't hide vulnerabilities from Trivy</h2>
+<pre><code class="language-text">Junior assumption:
+  pypi.org blocked → vendor/ wheels commit kar do → Trivy kya karega?
+
+Reality:
+  Trivy fs scan vendor/ ko parse karta hai.
+  .whl metadata se package name + version nikalta hai.
+  CVE matching hota hai.
+  Vendoring egress solve karta hai, vulnerability nahi.
+</code></pre>
+<p>Interview answer: Vendoring supply chain ka egress problem solve karta hai. Vulnerability problem nahi. Trivy vendored wheels parse karta hai.</p>
+<hr />
+<h2>Gotcha 4: GitLab CE built-in registry path = <code>namespace/project</code> prefix</h2>
+<pre><code class="language-text">Junior assumption:
+  kaniko --destination gitlab:3050/apps/foo:v1
+
+Reality:
+  Built-in registry paths must start with &lt;namespace&gt;/&lt;project&gt;.
+  Standalone names rejected. Verify on your CE version docs.
+</code></pre>
+<p>Interview answer: <code>gitlab:3050/devsecops-platform/project-alpha/service-name:tag</code> valid hai. <code>gitlab:3050/apps/foo</code> invalid hai. Project prefix mandatory hai.</p>
+<hr />
+<h2>Gotcha 5: Kubescape <code>--fail-threshold</code> whole-run score hai, per-severity nahi</h2>
+<pre><code class="language-text">Junior assumption:
+  --fail-threshold 80 → CRITICAL findings ignore ho jayenge agar score 80+ hai
+
+Reality:
+  Ek CRITICAL misconfig score girata hai.
+  100 MEDIUM findings + score 85 + ek naya CRITICAL → 75 → fail.
+
+Per-severity gating: verify on docs for pinned version.
+</code></pre>
+<p>Interview answer: <code>--fail-threshold</code> whole-run score hai. Per-severity gates verify karo pinned docs pe. Day 5 mein report-only se shuru karo.</p>
+<hr />
+<h1>🧪 30–45 Minute Lab Exercise</h1>
+<blockquote>
+<p>⚠️ Errata fixes applied to the lab below (see top): (a) remove <code>templates/gitleaks.yml</code> includes until Day 4 Lab exists; (b) <code>pip install ... pytest</code> → use vendored pytest / <code>python -m pytest</code>; (c) repo Dockerfiles ≠ examples; (d) <code>quay.io</code> / <code>ghcr.io</code> test-pull FIRST.</p>
+</blockquote>
+<h2>Part 1 — Kaniko build + digest capture (10 min)</h2>
+<h3>Step 1: Pick ONE app</h3>
+<p>Python FastAPI recommended (lightest, vendored deps, fastest build).</p>
+<h3>Step 2: Ensure template is available</h3>
+<p>Commit <code>templates/kaniko-push.yml</code> to central-ci-templates (Topic 1). Tag <code>v1.1.0</code>, push the tag.</p>
+<h3>Step 3: Consumer <code>.gitlab-ci.yml</code></h3>
+<pre><code class="language-yaml">include:
+  - project: DevSecOps-Platform/central-ci-templates
+    ref: v1.1.0
+    file:
+      - templates/kaniko-push.yml
+
+stages:
+  - test
+  - build
+
+unit_tests:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install --no-index --find-links=vendor -r requirements.txt
+    - python -m pytest -q
+
+kaniko_build:
+  extends: .kaniko-base
+  needs:
+    - job: unit_tests
+      artifacts: false
+</code></pre>
+<p>Push to <code>main</code>. Observe kaniko_build push to <code>gitlab:3050/...</code> and note the digest from the job log.</p>
+<hr />
+<h2>Part 2 — Trivy image scan (10 min)</h2>
+<h3>Step 1: Verify ghcr.io reachability</h3>
+<pre><code class="language-yaml">trivy_reachability_check:
+  stage: test
+  needs: []
+  image: curlimages/curl:8.9.1  # verify tag
+  script:
+    - curl -sI --connect-timeout 5 https://ghcr.io/v2/ || echo &quot;ghcr.io BLOCKED&quot;
+  allow_failure: true
+</code></pre>
+<p>If blocked → mirror DB (Option A/B from Topic 2) and set the mirror variable (verify exact name on docs).</p>
+<h3>Step 2: Add Trivy template</h3>
+<p>Commit <code>templates/trivy.yml</code> (Topic 2.5). Tag v1.1.0. Update consumer includes.</p>
+<h3>Step 3: Run <code>trivy_image</code></h3>
+<p>Push to <code>main</code>. Expect Debian base findings (python:3.12-slim = Debian bookworm) + vendored package findings. Triage ONE real finding honestly (bump base image vs <code>.trivyignore</code> + ticket).</p>
+<h3>Step 4: Test <code>--ignore-unfixed</code></h3>
+<p>Run with and without the flag; compare reports; understand what disappears.</p>
+<hr />
+<h2>Part 3 — Kubescape manifest scan (10 min)</h2>
+<h3>Step 1: Deliberately-failing <code>k8s/deployment.yaml</code></h3>
+<pre><code class="language-yaml">securityContext:
+  privileged: true          # ← DELIBERATELY BAD
+  runAsUser: 0              # ← root
+  # readOnlyRootFilesystem missing
+  # allowPrivilegeEscalation missing
+  # capabilities not dropped
+</code></pre>
+<h3>Step 2: Add <code>templates/kubescape.yml</code>, push, observe report</h3>
+<h3>Step 3: Exception or fix</h3>
+<p>Either add an exception with control ID + ticket + expiry (verify format on docs), or fix the manifest properly:</p>
+<pre><code class="language-yaml">securityContext:
+  privileged: false
+  runAsNonRoot: true
+  runAsUser: 10001
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [&quot;ALL&quot;]
+  seccompProfile:
+    type: RuntimeDefault
+</code></pre>
+<h3>Step 4: Flip <code>allow_failure</code> and prove the build blocks</h3>
+<p>Set <code>allow_failure: false</code> → push bad manifest → pipeline FAILS (CE: protected main + Pipelines must succeed). Restore to report-only.</p>
+<hr />
+<h2>Part 4 — Integrate all three apps (10 min)</h2>
+<p>Repeat Parts 1–3 for Java and Go apps. Go is the interesting one: <code>FROM scratch</code> image → Trivy finds (near) nothing OS-level; <code>go.sum</code> absent; <code>go build</code> offline. Base image choice = attack surface = scan results.</p>
+<hr />
+<h1>🧠 Day 5 Final Mental Model</h1>
+<pre><code class="language-text">Kaniko = daemonless build, registry-side cache, digest for promotion
+Trivy = multi-mode scanner, DB reachability is YOUR problem on filtered nets
+Kubescape = pre-deploy YAML gate, NOT operator, framework-scored
+
+Build Once:
+  main/tag → kaniko push → digest captured
+  dev/stage/prod → deploy same digest, never rebuild
+
+Gate maturity:
+  Gitleaks = hard gate day 1
+  Trivy / Kubescape / SonarQube = report-only → baseline → hard gate
+
+Egress reality:
+  pypi.org blocked → vendor wheels
+  ghcr.io unknown → verify Trivy DB mirror
+  quay.io unknown → verify Kubescape image pull
+  Docker Hub OK / Maven Central OK
+
+CE reality:
+  No SARIF rendering; reports = JSON artifacts; gate = pipeline status + protected branches
+</code></pre>
+<p>Save-worthy one-liner:</p>
+<blockquote>
+<p><strong>Kaniko builds without a daemon, Trivy scans without assuming internet, Kubescape gates without touching the cluster — and all three report into a CE pipeline that blocks via status, not dashboards.</strong></p>
+</blockquote>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-5-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
