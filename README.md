@@ -30,6 +30,8 @@ devsecops/
 | `prompts/Day-2-Reading-Prompt.md` | Prompt for the Day 2 guide |
 | `prompts/Day-3-Reading-Prompt.md` | Prompt for the Day 3 guide (with known-stale-bits errata noted) |
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
+| `prompts/Day-5-Reading-Prompt.md` | Prompt for the Day 5 guide (Kaniko + Trivy + Kubescape; stack reality: Go app, 3000-range ports, egress filtering) |
+| `reading/Day-5-Reading.md` | Day 5 deep dive — container supply chain: Kaniko, Trivy, Kubescape (v1; errata applied 2026-12-12: repo Dockerfile mismatch, nonexistent gitleaks.yml include removed, quay.io/ghcr.io egress flags) |
 | `lab/README.md` | Day 1 Lab — step-by-step infra setup guide (intranet 3000-range ports) |
 | `lab/day-2/Day-2-Lab.md` | Day 2 Lab — groups/subgroups + first real pipelines runbook |
 | `lab/day-2/apps/python-order-service` | FastAPI orders microservice (pytest) + `.gitlab-ci.yml` + multi-stage Dockerfile |
@@ -54,7 +56,7 @@ devsecops/
 | Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ✅ Done (intranet GitLab: group DevSecOps-Platform + project-alpha/beta; 4 services live — Python vendored offline (egress-blocked), Java Maven, Go stdlib; all pipelines green, JUnit reports in Tests tab, jar/binary artifacts verified) |
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ✅ Done (central-ci-templates repo: python/maven/go templates + PIPELINE_CONTRACT.md + sanity CI; 4 apps as thin `include:project` consumers pinned to v1.0.0 tag; idempotent push scripts) |
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ⏳ |
-| Day 5 — Kaniko, Trivy, Kubescape | ⏳ | ⏳ |
+| Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ⏳ |
 | Day 6 — Vault JWT/OIDC + K8s RBAC | ⏳ | ⏳ |
 | Day 7 — Dev → Stage → Prod promotion | ⏳ | ⏳ |
 | Day 8 — OWASP ZAP (DAST) | ⏳ | ⏳ |
