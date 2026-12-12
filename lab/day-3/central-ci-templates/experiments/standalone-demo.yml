@@ -1,0 +1,16 @@
+# experiments/standalone-demo.yml — Day 3 Break-It demo artifact.
+# COMPLETE self-contained pipeline (stages + job). Used to demonstrate:
+# Settings → CI/CD → General pipelines → "CI/CD configuration file"
+# When that field points here, the consumer repo's own .gitlab-ci.yml is IGNORED
+# and THIS file alone defines the pipeline.
+# NOTE: complete (not a template fragment) BECAUSE external config replaces the
+# repo's config entirely — an include-fragment without stages would be invalid.
+stages:
+  - demo
+
+external_demo:
+  stage: demo
+  image: alpine:3.19
+  script:
+    - 'echo "EXTERNAL CONFIG ACTIVE: this job came from central-ci-templates/experiments/standalone-demo.yml"'
+    - 'echo "The app repo .gitlab-ci.yml was NOT read for this pipeline."'
