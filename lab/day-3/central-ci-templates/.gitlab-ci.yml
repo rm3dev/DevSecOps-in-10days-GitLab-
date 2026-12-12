@@ -16,5 +16,5 @@ template-sanity:
     - echo "— workflow: must be absent from templates:"
     - "! grep -rEn '^workflow:' templates/"
     - echo "— every template file documents its contract:"
-    - for f in templates/*.yml; do head -1 "$f" | grep -q '^#' || { echo "MISSING header comment: $f"; exit 1; }; done
+    - for f in templates/*.yml; do head -1 "$f" | grep -q '^#' || { echo "MISSING header $f"; exit 1; }; done
     - echo sanity-ok
