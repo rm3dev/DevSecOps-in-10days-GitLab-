@@ -19,7 +19,7 @@ unit-tests:
   stage: test
   script:
     - pip install --no-index --find-links=vendor -r requirements.txt
-    - pytest -q --junitxml=report.xml
+    - python -m pytest -q --junitxml=report.xml
   artifacts:
     when: always
     reports:
