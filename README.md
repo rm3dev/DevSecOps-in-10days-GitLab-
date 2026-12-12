@@ -34,6 +34,7 @@ devsecops/
 | `lab/day-2/Day-2-Lab.md` | Day 2 Lab — groups/subgroups + first real pipelines runbook |
 | `lab/day-2/apps/python-order-service` | FastAPI orders microservice (pytest) + `.gitlab-ci.yml` + multi-stage Dockerfile |
 | `lab/day-2/apps/java-payment-service` | Spring Boot payments service (Maven) + `.gitlab-ci.yml` + multi-stage Dockerfile |
+| `lab/day-2/apps/go-inventory-service` | Go stdlib inventory microservice + CI (zero downloads, `FROM scratch` Dockerfile) |
 | `lab/day-2/apps/python-auth-service` | FastAPI auth microservice (pytest) + `.gitlab-ci.yml` + Dockerfile |
 | `lab/day-2/setup.sh` | Init + push all three apps to intranet GitLab (PAT via env, never stored) |
 | `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |

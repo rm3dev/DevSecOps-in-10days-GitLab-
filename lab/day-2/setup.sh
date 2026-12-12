@@ -30,10 +30,12 @@ push_app() {
 push_app python-order-service "DevSecOps-Platform/project-alpha/python-order-service"
 push_app python-auth-service  "DevSecOps-Platform/project-beta/python-auth-service"
 push_app java-payment-service "DevSecOps-Platform/project-alpha/java-payment-service"
+push_app go-inventory-service "DevSecOps-Platform/project-alpha/go-inventory-service"
 
 echo
 echo "All apps pushed. Watch pipelines:"
 echo "  $GITLAB_URL/DevSecOps-Platform/project-alpha/python-order-service/-/pipelines"
 echo "  $GITLAB_URL/DevSecOps-Platform/project-alpha/java-payment-service/-/pipelines"
 echo "  $GITLAB_URL/DevSecOps-Platform/project-beta/python-auth-service/-/pipelines"
+echo "  $GITLAB_URL/DevSecOps-Platform/project-alpha/go-inventory-service/-/pipelines"
 echo "(scratch dir auto-cleaned: $WORK)"
