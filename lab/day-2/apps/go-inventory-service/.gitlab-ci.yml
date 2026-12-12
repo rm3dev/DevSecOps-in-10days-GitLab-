@@ -5,5 +5,5 @@ stages:
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
-    ref: main
+    ref: v1.0.0
     file: '/templates/go.yml'
