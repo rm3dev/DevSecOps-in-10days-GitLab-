@@ -57,30 +57,56 @@ Learning: consumers now pin an immutable tag — rename a job in a new template 
 
 ## Part D — Break It to Learn It (~30 min, pick 2–3)
 
-1. **Replace vs `!reference`:** in python-order-service's CI add a job extending nothing:
-   declare `extends: python-test` won't help (includes are jobs, extends across files does NOT work) —
-   instead **add** to the app's YAML:
-   ```yaml
-   python-test:
-     !reference [python-test, script]   # ❌ invalid — same-file tag only
-   ```
-   (Expect creation error — includes are file-level, extends/!reference are job-level.) Then instead:
-   ```yaml
-   stages: [build, test]
-   custom-check:
-     stage: test
-     image: alpine:3.19
-     script:
-       - echo "consumer-owned job coexisting with template jobs"
-   ```
-   → pipeline has consumer job + template jobs. That's the intended override layer.
-2. **Stages collision:** remove `stages:` from the app YAML → refresh **Validate** → template jobs fail with stage-not-defined.
-   Restore. (Lesson: stages are consumer-owned by design.)
-3. **Rename contract breach:** in central-ci-templates, branch `rename-job`: rename `python-test` → `python-tests`, open MR,
-   merge, consumers on `ref: main` go red. Revert the MR. (With `ref: v1.0.0` consumers, nothing breaks — this is why you pin.)
-   ⚠️ Only do this on `main` if you're sure; prefer merging to a `v1.1.0-testing` branch instead of main.
-4. **Broken include:** point one app's `file:` at `/templates/nope.yml` → pipeline *creation* fails with
-   "could not be found" (never reaches pending). Revert after seeing the error page.
+**Errata (2026-12-12, actual run on <lab-host>):** expected-text below was written from docs;
+the real runs corrected two assumptions — see "Observed results" per experiment.
+
+### Experiment D1 — external CI/CD configuration file (replace, not include) — **DONE ✅**
+Setup: `experiments/standalone-demo.yml` added to central-ci-templates (commit `ee745be`,
+self-contained: stage `demo`, job `external_demo`, echoes "EXTERNAL CONFIG ACTIVE...").
+Consumer `.gitlab-ci.yml` untouched; consumers pinned to `v1.0.0` unaffected.
+UI: python-order-service → Settings → CI/CD → General pipelines → **CI/CD configuration file** =
+`experiments/standalone-demo.yml@DevSecOps-Platform/central-ci-templates`.
+
+Observed results:
+- Pipeline ran **exactly one job**: `external_demo` (job #40, Passed). Repo `.gitlab-ci.yml`
+  fully ignored — external config **replaces**, never composes/merges.
+- Junk-comment commit to repo `.gitlab-ci.yml` → pipeline again ran **only** `external_demo`
+  (junk never evaluated).
+- Clearing the field → normal `python-build` + `python-test` green again (D1 Step 5).
+- Gotcha: `@branch` suffix on the external config path reportedly does not resolve — use the
+  default branch only.
+
+Lesson: one setting in the UI silently swapped the whole pipeline semantics. Great for
+emergency hotfix pipelines, terrible if nobody knows it was set.
+
+### Experiment D2 — stages collision — **DONE ✅ (with errata)**
+Original expectation ("remove `stages:` from the app YAML → template jobs fail") was **WRONG**.
+Actual observed behavior:
+- `stages:` block **completely deleted** → pipeline #23 **PASSED** (python-build #43, python-test #44).
+  Reason: with no `stages:` anywhere in the merged config, GitLab applies its **default stages**
+  `.pre, build, test, deploy, .post` — `build`/`test` are in that default, so jobs ran fine.
+- `stages:` replaced with `- deploy` only → pipeline **#25 FAILED at creation**, 0 jobs:
+  > `python-build job: chosen stage build does not exist; available stages are .pre, deploy, .post`
+  (GitLab auto-brackets custom stages with `.pre`/`.post`.)
+- Revert (restore `- build` / `- test`) → green.
+
+Lesson: error class = **job-to-stage mismatch** found at pipeline *creation*. Stages are
+consumer-owned; an include that references a stage the consumer never declared fails the same way.
+Errata for old expected text: deleting `stages:` does NOT fail — only a list that *lacks* a
+referenced stage fails.
+
+### Experiment D3 — broken include — **DONE ✅**
+`file: '/templates/python.yml'` → `file: '/templates/nope.yml'` → pipeline **#27 FAILED at creation**, 0 jobs:
+> "Project `devsecops-platform/central-ci-templates` file `templates/nope.yml` does not exist!"
+Revert (restore `python.yml`) → green.
+
+Lesson: error class = **include resolution** — pipeline never reaches pending; the runner is
+never involved. Error message names the project AND the file path.
+
+### (Not run) Experiment D4 — rename-contract breach via template MR
+Rename `python-test` → `python-tests` in central-ci-templates on a throwaway branch + MR; consumers
+on `ref: main` go red; revert. Confirms why consumers pin `ref: v1.0.0`. Left as-is this sprint
+(template-pinning already proven by tag pinning); safe-to-run anytime.
 
 ## Part E — What just changed (5 min talk)
 
@@ -95,7 +121,7 @@ Learning: consumers now pin an immutable tag — rename a job in a new template 
 - [ ] all 4 consumer pipelines green with **zero local job definitions**
 - [ ] consumer YAML = 5–6 lines; merged-config view confirms template jobs injected
 - [ ] `v1.0.0` tag created; apps switched to `ref: v1.0.0`; pipelines green
-- [ ] at least 2 Break-It exercises attempted
+- [x] at least 2 Break-It exercises attempted (D1 external config, D2 missing stage, D3 broken include — all on 2026-12-12)
 
 ## Cleanup / notes
 
