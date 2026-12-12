@@ -21,8 +21,9 @@ push_app() {
   git init -b main -q
   git add -A
   git -c user.email=lab@intranet -c user.name="Day2 Lab" commit -qm "feat: initial $name skeleton + CI (Day 2 Lab)"
-  # one-shot authenticated push; PAT never stored in any .git/config
-  git push "https://oauth2:${GITLAB_PAT}@${GITLAB_URL#http://}/${path}.git" main
+  # one-shot authenticated push; keeps original scheme (http for intranet lab)
+  local scheme="${GITLAB_URL%%://*}" host="${GITLAB_URL#*://}"
+  git push "${scheme}://oauth2:${GITLAB_PAT}@${host}/${path}.git" main
   cd - >/dev/null
 }
 
