@@ -1,34 +1,24 @@
-# Day 2 Lab — same skeleton, auth service (proves "template duplication pain" -> Day 3)
+# Day 2 Lab — GitLab CI core: stages, jobs, artifacts
+# NOTE: job containers cannot reach pypi.org on this shared server (egress filter).
+# Dependencies are VENDORED in ./vendor (wheels for cp312 + cp313, offline-tested).
 stages:
   - build
   - test
-
-variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
 
 default:
   image: python:3.12-slim
 
 build-deps:
   stage: build
-  cache:
-    key: "pip-$CI_COMMIT_REF_SLUG"
-    paths:
-      - .cache/pip
   script:
     - python --version
-    - pip install --cache-dir "$PIP_CACHE_DIR" -r requirements.txt
+    - pip install --no-index --find-links=vendor -r requirements.txt
     - python -m compileall app
 
 unit-tests:
   stage: test
-  cache:
-    key: "pip-$CI_COMMIT_REF_SLUG"
-    paths:
-      - .cache/pip
-    policy: pull-push
   script:
-    - pip install --cache-dir "$PIP_CACHE_DIR" -r requirements.txt
+    - pip install --no-index --find-links=vendor -r requirements.txt
     - pytest -q --junitxml=report.xml
   artifacts:
     when: always

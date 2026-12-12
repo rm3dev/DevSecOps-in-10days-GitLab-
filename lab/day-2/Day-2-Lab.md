@@ -63,7 +63,9 @@ Expected: 3× `main -> main` push output + 3 pipeline URLs.
 
 - Each project → **Build → Pipelines**. Stages: `build` → `test`.
 - First Java build: full Maven Central download (~2–4 min) then cached (`.m2` cache keyed `m2-<branch>`).
-- First Python builds: pull pip deps (~20 s) then cached (`pip-<branch>`).
+- **Python jobs run fully offline**: the shared server's egress filter blocks `pypi.org` from job containers
+  (TLS handshake timeout, confirmed). All deps are committed under `vendor/` (wheels, cp312+cp313, offline-tested)
+  and installed with `pip install --no-index --find-links=vendor`. Do not add `pip install` of anything outside `requirements.txt`.
 - JUnit reports land in the MR/pipeline **Tests** tab.
 - Download the Java jar from the pipeline's **artifacts** (`target/*.jar`).
 
@@ -97,6 +99,10 @@ Then I'll mark Day 2 Lab ✅ in the tracker (README) and commit.
 
 ## Notes / gotchas
 
+- **Python egress is blocked by the server's filter** (host reaches pypi.org; job containers get TLS handshake timeouts).
+  Mitigation: `vendor/` wheels committed in both Python apps. If you ever regenerate them: on any machine with PyPI access,
+  `pip download -r requirements.txt -d vendor --python-version 3.12 --platform manylinux2014_x86_64 --only-binary=:all:`
+  (keep the cp313 set too if running pytest locally).
 - **PAT scope** must be `write_repository` (not `read_repository`). If push 403s → wrong scope/expired; regenerate.
 - Push URL uses `oauth2:` username — works for CE 3000-port intranet over plain HTTP (intranet-only lab). PAT is passed per-command, never stored in `.git/config`.
 - Java first run downloads the internet; don't Ctrl-C it. Subsequent runs reuse `.m2` cache.
