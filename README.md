@@ -41,7 +41,7 @@ devsecops/
 
 | Day | Reading | Lab |
 |-----|---------|-----|
-| Day 1 — Git, GitLab, Runner, Networking | ✅ Done | ⏳ Pending |
+| Day 1 — Git, GitLab, Runner, Networking | ✅ Done | ✅ Done (shared Ubuntu server, 3000-range intranet ports: GitLab :3000, SSH :3001, Registry :3050, SonarQube :3100, Vault :3200; registry push verified) |
 | Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ⏳ Pending |
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ⏳ |
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ⏳ |
