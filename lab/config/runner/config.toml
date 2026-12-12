@@ -1,0 +1,30 @@
+# =============================================================================
+# GitLab Runner config — DevSecOps Lab
+# =============================================================================
+# HOW TO USE:
+#   1. Start GitLab first and wait until it is healthy.
+#   2. In the GitLab UI go to: Settings -> CI/CD -> Runners
+#      -> "Register an instance runner" and copy the registration token.
+#   3. Paste the token below (replace PASTE_RUNNER_TOKEN_HERE).
+#   4. Run: docker compose restart gitlab-runner
+# =============================================================================
+
+concurrent = 2
+check_interval = 0
+session_timeout = 1800
+
+[[runners]]
+  name = "docker-runner"
+  url = "http://gitlab"
+  token = "PASTE_RUNNER_TOKEN_HERE"
+  executor = "docker"
+  [runners.docker]
+    image = "alpine:latest"
+    privileged = false
+    # THE NETWORK FIX: job containers join this network so they can resolve
+    # `gitlab`, `sonarqube` and `vault` by container name (Docker DNS).
+    network_mode = "devsecops-net"
+    # Lets job containers reach the kind API server on the host.
+    extra_hosts = ["host.docker.internal:host-gateway"]
+    volumes = ["/cache"]
+    pull_policy = "if-not-present"

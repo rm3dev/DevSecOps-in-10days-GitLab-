@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎧 Day 1 Reading v2 — DevSecOps Deep-Dive Study Guide</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 1 Guide · V2</div>
+  <h1>🎧 Day 1 Reading v2 — DevSecOps Deep-Dive Study Guide</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>🎧 Day 1 Reading v2 — DevSecOps Deep-Dive Study Guide</h1>
+<blockquote>
+<p><strong>Git (Enterprise CI/CD) • GitLab CE Internals • Runner Architecture • Docker Networking Traps</strong></p>
+<p>Upgraded version of Day-1-Reading.md. Adds: final cheat sheet, merged results pipelines, squash merge, protected tags, <code>allowed_images</code>, <code>FF_NETWORK_PER_BUILD</code>, socket-binding exploit, debug toolkit.
+Intermediate level (basic Git + intermediate Linux/Docker assumed). Each section: architecture → internals → configs → production pitfalls → Key Takeaways → Interview Questions.</p>
+<p><strong>Fixes applied:</strong> puma single-mode guidance scoped (lab/single-user only, production ≥ 2) · internal puma inconsistency resolved · encoding glitch (<code>几</code>) removed.</p>
+</blockquote>
+<hr />
+<h2>📑 Table of Contents</h2>
+<ul>
+<li><a href="#section-1-git-for-enterprise-cicd--devsecops">SECTION 1: Git for Enterprise CI/CD &amp; DevSecOps</a></li>
+<li><a href="#section-2-self-hosted-gitlab-ce--built-in-container-registry-internals">SECTION 2: Self-Hosted GitLab CE &amp; Built-in Container Registry Internals</a></li>
+<li><a href="#section-3-gitlab-runner-architecture--executors">SECTION 3: GitLab Runner Architecture &amp; Executors</a></li>
+<li><a href="#section-4-docker-networking-traps-in-self-hosted-cicd">SECTION 4: Docker Networking Traps in Self-Hosted CI/CD</a></li>
+<li><a href="#-final-15-minute-rapid-revision-cheat-sheet">🚀 Final 15-Minute Rapid Revision Cheat Sheet</a></li>
+<li><a href="#-mental-models-interview-ke-liye">🧠 Mental Models</a></li>
+</ul>
+<hr />
+<h1>SECTION 1: Git for Enterprise CI/CD &amp; DevSecOps</h1>
+<h2>1.1 Trunk-Based Development (TBD) vs GitFlow</h2>
+<p><strong>Core problem kya hai?</strong></p>
+<p>CI/CD ka sabse bada enemy hai long-lived branches aur late integration. Jitni der code main se alag rehta hai, utna zyada merge pain, utna zyada drift, aur utna zyada &quot;works on my branch&quot; bugs. Enterprise CI/CD ka golden principle hai:</p>
+<blockquote>
+<p><strong>&quot;Build Once, Promote Anywhere&quot;</strong> — ek hi artifact (image/binary) banao, use same artifact ko dev → staging → production tak promote karo. Rebuild mat karo.</p>
+</blockquote>
+<p>Is principle ko achieve karne ke liye branch strategy directly matter karti hai.</p>
+<h3>GitFlow (classic)</h3>
+<pre><code class="language-text">main:     ──●───────────────●────────────●──  (only releases, tags v1.0, v1.1...)
+            \             / \          /
+release:     \____●──●___/   \___●____/      (release prep, QA freeze)
+              \                 /
+develop: ──●───●───●───●───●───●───●──  (integration branch)
+            \     /
+feature:     ●──●──●                            (long-lived, weeks tak zinda)
+hotfix:        ●──●                             (urgent prod fix → main + develop)
+</code></pre>
+<p>Problems enterprise CI/CD me:</p>
+<ul>
+<li><code>develop</code> aur <code>main</code> do alag &quot;source of truth&quot; ban jaate hain → dono se alag-alag builds banti hain → &quot;Build Once&quot; principle break hota hai.</li>
+<li>Merge commits ka jungle → commit history unreadable → <code>git bisect</code> useless.</li>
+<li>Feature branches weeks tak zinda → merge conflicts, rebasing overhead, integration risk last moment pe.</li>
+<li>Pipeline ke liye confusing: kaunsa branch kaunsa environment deploy kare? <code>develop</code> → dev, <code>release/*</code> → staging, <code>main</code> → prod. Har branch ka build alag → artifact traceability lose.</li>
+</ul>
+<h3>Trunk-Based Development (TBD)</h3>
+<pre><code class="language-text">main: ──●──●──●──●──●──●──●──●──●──●──▶  (single source of truth)
+         \ |   \ \    /  /
+feature:  ●●    ●●●──●   /                (live &lt; 1-2 days, small)
+hotfix:          ●──●──                   (branched from main, merged back fast)
+</code></pre>
+<ul>
+<li>Short-lived branches (hours, max 1-2 din), chhote increments.</li>
+<li>Incomplete features feature flags ke peeche chhupi rehti hain (<code>if (flags.darkMode) {...}</code>) — code main me hai, but user ko visible nahi.</li>
+<li><code>main</code> pe har commit deployable hota hai → CD pipeline ek hi branch se ek hi artifact banati hai.</li>
+</ul>
+<h3>Comparison Table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>GitFlow</th>
+<th>Trunk-Based</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Branches</td>
+<td><code>develop</code>, <code>release/*</code>, <code>feature/*</code>, <code>hotfix/*</code></td>
+<td>Sirf <code>main</code> + short-lived feature branches</td>
+</tr>
+<tr>
+<td>Feature branch lifetime</td>
+<td>Days → weeks</td>
+<td>Hours → 1-2 days</td>
+</tr>
+<tr>
+<td>Integration frequency</td>
+<td>Rare, painful merges</td>
+<td>Continuous (daily, ideally multiple times/day)</td>
+</tr>
+<tr>
+<td>Source of truth</td>
+<td>2 (main + develop)</td>
+<td>1 (main)</td>
+</tr>
+<tr>
+<td>Build Once, Promote Anywhere</td>
+<td>❌ Har branch ka alag build</td>
+<td>✅ main se single build, promote by promotion pipeline</td>
+</tr>
+<tr>
+<td>Incomplete features</td>
+<td>Branch me daal ke rakho</td>
+<td>Feature flags / dark launches</td>
+</tr>
+<tr>
+<td>Merge conflicts</td>
+<td>Big bang, last moment</td>
+<td>Tiny, frequent, trivial</td>
+</tr>
+<tr>
+<td>CI/CD pipeline complexity</td>
+<td>Multi-branch logic, complex rules</td>
+<td>Simple: <code>main</code> pe merge → build → promote</td>
+</tr>
+<tr>
+<td>Reverts</td>
+<td>Painful (cherry-pick across branches)</td>
+<td>Trivial (<code>git revert</code> on main)</td>
+</tr>
+<tr>
+<td>Team size fit</td>
+<td>Big teams, scheduled releases</td>
+<td>DevOps/CD teams, continuous deployment</td>
+</tr>
+<tr>
+<td>Tooling need</td>
+<td>kam (manual process ok)</td>
+<td>Strong CI + feature flag system + good test coverage</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Versioned desktop/embedded products, on-prem releases</td>
+<td>SaaS, containers, microservices, k8s deployments</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Why &quot;Build Once, Promote Anywhere&quot; needs TBD</h3>
+<pre><code class="language-text">                    ┌──────────────────────────────┐
+                    │   Single CI pipeline on main │
+                    │  build → test → scan (SAST)  │
+                    └──────────────┬───────────────┘
+                                   │  produces ONE immutable artifact
+                                   ▼
+                    registry.example.com/app:1.4.2   (signed image digest)
+                                   │
+          ┌───────────────────────┼───────────────────────┐
+          ▼                       ▼                       ▼
+       DEV env                STAGING env               PROD env
+    (same digest)           (same digest)           (same digest)
+</code></pre>
+<ul>
+<li>Agar har environment ke liye alag branch se rebuild hua, to &quot;same code&quot; ki guarantee nahi — dependencies drift, base image drift, config drift. Compliance/audit me yeh disaster hai.</li>
+<li>TBD me main se ek hi build banta hai; environments me sirf config change hota hai (<code>values.yaml</code>, env vars), artifact same rehta hai. Rollback = wahi purana digest wapas deploy.</li>
+</ul>
+<blockquote>
+<p>⚠️ <strong>Production pitfall:</strong> TBD tabhi kaam karta hai jab test suite fast aur reliable ho. Slow/flaky tests ke saath TBD = broken main = poori team blocked. Isliye TBD teams me merge queue / trunk-based &quot;pre-merge CI&quot; (GitLab <strong>merged results pipelines</strong>) use hota hai.</p>
+</blockquote>
+<hr />
+<h2>1.2 Git Internals &amp; Commit History (Secrets Exposure)</h2>
+<h3>Git object model</h3>
+<p>Git fundamentally ek <strong>content-addressable key-value store</strong> hai. Har object ka naam uske content ka SHA-1 hash hota hai. 4 object types:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Kya store karta hai</th>
+<th>Kaise refer hota hai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>blob</code></td>
+<td>File content (sirf content, filename nahi)</td>
+<td>SHA-1 of content</td>
+</tr>
+<tr>
+<td><code>tree</code></td>
+<td>Directory snapshot: list of (mode, type, SHA, filename)</td>
+<td>SHA-1 of tree listing</td>
+</tr>
+<tr>
+<td><code>commit</code></td>
+<td>Snapshot pointer: tree SHA + parent commit SHA(s) + author/committer + message</td>
+<td>SHA-1 of commit content</td>
+</tr>
+<tr>
+<td><code>tag</code> (annotated)</td>
+<td>Commit ko point karta hai + tagger + message (+ GPG sig)</td>
+<td>SHA-1 of tag object</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-text">commit a1b2c3...  ──┐
+   │  parent: 9f8e7d (previous commit)
+   │  tree:   d4e5f6 ──────────────┐
+   ▼                               ▼
+ [parent commit]             tree d4e5f6
+                               ├── blob 111aaa  &quot;app.py&quot;
+                               ├── blob 222bbb  &quot;config.py&quot;
+                               └── tree 333ccc  &quot;src/&quot;
+                                     └── blob 444ddd &quot;utils.py&quot;
+</code></pre>
+<p><strong>Key insight:</strong> Har commit poore tree ka pointer hold karta hai, aur har blob content hash se store hota hai. Content same → blob same (deduplication free me milti hai).</p>
+<p>Disk pe:</p>
+<pre><code class="language-text">.git/
+├── objects/
+│   ├── a1/b2c3...        ← loose object (zlib compressed)
+│   ├── pack/
+│   │   ├── pack-xxx.pack  ← packed objects (gc/clone ke baad)
+│   │   └── pack-xxx.idx
+├── refs/
+│   ├── heads/main         ← file containing commit SHA (branch = ref)
+│   └── tags/v1.0.0        ← tag ref
+├── HEAD                   ← symbolic ref: &quot;ref: refs/heads/main&quot;
+└── logs/refs/heads/main   ← reflog (local history of ref movements)
+</code></pre>
+<ul>
+<li>Branch = sirf ek 41-byte file jisme ek commit SHA hai. Isliye branch banana/switch karna itna fast hai.</li>
+<li><code>git gc</code> loose objects ko packfiles me delta-compress karta hai.</li>
+<li>Push essentially = &quot;ye naye objects (blobs/trees/commits) mere paas hain, le lo, aur <code>refs/heads/main</code> ko update kar do.&quot;</li>
+</ul>
+<h3>🔥 The critical DevSecOps insight: secret delete karna history se delete nahi karta</h3>
+<p><strong>Scenario:</strong> Developer ne <code>config.py</code> me hardcoded AWS key commit ki. Agli commit me usne line delete karke push kiya. Sochta hai kaam ho gaya. Galat.</p>
+<pre><code class="language-text">commit C1 (BAD):  tree → blob XYZ (&quot;config.py&quot; WITH aws_key=AKIA...)
+commit C2 (FIX):  tree → blob ABC (&quot;config.py&quot; WITHOUT key)
+                  parent: C1   ← C1 ko still reference karta hai!
+</code></pre>
+<ul>
+<li>Blob XYZ (secret wala) ab bhi object database me live hai, kyunki C2 ka parent chain C1 tak jaata hai, aur C1 ka tree blob XYZ ko point karta hai.</li>
+<li>Koi bhi: <code>git clone</code> → <code>git log -p</code> → <code>git show C1:config.py</code> → secret dekh sakta hai.</li>
+<li>Aur agar C1 kabhi kisi remote (GitLab) pe push hua, to server-side pe bhi objects hain — local delete se kuch nahi hota. GitLab pe ye objects GC tak (aur uske baad bhi forks/mirrors/CI caches me) zinda rehte hain.</li>
+</ul>
+<p><strong>Kaise tools ye pakadte hain (Gitleaks / TruffleHog):</strong></p>
+<ul>
+<li>Ye tools repo history ko walk karte hain: <code>git log --all -p</code> ya directly object graph traverse karke har commit ke har blob ko scan karte hain.</li>
+<li>Regex + entropy detection: <code>AKIA[0-9A-Z]{16}</code> (AWS), <code>ghp_[A-Za-z0-9]{36}</code> (GitHub PAT), <code>-----BEGIN RSA PRIVATE KEY-----</code>, ya high-entropy strings.</li>
+<li>Gitleaks scan levels:
+<ul>
+<li><code>gitleaks detect</code> → poore repo ki full history scan.</li>
+<li><code>gitleaks protect --staged</code> → pre-commit hook me staged changes scan (shift-left).</li>
+<li>CI me: MR pipeline pe source branch scan + scheduled full-history scan.</li>
+</ul>
+</li>
+</ul>
+<p>Pipeline example:</p>
+<pre><code class="language-yaml">secret_detection:
+  stage: test
+  image: registry.gitlab.com/security-products/secrets:latest
+  script:
+    - gitleaks detect --source . --report-format json --report-path gl-secret-detection-report.json --redact
+  artifacts:
+    reports:
+      secret_detection: gl-secret-detection-report.json
+</code></pre>
+<h3>Secret leak hone ke baad remediation (correct order — interview favourite)</h3>
+<ol>
+<li><strong>PEHLE secret rotate/revoke karo.</strong> History rewrite se pehle. Kyunki attacker already use kar sakta hai; history cleanup baad me bhi ho sakta hai.</li>
+<li>History rewrite karo: <code>git filter-repo --replace-text &lt;(echo 'AKIA...==&gt;REDACTED')</code> ya BFG Repo-Cleaner.</li>
+<li>Force-push karo + GitLab side pe:
+<ul>
+<li>Housekeeping / repo GC trigger karo (Admin → Projects → Housekeeping), purane objects server se jane me time lagta hai.</li>
+<li>Stale MRs, forks, mirrors, CI/CD variable logs check karo.</li>
+</ul>
+</li>
+<li>Rotate karna hi real fix hai — history rewrite kabhi 100% guaranteed nahi (clones, caches, forks).</li>
+</ol>
+<p><strong>Prevention:</strong> pre-commit/pre-push hooks (gitleaks), GitLab push rules (regex reject on push), protected branches, CI scan gate, aur ideally secrets manager (Vault) se dynamic secrets.</p>
+<hr />
+<h2>1.3 <code>git merge</code> vs <code>git rebase</code> — Commit Graph &amp; CI Impact</h2>
+<h3>Merge (3-way / no-ff)</h3>
+<pre><code class="language-text">Before:                        After git merge feature:
+
+main:  A──B                    main:  A──B──────M──────
+        \                              \    /
+feature: C──D                    feature: C──D
+
+                                 M = merge commit (2 parents: B and D)
+</code></pre>
+<ul>
+<li>History ko as-is preserve karta hai — &quot;kya hua wohi hua&quot;.</li>
+<li>Graph me diamond/loops bante hain, <code>git log</code> noisy but honest.</li>
+<li>Merge commit ka do parent hote hain — bisect karne me ab bhi linear-ish walk possible hai.</li>
+</ul>
+<h3>Rebase</h3>
+<pre><code class="language-text">Before:                        After git rebase main (on feature):
+
+main:  A──B                    main:  A──B
+        \                              \
+feature: C──D                    feature: C'──D'   ← NEW SHAs! (C, D rewrite hue)
+</code></pre>
+<ul>
+<li>Feature ke commits ko pluck karke main ke tip pe dobara replay karta hai.</li>
+<li>Commits ka SHA change ho jaata hai (kyunki commit object me parent SHA aur content dono shamil hote hain — parent change = hash change). C→C', D→D'.</li>
+<li>Linear, clean history — <code>git log</code> ek straight line.</li>
+<li><strong>Danger:</strong> Agar C, D already push ho chuke the, to ab local aur remote diverge ho gaye → <code>git push --force</code> chahiye → agar koi aur ne C/D pull kar liye the, unka history break. <strong>Golden rule: shared/pushed branches pe rebase + force-push kabhi nahi</strong> (sirf apne local, unpushed commits pe rebase karo). <code>--force-with-lease</code> use karo agar kabhi force karna hi pade.</li>
+</ul>
+<h3>CI trigger impact (GitLab MR context)</h3>
+<p>Yeh subtle but interview me bahut poocha jaata hai:</p>
+<ul>
+<li>GitLab MR pe do tarah ki pipelines:
+<ul>
+<li><strong>Branch pipeline:</strong> source branch ke tip SHA pe chalti hai.</li>
+<li><strong>Merged results pipeline (MR pipeline):</strong> GitLab ek temporary merge commit banata hai (source branch + target main ka merge), aur pipeline USI simulated merge ref (<code>refs/merge-requests/&lt;iid&gt;/merge</code>) pe chalti hai. Matlab test hote hain &quot;main ke saath merge hone ke baad wala code&quot; — TBD ke liye essential.</li>
+</ul>
+</li>
+<li>Rebase ka CI impact: rebase ke baad naya SHA → agar MR pipeline source SHA pe set hai, to fresh pipeline trigger hoti hai. Merge commit approach me bhi naye commits → new pipeline.</li>
+<li>Rebase ka hidden benefit CI me: &quot;force-push rebase&quot; se purani (stale, failing) pipeline ka noise khatam hota hai — sirf latest code ki pipeline relevant rehti hai.</li>
+<li><strong>Squash merge (GitLab MR setting):</strong> poore feature ke 5 commits ko 1 commit me squash karke main pe daalta hai → main ki history linear + atomic reverts. TBD teams ka favourite. Note: squash merge bhi technically naya commit banata hai main pe.</li>
+</ul>
+<h3>Team strategy table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>rebase + fast-forward</th>
+<th>merge --no-ff</th>
+<th>squash merge</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>History shape</td>
+<td>Linear, granular</td>
+<td>Non-linear (true graph)</td>
+<td>Linear, 1 commit per MR</td>
+</tr>
+<tr>
+<td>Preserves individual commits</td>
+<td>✅</td>
+<td>✅</td>
+<td>❌ (flatten)</td>
+</tr>
+<tr>
+<td>Safe on shared branches</td>
+<td>❌ (force push)</td>
+<td>✅</td>
+<td>✅ (server-side)</td>
+</tr>
+<tr>
+<td><code>git bisect</code> readability</td>
+<td>Great</td>
+<td>Noisy</td>
+<td>Great (atomic)</td>
+</tr>
+<tr>
+<td>Revert granularity</td>
+<td>Per-commit</td>
+<td>Per-commit</td>
+<td>Per-MR (whole feature)</td>
+</tr>
+<tr>
+<td>Typical use</td>
+<td>Local feature sync, before MR</td>
+<td>Release branches, hotfix merges</td>
+<td>TBD main integrations</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Enterprise pattern (very common):</strong> Local pe rebase karo main ke upar (clean, chhote commits), MR me squash merge with linear history enable karo, main ko protected + no direct push. Release tagging TBD + squash pe bhi kaam karta hai kyunki main linear hai.</p>
+<hr />
+<h2>1.4 Git Tags &amp; Pipeline-driven Production Promotion</h2>
+<h3>Annotated vs Lightweight</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Lightweight tag</th>
+<th>Annotated tag</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kya hai</td>
+<td>Sirf ek ref file jisme commit SHA hai</td>
+<td>Ek poora Git object (type: tag)</td>
+</tr>
+<tr>
+<td>Stores</td>
+<td>Nothing extra (direct → commit SHA)</td>
+<td>Tagger name/email/date, message, optional GPG signature</td>
+</tr>
+<tr>
+<td><code>git show v1.0</code></td>
+<td>Seedha commit dikhata hai</td>
+<td>Tag object + message pehle, phir commit</td>
+</tr>
+<tr>
+<td>Checksum/integrity</td>
+<td>Nahi</td>
+<td>✅ (tag object ka apna SHA; signed tags verifiable)</td>
+</tr>
+<tr>
+<td>CI/release metadata</td>
+<td>Nahi</td>
+<td>Release notes, changelog message</td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>git tag v1.0</code></td>
+<td><code>git tag -a v1.0 -m &quot;Release 1.0&quot; &amp;&amp; git push origin v1.0</code></td>
+</tr>
+<tr>
+<td>Use when</td>
+<td>Quick local bookmarks</td>
+<td><strong>Releases, production promotions (always)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Internals</h3>
+<pre><code class="language-text">Lightweight:  refs/tags/v1.0  ──────────────▶ commit a1b2c3
+
+Annotated:    refs/tags/v1.0.0  ──▶ tag object 77abc9 ──▶ commit a1b2c3
+                                     (tagger, date, msg, [GPG sig])
+</code></pre>
+<h3>Pipelines me tags kaise use hote hain</h3>
+<pre><code class="language-yaml"># .gitlab-ci.yml
+docker_build:
+  stage: build
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_TAG .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_TAG
+  rules:
+    - if: '$CI_COMMIT_TAG'            # sirf tab chale jab tag push ho
+
+deploy_prod:
+  stage: deploy
+  environment: production
+  script: ./deploy.sh $CI_COMMIT_TAG
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'   # semantic version filter
+      when: manual                     # manual approval gate
+</code></pre>
+<ul>
+<li><code>$CI_COMMIT_TAG</code> variable pipeline ko tag ka naam deta hai; image bhi usi tag se push hoti hai → <strong>image tag == git tag == deployable version</strong> (traceability!).</li>
+<li>Regex filter se sirf <code>v*</code> semantic tags production trigger karte hain — internal/experimental tags skip.</li>
+</ul>
+<h3>Production promotion flow (Build Once, Promote Anywhere)</h3>
+<pre><code class="language-text">main pe merge ──▶ CI: build+test+scan ──▶ image :sha-abc123 (dev me deploy)
+                                                  │
+release lead: git tag -a v1.4.2 -m &quot;...&quot; &amp;&amp; git push origin v1.4.2
+                                                  │
+                                                  ▼
+Tag pipeline ──▶ retag/same digest ko staging promote ──▶ manual gate ──▶ PROD
+</code></pre>
+<h3>Production pitfalls</h3>
+<ul>
+<li>Tags by default sabko move/delete kar sakte hain → GitLab me <strong>Protected Tags</strong> (<code>v*</code> sirf maintainers ko push/delete allowed) lagao. Warna koi <code>git tag -f v1.4.2</code> karke prod ke trust model ko tod dega.</li>
+<li>Lightweight tags re-tag ho sakte hain bina kisi record ke; annotated + signed tags audit/compliance ke liye standard hain.</li>
+<li>Tag push ke baad pipeline me <code>CI_COMMIT_TAG</code> available hota hai, lekin <code>CI_COMMIT_REF_NAME</code> bhi tag name ho jaata hai — rules me dhyan se likho.</li>
+</ul>
+<hr />
+<h2>✅ Section 1 — Key Takeaways</h2>
+<ul>
+<li>TBD + short-lived branches = single source of truth → &quot;Build Once, Promote Anywhere&quot; possible. GitFlow multiple sources of truth banata hai.</li>
+<li>Feature flags incomplete code ko main me safely rakhte hain.</li>
+<li>Git = content-addressable object store (blob/tree/commit/tag, SHA-1 keys). Secret delete karne se blob history me zinda rehta hai — <strong>rotate first, phir filter-repo</strong>.</li>
+<li>Gitleaks har historical blob ko scan karta hai; CI me MR pipelines + scheduled full scans lagao.</li>
+<li>Rebase commits ke SHA rewrite karta hai; shared branches pe force-push never. MR me merged results pipeline test karti hai &quot;merged with main&quot; wala code.</li>
+<li>Annotated tags = object (metadata + signable); pipelines me <code>$CI_COMMIT_TAG</code> se production promotion; <strong>tags ko protect karo</strong>.</li>
+</ul>
+<h2>❓ Section 1 — Interview Questions</h2>
+<ol>
+<li>Trunk-based development me incomplete features ko safely main me kaise merge karte ho? (Feature flags, dark launch, branch by abstraction)</li>
+<li>Agar ek AWS key push ho gayi ho, remediation steps kya honge? (Rotate → filter-repo/BFG → force-push → server housekeeping → audit)</li>
+<li>Git internally merge commit kaise store karta hai? (Commit object with 2 parent SHAs + one tree)</li>
+<li>Rebase ke baad commit SHA kyun change hota hai? (Parent pointer + tree content change → naya hash)</li>
+<li>Merged results pipeline kya hai aur TBD me kyun zaroori hai?</li>
+<li>Annotated tag lightweight se kaise alag hai, aur CI me kaunsa use karna chahiye?</li>
+<li>&quot;Build Once, Promote Anywhere&quot; kaise achieve karte ho across environments?</li>
+</ol>
+<hr />
+<h1>SECTION 2: Self-Hosted GitLab CE &amp; Built-in Container Registry Internals</h1>
+<h2>2.1 GitLab Omnibus Architecture</h2>
+<p>GitLab CE ek single container lagta hai, andar ek poora distributed system compressed hota hai. Core services:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Role</th>
+<th>Default port/process</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nginx</td>
+<td>Reverse proxy, TLS termination, routing</td>
+<td>80/443</td>
+</tr>
+<tr>
+<td>Workhorse</td>
+<td>Smart reverse proxy for Rails — large HTTP ops handle karta hai</td>
+<td>8181 (internal)</td>
+</tr>
+<tr>
+<td>Puma</td>
+<td>Rails app server (web UI, API)</td>
+<td>Socket via Workhorse</td>
+</tr>
+<tr>
+<td>Sidekiq</td>
+<td>Background jobs processor (async kaam)</td>
+<td>Multiple queues</td>
+</tr>
+<tr>
+<td>Gitaly</td>
+<td>Git RPC service — saare git operations (clone, push, diff)</td>
+<td>8075 (internal)</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Sessions, cache, Sidekiq job queue</td>
+<td>6379</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Source of truth: users, projects, issues, CI data</td>
+<td>5432</td>
+</tr>
+<tr>
+<td>Container Registry</td>
+<td>Docker Registry v2 (Distribution)</td>
+<td>5050 / registry host</td>
+</tr>
+<tr>
+<td>Prometheus + exporters</td>
+<td>Self-monitoring</td>
+<td>9090 etc.</td>
+</tr>
+<tr>
+<td>gitlab-runner</td>
+<td>CI executor — hamesha alag</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Request flow: jab developer <code>git push</code> karta hai</h3>
+<pre><code class="language-text">Developer
+    │  git push origin main  (SSH :22 ya HTTPS :443)
+    ▼
+┌─────────────────────────── GitLab Omnibus Container ───────────────────────────┐
+│                                                                                │
+│  [sshd]──(authorized_keys → internal API call)──┐     [Nginx :443]             │
+│                                                 │         │  (HTTPS path)     │
+│                                                 ▼         ▼                   │
+│                                            ┌─────────────┐                    │
+│                                            │  WORKHORSE  │  ← bada file       │
+│                                            └──────┬──────┘    upload/patch   │
+│                                                   │       pass-through      │
+│                                                   ▼                         │
+│  ┌──────────┐   Git RPC (gRPC :8075)   ┌──────────────┐                       │
+│  │  GITALY  │◀─────────────────────────│    PUMA      │◀── sessions/cache ──┐ │
+│  │ (git op) │  receive-pack: objects   │ (Rails/API)  │                     │ │
+│  └────┬─────┘  write → post-receive     └──────┬───────┘                     │ │
+│       │                                        │                             │ │
+│       │  post-receive hook → Rails             ▼                             │ │
+│       │            ┌──────────┐  enqueue jobs  ┌──────────────┐               │ │
+│       └───────────▶│  REDIS   │◀──────────────▶│   SIDEKIQ    │               │ │
+│                    │ (queue)  │                │ (bg workers) │               │ │
+│                    └────┬─────┘                └──────┬───────┘               │ │
+│                         │                             │                       │ │
+│                         ▼                             ▼                       │ │
+│                 ┌──────────────────────────────────────────┐                  │ │
+│                 │              POSTGRESQL                  │                  │ │
+│                 │  projects, users, MRs, pipelines, jobs   │──────────────────┘ │
+│                 └──────────────────────────────────────────┘                    │
+└──────────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Step-by-step push flow</h3>
+<ol>
+<li><code>git push</code> SSH se aata hai → sshd authorized_keys check karta hai via internal API (Rails se poochta hai &quot;ye key kis user ki hai?&quot;).</li>
+<li>Ya HTTPS se → Nginx → Workhorse → Rails auth (token check) → Workhorse git HTTP handling.</li>
+<li>Actual git objects Gitaly ko jaate hain (gRPC) — Gitaly <code>git-receive-pack</code> chalata hai, objects likhta hai, aur post-receive hook fire karta hai.</li>
+<li>post-receive → Rails (Puma) ko batata hai &quot;refs update hue&quot; → Rails:
+<ul>
+<li>PostgreSQL me project/commit metadata update,</li>
+<li>Sidekiq queue me jobs enqueue: pipeline creation, webhooks, emails, cache invalidation.</li>
+</ul>
+</li>
+<li>Sidekiq worker uthata hai → pipeline record banata hai PostgreSQL me → statuses <code>created</code> → jab runner uthayega tab <code>pending</code> → <code>running</code>.</li>
+</ol>
+<h3>Jab developer pipeline trigger karta hai (web UI / push)</h3>
+<pre><code class="language-text">Web UI &quot;Run pipeline&quot; ──▶ Nginx ──▶ Workhorse ──▶ Puma (API)
+                                        │
+                                        ▼
+                              PostgreSQL: pipelines + jobs rows (pending)
+                                        │
+                                        ▼
+                              Runners POLL karte hain (Section 3 me detail)
+</code></pre>
+<h3>Production pitfalls</h3>
+<ul>
+<li><strong>Gitaly is the hot path.</strong> Large repos = Gitaly slow = push/clone/pipeline clone sab slow. Disk IOPS matter karte hain (SSD/NVMe).</li>
+<li>Sidekiq queue backlog = &quot;pipeline stuck in pending/created&quot; ka common reason. Admin Area → Monitoring → Sidekiq queues check karo.</li>
+<li>Ek hi container me sab kuch hai → ek component (Prometheus export scraping) bhi memory kha sakta hai — see 2.2.</li>
+</ul>
+<hr />
+<h2>2.2 Memory Optimization (<code>gitlab.rb</code>)</h2>
+<h3>GitLab default me RAM kyun khata hai?</h3>
+<p>Default Omnibus config &quot;ek bhi service kaam nahi kare, chahe 1000 users ho&quot; mindset pe tuned hai:</p>
+<ul>
+<li><strong>Puma:</strong> <code>worker_processes</code> default CPU cores ke hisaab se (4-core machine → 4 workers), har worker apna Rails copy (≈1–1.5GB RSS).</li>
+<li><strong>Sidekiq:</strong> concurrency default high (~20), har thread ka memory overhead.</li>
+<li><strong>Prometheus + exporters</strong> (node_exporter, redis_exporter, postgres_exporter, gitlab_exporter...) — har ek 100–300MB.</li>
+<li><strong>PostgreSQL:</strong> <code>shared_buffers</code>, <code>work_mem</code> generous defaults.</li>
+<li>Plus nginx, gitaly, workhorse, redis, registry...</li>
+</ul>
+<p>Chhoti VM (4GB/8GB) pe sab milake 6GB+ chala jaata hai. Fix: <code>gitlab.rb</code> me explicit tuning.</p>
+<h3><code>gitlab.rb</code> tuning (6GB+ → ~2.5GB)</h3>
+<pre><code class="language-ruby"># /etc/gitlab/gitlab.rb
+
+####### 1. Puma — sabse bada khata hai #######
+# LAB / SINGLE-USER instance (e.g. this 16GB practice VM): single mode is valid
+puma['worker_processes'] = 0          # single mode, NO cluster — lab/single-user only!
+puma['min_threads'] = 4
+puma['max_threads'] = 4
+puma['per_worker_max_memory_mb'] = 800
+# PRODUCTION / multi-user: NEVER fewer than 2 workers, tune = CPU cores (max 4 small VMs)
+# puma['worker_processes'] = 2
+
+####### 2. Sidekiq #######
+sidekiq['max_concurrency'] = 5      # default ~20; 5 small setups ke liye kaafi
+sidekiq['metrics_enabled'] = false  # sidekiq exporter band
+
+####### 3. Monitoring — chhoti setup me sabse pehle band #######
+prometheus_monitoring['enable'] = false   # PROMETHEUS + saare exporters OFF
+alertmanager['enable'] = false
+node_exporter['enable'] = false
+redis_exporter['enable'] = false
+postgres_exporter['enable'] = false
+gitlab_exporter['enable'] = false
+
+####### 4. PostgreSQL #######
+postgresql['shared_buffers'] = &quot;256MB&quot;    # default 1/4 RAM hota hai
+postgresql['max_worker_processes'] = 4
+
+####### 5. Unused services off #######
+mattermost['enable'] = false
+gitlab_kas['enable'] = false              # k8s agent server (agar nahi use karte)
+gitlab_pages['enable'] = false
+registry_nginx['enable'] = true           # registry chahiye to rakho
+
+####### 6. Misc #######
+nginx['worker_processes'] = 2
+gitaly['configuration'] = {
+  concurrency: [{ rpc: &quot;/gitaly.SmartHTTPService/PostReceivePack&quot;, max_per_repo: 3 }]
+}
+</code></pre>
+<p>Phir apply:</p>
+<pre><code class="language-bash">gitlab-ctl reconfigure       # config apply (service restarts as needed)
+gitlab-ctl status            # sab services check
+free -h                      # memory verify
+</code></pre>
+<h3>Before/After table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Default (4-core VM)</th>
+<th>Tuned (lab/single-user)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Puma</td>
+<td>4 workers × ~1.2GB ≈ 4–5GB</td>
+<td>1 process (single mode), threads=4 ≈ 0.9–1.2GB</td>
+</tr>
+<tr>
+<td>Sidekiq</td>
+<td>concurrency 20 ≈ 0.8–1GB</td>
+<td>concurrency 5 ≈ 0.3–0.5GB</td>
+</tr>
+<tr>
+<td>Prometheus + exporters</td>
+<td>≈ 0.7–1GB</td>
+<td>disabled ≈ 0</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>shared_buffers default ≈ 0.5–0.8GB</td>
+<td>256MB ≈ 0.3–0.4GB</td>
+</tr>
+<tr>
+<td>Redis, Nginx, Gitaly, Workhorse</td>
+<td>≈ 0.6–0.8GB</td>
+<td>≈ 0.5–0.6GB</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>≈ 6–8GB</strong></td>
+<td><strong>≈ 2.3–2.8GB</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Trade-offs (yaad rakhna)</h3>
+<ul>
+<li><code>worker_processes = 0</code> → single process = ek slow request sabko block kar sakta hai. Users &gt; ~50 concurrent ho to workers badhao (production rule: <strong>≥ 2</strong>).</li>
+<li>Prometheus band karna = blind monitoring. Alternative: external monitoring (node_exporter + Prometheus alag VM/host pe) ya sirf <code>prometheus</code> rakho exporters band karke.</li>
+<li>Sidekiq concurrency kam = slower background processing — push→pipeline creation latency badh sakti hai. 5–10 sweet spot hai chhoti teams ke liye.</li>
+</ul>
+<hr />
+<h2>2.3 Built-in Container Registry Internals</h2>
+<h3>Kya hai andar?</h3>
+<p>GitLab ka registry CNCF <strong>Distribution (Docker Registry v2)</strong> ka bundled instance hai, jo GitLab ke saath auth share karta hai. Har project ko free me ek private image repo milta hai.</p>
+<h3>Image path = Group/Subgroup/Project mapping</h3>
+<pre><code class="language-text">Registry hostname: registry.gitlab.example.com:5050
+
+registry.gitlab.example.com/&lt;group&gt;/&lt;subgroup&gt;/&lt;project&gt;/&lt;image-name&gt;:&lt;tag&gt;
+        │                        │       │          │
+        │                        └───────┴──────────┘
+        │                        GitLab namespace path (exact mirror)
+        │
+        └── registry external URL — gitlab.rb me set: registry_external_url
+</code></pre>
+<p>Example:</p>
+<ul>
+<li>GitLab project path: <code>platform/payments/billing-api</code></li>
+<li>Image path: <code>registry.gitlab.example.com/platform/payments/billing-api:v1.2.0</code></li>
+</ul>
+<p>Multiple images per project bhi allowed: <code>.../billing-api/cache:v1</code> (extra path suffix project ke andar).</p>
+<h3>Auth: <code>CI_JOB_TOKEN</code> magic</h3>
+<p>CI me login manually nahi karna padta — Runner GitLab se automatically short-lived credentials inject karta hai:</p>
+<pre><code class="language-text">Pipeline job start
+   │
+   ▼
+Runner: GitLab API se job ko credentials milte hain:
+   CI_REGISTRY          = registry.gitlab.example.com:5050
+   CI_REGISTRY_USER     = gitlab-ci-token
+   CI_REGISTRY_PASSWORD = &lt;CI_JOB_TOKEN&gt;   ← short-lived JWT-style token
+   CI_REGISTRY_IMAGE    = registry.gitlab.example.com/group/project
+   │
+   ▼
+docker login $CI_REGISTRY -u gitlab-ci-token -p $CI_JOB_TOKEN
+   │
+   ▼
+Registry → GitLab internal API se token VERIFY karta hai
+   (scope check: ye job kis project ki hai, pull/push allowed?)
+</code></pre>
+<ul>
+<li><strong>Push rights:</strong> job apne hi project ke registry me push kar sakta hai.</li>
+<li><strong>Pull rights:</strong> same project + public projects; cross-project pull ke liye permission/scoped token chahiye (ya Dependency Proxy).</li>
+<li>Token job ke saath expire hota hai — long-lived password kahin store nahi karna padta. Yehi DevSecOps win hai.</li>
+</ul>
+<pre><code class="language-yaml">build:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY  # auto-injected vars
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+</code></pre>
+<h3><code>gitlab.rb</code> registry config (self-hosted)</h3>
+<pre><code class="language-ruby">registry_external_url 'https://registry.gitlab.example.com:5050'
+registry['storage'] = {
+  'filesystem' =&gt; { 'rootdirectory' =&gt; '/var/opt/gitlab/gitlab-rails/shared/registry' }
+  # ya S3: 's3' =&gt; { 'accesskey' =&gt; ..., 'secretkey' =&gt; ..., 'bucket' =&gt; ..., 'region' =&gt; ... }
+}
+# SSL: registry_nginx['ssl_certificate'] = '/etc/gitlab/ssl/registry.crt' (ya Let's Encrypt)
+</code></pre>
+<h3>Production pitfalls</h3>
+<ul>
+<li><strong>Registry cert trust:</strong> Runner job containers me registry self-signed cert ho to <code>x509: certificate signed by unknown authority</code> aata hai. Fix: CA cert ko runner config me volumes se mount karo (Section 4 me).</li>
+<li><strong>Registry storage full</strong> = push fail. S3/OSS backend better for scale.</li>
+<li><strong>Garbage collection:</strong> deleted images ka blob storage me rehna — <code>gitlab-ctl registry-garbage-collect</code> (registry ko read-only mode me daal ke) periodically.</li>
+<li><code>CI_JOB_TOKEN</code> ka scope <strong>job lifetime tak hi</strong> — runtime me registry pull karne wale k8s nodes ke liye alag se deploy token/service account chahiye.</li>
+</ul>
+<hr />
+<h2>✅ Section 2 — Key Takeaways</h2>
+<ul>
+<li>Omnibus = Nginx → Workhorse → Puma (Rails), Gitaly (git RPC), Sidekiq (async), Redis (queue/cache), PostgreSQL (truth) — sab ek container me.</li>
+<li>Push flow: sshd/nginx → Workhorse → Gitaly writes objects → post-receive → Sidekiq jobs → pipeline rows in PostgreSQL.</li>
+<li>Memory killers in order: Puma workers, Prometheus stack, Sidekiq concurrency, PostgreSQL buffers. <code>puma</code> single/≥2, <code>sidekiq max_concurrency=5</code>, <code>prometheus_monitoring=false</code> → ~2.5GB.</li>
+<li>Registry path mirrors GitLab namespace exactly; <code>CI_JOB_TOKEN</code> se push apne project me automatic, short-lived, password-free.</li>
+<li>Registry GC, cert trust in job containers, aur storage backend — self-hosted ke top 3 operational pains.</li>
+</ul>
+<h2>❓ Section 2 — Interview Questions</h2>
+<ol>
+<li>GitLab me ek push ke baad pipeline create hone tak ka internal flow explain karo. (sshd/nginx → Workhorse → Gitaly → post-receive → Sidekiq → PostgreSQL)</li>
+<li>Puma <code>worker_processes = 0</code> karna safe kab hai, unsafe kab?</li>
+<li>Prometheus disable karke memory bachana — kya trade-offs hain, kaise mitigate karoge?</li>
+<li><code>CI_JOB_TOKEN</code> kya hai, kitni der tak valid rehta hai, kya scope hai?</li>
+<li>Ek project ka image doosre project ke pipeline me pull karna hai — options kya hain? (permissions, deploy token, dependency proxy)</li>
+<li>Registry garbage collection kyun aur kaise karte hain?</li>
+</ol>
+<hr />
+<h1>SECTION 3: GitLab Runner Architecture &amp; Executors</h1>
+<h2>3.1 Runner Communication Flow: The Long-Polling (Pull) Model</h2>
+<h3>Fundamental point: RUNNER PULL karta hai, GitLab PUSH nahi</h3>
+<p>Runner GitLab server ke andar nahi hota — ye alag process/host hai jo actively poll karta hai. Iska matlab:</p>
+<ul>
+<li>Runner <strong>outbound-only</strong> connection banata hai (no inbound port exposure on runner!) — firewall-friendly, NAT-friendly.</li>
+<li>GitLab ko runners ke baare me &quot;actively&quot; kuch pata nahi hota jab tak runner poll na kare.</li>
+<li>Isi wajah se shared runners internet pe bhi kaam karte hain bina port khol ke.</li>
+</ul>
+<h3>The long-polling mechanism</h3>
+<pre><code class="language-text">┌──────────────────┐                          ┌──────────────────────────┐
+│  GITLAB RUNNER   │                          │      GITLAB SERVER       │
+│  (separate host) │                          │  /api/v4/jobs/request    │
+└────────┬─────────┘                          └────────────┬─────────────┘
+         │  1. POST /api/v4/jobs/request            │
+         │     {token: &lt;runner auth token&gt;,          │
+         │      info: {executor: docker,...}}        │
+         │─────────── long-poll request ────────────▶│
+         │                                           │ 2. DB/Redis me
+         │      3. Koi pending job? Nahi →           │    matching job find
+         │         connection OPEN rakhta hai          │    (tags, runner type,
+         │         (few seconds hang)                  │    concurrency limits)
+         │◀─── hold... hold... ──────────────────────│
+         │                                           │
+         │      4. Naya job enqueue hua → response   │
+         │◀──── {job_id, job_info, variables...} ────│
+         │                                           │
+         │  5. Job TRACE update (heartbeat):         │
+         │──── PATCH /api/v4/jobs/&lt;id&gt;/trace ───────▶│  (job log live streaming)
+         │  6. PUT/final trace → success/fail        │
+</code></pre>
+<ul>
+<li>Long polling: Runner request bhejta hai; agar koi job nahi, GitLab connection ko kuch seconds hold rakhta hai, phir &quot;no job&quot; return. Runner turant dobara poll. Net effect: near-real-time job pickup without hammering the server.</li>
+<li>Interval tuning: <code>config.toml</code> me <code>check_interval</code> (seconds) — multiple runners hain to GitLab inko round-robin-ish distribute karta hai.</li>
+</ul>
+<h3>Runner types &amp; auth tokens</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Kaun use kar sakta hai</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shared (instance-level)</td>
+<td>Sab projects</td>
+<td>Admin sets</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>Us group ke projects</td>
+<td>Group maintainers</td>
+</tr>
+<tr>
+<td>Specific/Project</td>
+<td>Sirf ek project</td>
+<td>Project maintainers</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Registration: purane flow me runner <strong>registration token</strong> (GR1348941...) se register karte the → runner ko <strong>runner authentication token</strong> (<code>glrt-...</code>) milta hai jo config.toml me save hota hai. (Naya flow: directly <code>glrt-</code> token create karte hain — registration tokens deprecated ho rahe hain.)</li>
+<li><code>glrt-</code> token = runner ki identity. Har job ke waqt ye token job-specific credentials me exchange hota hai.</li>
+</ul>
+<h3><code>config.toml</code> anatomy</h3>
+<pre><code class="language-toml"># /etc/gitlab-runner/config.toml
+
+########## GLOBAL SETTINGS ##########
+concurrent = 4              # ⚠️ IS machine ke SAARE runners combined
+                            #    max parallel jobs. Sabse common misconfig:
+                            #    concurrent=1 → sab jobs queue me atke!
+check_interval = 3          # polling interval (seconds)
+log_level = &quot;info&quot;
+
+[[runners]]                 # ek file me multiple [[runners]] blocks ho sakte hain
+  name = &quot;docker-runner-01&quot;
+  url = &quot;https://gitlab.example.com&quot;
+  token = &quot;glrt-xxxxxxxxxxxxxxxx&quot;          # auth token (server validates)
+  executor = &quot;docker&quot;
+  builds_dir = &quot;/srv/builds&quot;               # host path for build workspaces
+  cache_dir = &quot;/srv/cache&quot;
+  environment = [&quot;FF_NETWORK_PER_BUILD=1&quot;] # global env for jobs
+  [runners.docker]
+    image = &quot;docker:27&quot;
+    privileged = false
+    volumes = [&quot;/cache&quot;, &quot;/var/run/docker.sock:/var/run/docker.sock&quot;]
+    network_mode = &quot;gitlab-net&quot;            # Section 4 ka hero!
+</code></pre>
+<ul>
+<li><code>concurrent</code> <strong>global</strong> hai, per-runner nahi. <code>[[runners]]</code> blocks define &quot;kaunse runners is process me live hain&quot;.</li>
+<li>Runner process reload: <code>gitlab-runner verify</code> (token valid?), <code>gitlab-runner run</code> (foreground), systemd me <code>gitlab-runner restart</code>.</li>
+</ul>
+<h3>Production pitfalls</h3>
+<ul>
+<li><code>concurrent = 1</code> chhod dena = CI throughput dead. Runner scale = is number ko CPU/RAM ke hisaab se badhana.</li>
+<li>Runner <strong>disk full</strong> (<code>builds_dir</code>/cache accumulate) → jobs random fail with &quot;no space left&quot;. Cache cleanup cron lagao.</li>
+<li>Runner version GitLab version se bahut peeche → API incompatibilities. GitLab upgrade pe runners bhi karo.</li>
+</ul>
+<hr />
+<h2>3.2 Executors Compared</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Shell</th>
+<th>Docker</th>
+<th>Kubernetes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Job kahan chalta hai</td>
+<td>Runner machine pe directly (host OS)</td>
+<td>Fresh container (host Docker daemon)</td>
+<td>Pod in k8s cluster</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>❌ Almost none (host user)</td>
+<td>✅ Container-level</td>
+<td>✅✅ Pod + namespace + RBAC</td>
+</tr>
+<tr>
+<td>Environment reproducibility</td>
+<td>❌ Host dependencies pollute</td>
+<td>✅ Image-defined</td>
+<td>✅✅ Image-defined + cluster config</td>
+</tr>
+<tr>
+<td>Dependencies per job</td>
+<td>Manual, conflict-prone</td>
+<td>Image me baked</td>
+<td>Image + per-pod resources</td>
+</tr>
+<tr>
+<td>Setup effort</td>
+<td>Trivial</td>
+<td>Low (Docker needed)</td>
+<td>High (cluster + RBAC + storage)</td>
+</tr>
+<tr>
+<td>Autoscaling</td>
+<td>❌</td>
+<td>❌ (manual)</td>
+<td>✅ Cluster autoscaler</td>
+</tr>
+<tr>
+<td>Security risk</td>
+<td>Highest (host compromise)</td>
+<td>Medium (daemon/socket risks)</td>
+<td>Lowest (properly configured)</td>
+</tr>
+<tr>
+<td>Multi-tenancy</td>
+<td>❌ Never</td>
+<td>Possible (careful)</td>
+<td>✅ Designed for it</td>
+</tr>
+<tr>
+<td>Clean workspace guarantee</td>
+<td>❌ (hands cleanup)</td>
+<td>✅ Ephemeral containers</td>
+<td>✅ Ephemeral pods</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Legacy/build host tightly controlled</td>
+<td>Self-hosted single/few teams</td>
+<td>Enterprise, scale, cloud-native</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Guidance:</strong> Production me shell executor avoid karo — job script host pe direct chalta hai, ek malicious <code>.gitlab-ci.yml</code> (compromised dependency se aaya) host compromise kar sakta hai. Docker executor default choice; K8s executor jab scale/multi-tenancy chahiye. (There's also <strong>docker+machine</strong> autoscaling executor — Docker executor + auto-created ephemeral VMs via cloud provider; GitLab.com SaaS shared runners isi pe hain.)</p>
+<hr />
+<h2>3.3 Under the Hood: Docker Executor Job Lifecycle</h2>
+<h3>The setup</h3>
+<p>Runner bhi ek container/host process hai jo host ka Docker daemon use karta hai (Docker socket ya TCP). Job ke waqt runner us daemon se containers spawn karta hai.</p>
+<pre><code class="language-text">┌────────────────────────── HOST (runs Docker daemon) ──────────────────────────┐
+│                                                                               │
+│  ┌────────────────────┐        docker API (unix:///var/run/docker.sock)       │
+│  │  gitlab-runner     │──────────────────────────────┐                        │
+│  │  (process/container)│                             │                        │
+│  └────────────────────┘                             ▼                        │
+│                                            ┌──────────────┐                  │
+│                                            │ dockerd      │                  │
+│                                            └──────┬───────┘                  │
+│                        creates at job start          │                        │
+│        ┌─────────────────────────────────────────────┼──────────────┐         │
+│        ▼                                             ▼              │         │
+│  ┌─────────────────────┐                 ┌─────────────────────┐    │         │
+│  │ HELPER container    │                 │ BUILD container     │    │         │
+│  │ gitlab-runner-helper│                 │ (job image:         │    │         │
+│  │ - git clone/pull    │                 │  docker:27, node:20)│    │         │
+│  │ - artifacts up/down │                 │ - runs user script  │    │         │
+│  │ - cache extract     │                 └──────────┬──────────┘    │         │
+│  └──────────┬──────────┘                            │               │         │
+│             │        SHARED VOLUMES (bind mounts)   │               │         │
+│             └───────────────┬───────────────────────┘               │         │
+│                             ▼                                       │         │
+│      /builds/&lt;ns&gt;/&lt;project&gt;/&lt;runner&gt;/&lt;id&gt;   ← workspace (host dir)  │         │
+│      /cache                                         ← cache dir     │         │
+│      /etc/ssl/certs (optional CA mounts)                            │         │
+└───────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Step-by-step job start</h3>
+<ol>
+<li><strong>Job claim:</strong> Runner long-poll se job JSON uthata hai (image, variables, script, services list, repo info sab usme hota hai).</li>
+<li><strong>Prepare phase:</strong> Runner host Docker daemon se check karta hai ki job image (<code>node:20</code>) locally hai ya pull karega. (Helper image already pulled hota hai.)</li>
+<li><strong>Helper container spawn:</strong> <code>gitlab-runner-helper</code> image se ek chhota container — isme built-in git hai. Ye <code>git clone</code>/<code>fetch</code> + submodules + artifacts upload/download + cache restore karega. Helper ko runner khud manage karta hai, tum touch nahi karte.</li>
+<li><strong>Build container spawn:</strong> Tumhari <code>image:</code> wala container, job environment variables inject karke (<code>CI_JOB_TOKEN</code>, <code>CI_REGISTRY</code>, etc.).</li>
+<li><strong>Volumes wiring:</strong> Runner dono containers me same bind mounts attach karta hai:
+<ul>
+<li><code>/builds/...</code> → shared workspace (helper clone karta hai, build container usi dir me script chalata hai)</li>
+<li><code>/cache</code> → shared cache (helper restore/save karta hai — <code>cache:</code> config se)</li>
+<li><code>config.toml</code> ke extra volumes (jaise docker.sock) bhi yahin mount hote hain.</li>
+</ul>
+</li>
+<li><strong>Job script execution:</strong> Build container ke andar runner script inject karta hai jo 3 phases me chalta hai:
+<ul>
+<li>pre-job: helper artifacts/cache restore</li>
+<li>job: tumhara <code>script:</code> (line by line, har line ka exit code check — <code>set -e</code> jaisa behaviour via runner-generated shell wrapper)</li>
+<li>post-job: cache save, artifacts upload (helper), cleanup</li>
+</ul>
+</li>
+<li><strong>Cleanup:</strong> job khatam → containers remove (unless <code>KEEP_CONTAINERS</code> debug), agar <code>FF_NETWORK_PER_BUILD</code> hai to per-build network bhi delete.</li>
+<li><strong>Trace final upload:</strong> log GitLab ko bheja, status update.</li>
+</ol>
+<h3>Important implications</h3>
+<ul>
+<li><strong>&quot;Ephemeral&quot; by design</strong> — har job fresh containers. State carry-over ke liye <code>cache:</code> ya <code>artifacts:</code> hi raste hain.</li>
+<li><strong>Job containers runner ke siblings hain, child nahi</strong> — dono host daemon ke direct clients. Yehi Section 4 ka networking trap banata hai.</li>
+<li><code>services:</code> (jaise <code>docker:dind</code>, <code>postgres:16</code>) = extra containers jo build container ke saath ek network me join karte hain aur service alias (e.g., <code>postgres</code>) se resolve hote hain.</li>
+</ul>
+<hr />
+<h2>3.4 Building Containers in CI: DinD vs Socket Binding vs Kaniko</h2>
+<h3>Option A: Docker-in-Docker (dind)</h3>
+<pre><code class="language-yaml">build:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376          # build container → dind service container
+    DOCKER_TLS_CERTDIR: &quot;/certs&quot;            # TLS enabled (default, achha)
+    DOCKER_TLS_VERIFY: 1
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+</code></pre>
+<ul>
+<li>Ek separate dind service container chalta hai jiske andar poora dockerd hai; build container TCP+TLS pe usse baat karta hai.</li>
+<li>Runner ke <code>[runners.docker]</code> me <code>privileged = true</code> <strong>CHAHIYE</strong> (dind ko kernel privileges chahiye — namespaces, cgroups).</li>
+<li>Isolation <strong>best</strong>: build ka docker uska apna daemon hai, host daemon ko touch nahi karta.</li>
+</ul>
+<h3>Option B: Docker Socket Binding</h3>
+<pre><code class="language-toml"># config.toml:  volumes = [&quot;/var/run/docker.sock:/var/run/docker.sock&quot;]
+</code></pre>
+<pre><code class="language-yaml">build:
+  stage: build
+  image: docker:27
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA .
+    - docker push $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+</code></pre>
+<ul>
+<li>Build container host ka docker daemon directly control karta hai. <code>privileged</code> nahi chahiye — bas socket mount.</li>
+<li>Speed: daemon already hot hai, image cache host-level shared (concurrent jobs same cache hit karte hain).</li>
+</ul>
+<h3>Option C: Kaniko (daemonless, rootless)</h3>
+<pre><code class="language-yaml">build:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [&quot;&quot;]
+  script:
+    - mkdir -p /kaniko/.docker
+    - echo &quot;{\&quot;auths\&quot;:{\&quot;$CI_REGISTRY\&quot;:{\&quot;username\&quot;:\&quot;$CI_REGISTRY_USER\&quot;,\&quot;password\&quot;:\&quot;$CI_REGISTRY_PASSWORD\&quot;}}}&quot; &gt; /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR
+        --dockerfile $CI_PROJECT_DIR/Dockerfile
+        --destination $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+</code></pre>
+<ul>
+<li>Kaniko Dockerfile ko userspace me build karta hai — koi dockerd nahi, koi privileged nahi. Directly registry pe push.</li>
+<li>Ye ek static Go binary + rootfs extraction approach hai: har Dockerfile instruction ke liye filesystem snapshots bana kar layers banata hai.</li>
+</ul>
+<h3>Head-to-head comparison</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>DinD</th>
+<th>Socket Binding</th>
+<th>Kaniko</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host docker access</td>
+<td>❌ (apna daemon)</td>
+<td>✅✅ FULL</td>
+<td>❌ (koi daemon hi nahi)</td>
+</tr>
+<tr>
+<td>Privileged runner chahiye</td>
+<td>✅ (big attack surface)</td>
+<td>❌ (socket only)</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Security risk</td>
+<td>Medium (privileged container)</td>
+<td><strong>SEVERE</strong> (job me <code>docker run -v /:/host</code> → host root compromise; hostile MR code = host pwned)</td>
+<td>Lowest (rootless, daemonless)</td>
+</tr>
+<tr>
+<td>Image cache sharing</td>
+<td>Per-job (isolated, fresh each time)</td>
+<td>Host-wide shared (fast)</td>
+<td>N/A (tar layer cache optional)</td>
+</tr>
+<tr>
+<td>Speed (cold)</td>
+<td>Slow (daemon boot + pulls)</td>
+<td>Fast</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>Concurrency pollution</td>
+<td>✅ Isolated</td>
+<td>❌ Jobs host images/networks share kar sakte hain (name collisions, dangling images)</td>
+<td>✅ Isolated</td>
+</tr>
+<tr>
+<td><code>docker run</code>/compose/test containers</td>
+<td>✅</td>
+<td>✅</td>
+<td>❌ (build-only)</td>
+</tr>
+<tr>
+<td>Push to registry</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅ direct</td>
+</tr>
+<tr>
+<td>Typical use</td>
+<td>Isolated builds, integration tests needing containers</td>
+<td>Trusted internal teams, speed needed</td>
+<td>Hardened environments, untrusted code, K8s CI</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Security deep-dive (interview gold): Socket binding attack</h3>
+<p>Socket binding me job ka docker client = <strong>host daemon ka root-equivalent client</strong>. Script me sirf <code>docker build</code> ka restriction nahi — job script chahe to:</p>
+<pre><code class="language-bash">docker run -v /:/host alpine cat /host/etc/shadow   # HOST PASSWORD FILE
+</code></pre>
+<p>Isliye: <strong>public/internal projects pe socket binding never.</strong> Agar use karna hi hai to specific runners on protected, trusted projects only + <code>image:</code> pinning + restrictive <code>allowed_images</code> in <code>config.toml</code>:</p>
+<pre><code class="language-toml">[runners.docker]
+  allowed_images = [&quot;docker:27&quot;, &quot;registry.gitlab.example.com/trusted/*:*&quot;]
+  allowed_services = [&quot;docker:27-dind&quot;, &quot;postgres:16&quot;]
+</code></pre>
+<h3>Recommendation matrix</h3>
+<ul>
+<li>Untrusted/community MRs → <strong>Kaniko</strong>.</li>
+<li>Internal trusted + need <code>docker run</code> for tests → <strong>DinD</strong> (privileged, but isolated).</li>
+<li>Small trusted team, performance-first, private repos → <strong>Socket binding</strong> (eyes open rakh ke).</li>
+<li><em>(Our lab decision: multi-stage Dockerfile + Kaniko + <code>--cache</code> — see Discussion doc.)</em></li>
+</ul>
+<hr />
+<h2>✅ Section 3 — Key Takeaways</h2>
+<ul>
+<li>Runner <strong>pull model</strong> use karta hai (long polling <code>/api/v4/jobs/request</code>) — runner pe koi inbound port nahi, sab outbound.</li>
+<li><code>concurrent</code> <strong>global</strong> hai — sabse common throughput killer <code>concurrent=1</code> reh jaana.</li>
+<li>Auth: <code>glrt-</code> runner token config.toml me; job ke waqt <code>CI_JOB_TOKEN</code> exchange hota hai.</li>
+<li>Docker executor: helper + build containers <strong>siblings</strong> on the host daemon, shared bind-mount volumes (<code>/builds</code>, <code>/cache</code>) se workspace share karte hain. Ephemeral by design.</li>
+<li>Shell executor = host compromise risk; <strong>production me avoid</strong>.</li>
+<li>Build-in-build: DinD (isolated, privileged), socket binding (fast but host-root equivalent), <strong>Kaniko (daemonless/rootless, safest)</strong>. Untrusted code ke liye Kaniko.</li>
+</ul>
+<h2>❓ Section 3 — Interview Questions</h2>
+<ol>
+<li>Runner GitLab se kaise communicate karta hai? Inbound ya outbound, kyun? (Long-poll, outbound-only, firewall/NAT friendly)</li>
+<li><code>concurrent</code> setting kya control karti hai aur yeh per-runner hai ya global?</li>
+<li>Docker executor me helper container kya karta hai, build container se kaise share karta hai? (Bind mounts: <code>/builds</code>, <code>/cache</code>)</li>
+<li>Job containers host Docker daemon ke &quot;child&quot; hain ya &quot;sibling&quot;? Networking implications kya hain? (Sibling → Section 4 trap)</li>
+<li>Socket binding me security risk exactly kya hai? Ek exploit dikhao.</li>
+<li>Kaniko kaise Dockerfile build karta hai bina daemon ke?</li>
+<li>Runner disk full issue ke common causes aur fixes? (builds_dir/cache accumulation, cleanup cron, concurrent tuning)</li>
+</ol>
+<hr />
+<h1>SECTION 4: Docker Networking Traps in Self-Hosted CI/CD</h1>
+<h2>4.1 Docker Embedded DNS &amp; Custom Bridge Networks</h2>
+<h3>Embedded DNS server</h3>
+<p>Har container ka <code>/etc/resolv.conf</code> Docker ka embedded DNS point karta hai: <code>127.0.0.11</code>. Ye Docker daemon ke andar chalne wala DNS resolver hai jo container names → IPs resolve karta hai.</p>
+<pre><code class="language-text">┌──────────────── Docker Host ────────────────────────────────┐
+│  dockerd (embedded DNS at 127.0.0.11 in each container)     │
+│                                                             │
+│  USER-DEFINED BRIDGE: gitlab-net                            │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐          │
+│  │ gitlab      │  │ sonarqube   │  │ vault       │          │
+│  │ 172.20.0.2  │  │ 172.20.0.3  │  │ 172.20.0.4  │          │
+│  └─────────────┘  └─────────────┘  └─────────────┘          │
+│      ▲    automatic DNS: gitlab, sonarqube, vault           │
+│      │    (name → IP, network-scoped)                       │
+│                                                             │
+│  DEFAULT BRIDGE (bridge):                                   │
+│  ┌─────────────┐   ❌ NO automatic name resolution          │
+│  │ random app  │      (legacy --link only; IP use karo)    │
+│  │ 172.17.0.5  │                                           │
+│  └─────────────┘                                            │
+└─────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Rules yaad rakho</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Network type</th>
+<th>Name resolution</th>
+<th>Kaise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Default bridge</td>
+<td>❌ Container names se nahi</td>
+<td>Sirf IP (ya legacy <code>--link</code>)</td>
+</tr>
+<tr>
+<td>User-defined bridge</td>
+<td>✅</td>
+<td>Embedded DNS: container/service name, network aliases</td>
+</tr>
+<tr>
+<td>Host networking</td>
+<td>n/a</td>
+<td>Host DNS use hota hai</td>
+</tr>
+<tr>
+<td>none</td>
+<td>❌</td>
+<td>No network</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Scope crucial hai:</strong> DNS resolution per-network hai. <code>gitlab</code> naam sirf un networks pe resolve hota hai jisme gitlab container actually attached hai. Do networks me same naam do alag containers ke ho sakte hain.</p>
+<pre><code class="language-bash"># Setup jo self-hosted stack me common hai:
+docker network create gitlab-net
+docker run -d --name gitlab   --network gitlab-net ...
+docker run -d --name sonarqube --network gitlab-net ...
+docker run -d --name runner   --network gitlab-net ...
+
+# Ab runner ke andar: curl http://gitlab  ✅ (DNS resolve hua)
+</code></pre>
+<p><strong>Outside a network:</strong> Container jo <code>gitlab-net</code> pe nahi hai, wo <code>gitlab</code> naam resolve nahi kar sakta, chahe same host pe ho. (Uske liye: <code>docker network connect gitlab-net &lt;container&gt;</code> runtime pe attach, ya host-gateway IP + <code>extra_hosts</code>.)</p>
+<hr />
+<h2>4.2 🔥 The &quot;Spawned Job Container&quot; Network Trap</h2>
+<h3>The mystery</h3>
+<p>Setup: GitLab, SonarQube, Vault, Runner — sab <code>gitlab-net</code> custom bridge pe. Runner ke andar se <code>curl http://gitlab</code> ✅ chalta hai. Lekin jab pipeline job chalta hai:</p>
+<pre><code class="language-bash">$ curl http://gitlab
+curl: (6) Could not resolve host: gitlab      # ❌ KYUN??
+</code></pre>
+<h3>Why: job containers runner ke siblings hain, host daemon ke clients</h3>
+<pre><code class="language-text">┌─────────────────────────── Docker Host ─────────────────────────────────────┐
+│                                                                             │
+│  Network: gitlab-net (user-defined)          Network: bridge (default)      │
+│  ┌───────────────┐                           ┌──────────────────────┐        │
+│  │ gitlab        │                           │  build container     │        │
+│  │ sonarqube     │        ✗ connected?       │  (docker:27 image)   │        │
+│  │ vault         │            NO!            │  &quot;curl http://gitlab&quot;│        │
+│  │ ┌───────────┐ │                           │  → DNS FAIL ❌       │        │
+│  │ │ runner    │ │                           └──────────────────────┘        │
+│  │ └───────────┘ │                                                           │
+│  └───────────────┘                                                           │
+│         ▲                                                                    │
+│         │ runner: &quot;docker create ...&quot; (Docker API)                           │
+│         └──────────────▶ dockerd: naya container BANAYA,                      │
+│                          par kisi network me attach kiya?                    │
+│                          DEFAULT: 'bridge' (ya config me jo set ho)          │
+└──────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Root cause chain</h3>
+<ol>
+<li>Runner container <code>gitlab-net</code> pe hai — isliye runner khud <code>gitlab</code> resolve kar sakta hai. ✅</li>
+<li>Jab job start hota hai, runner Docker daemon ko API call karta hai: &quot;naya container banao&quot;. Ye call Docker API ko jaati hai, <strong>network inheritance nahi hoti</strong>. Container creation me Docker daemon decide karta hai network.</li>
+<li>Runner config me network specify nahi hai → daemon job container ko default <code>bridge</code> (ya per-build network, service ke case me) pe attach karta hai.</li>
+<li><code>bridge</code> (default) pe embedded DNS by-name resolution nahi karta, aur <code>gitlab-net</code> ka DNS scope me <code>gitlab</code> hai, <code>bridge</code> ka nahi.</li>
+<li>Result: job container me <code>gitlab</code>, <code>sonarqube</code>, <code>vault</code> — sab fail. Sirf host-gateway IP ya external DNS kaam karega.</li>
+</ol>
+<blockquote>
+<p>⚠️ <strong>Vicious detail:</strong> Runner ka network_mode set karna bhool jaana isliye common hai kyunki runner ka health check pass ho jaata hai (runner to GitLab se baat kar raha hai), aur fail job containers hi hote hain. Debug karne me log tangle ho jaata hai.</p>
+</blockquote>
+<p><strong>Ek aur layer:</strong> <code>services:</code> (jaise dind) use karte ho to GitLab runner services aur build container ko ek per-build network me daalta hai. To <code>docker:27-dind</code> service alias <code>docker</code> resolve hota hai, lekin tumhare custom stack ke containers (sonarqube, vault) wahan nahi hote.</p>
+<hr />
+<h2>4.3 The Fix: <code>config.toml</code> Configurations</h2>
+<h3>Fix 1: <code>network_mode</code> — job containers ko custom network pe daalo</h3>
+<pre><code class="language-toml"># /etc/gitlab-runner/config.toml
+
+concurrent = 4
+check_interval = 3
+
+[[runners]]
+  name = &quot;docker-runner-01&quot;
+  url = &quot;https://gitlab.example.com&quot;
+  token = &quot;glrt-xxxxxxxx&quot;
+  executor = &quot;docker&quot;
+  [runners.docker]
+    image = &quot;docker:27&quot;
+    privileged = true                       # dind support ke liye (Kaniko ho to false)
+    # ★★★ THE FIX: job containers ko custom network me daal do ★★★
+    network_mode = &quot;gitlab-net&quot;             # wahi network jisme gitlab/sonarqube/vault hain
+    volumes = [&quot;/cache&quot;, &quot;/srv/ca/certs:/etc/gitlab-runner/certs:ro&quot;]
+    # ★ Registry TLS trust: self-signed CA cert job containers me inject
+    #   (mount to /etc/gitlab-runner/certs/registry.gitlab.example.com.crt)
+</code></pre>
+<p>Ab job container <code>gitlab-net</code> pe spawn hoga → embedded DNS <code>gitlab</code>, <code>sonarqube</code>, <code>vault</code> sab resolve karega. ✅</p>
+<p><strong>DinD service ke saath caveat:</strong> <code>network_mode</code> set karte waqt services (dind) ka behaviour check karo — kuch runner versions me service + custom <code>network_mode</code> combination alag behave karta hai. Reliable pattern:</p>
+<pre><code class="language-toml">[runners.docker]
+  network_mode = &quot;gitlab-net&quot;
+  # ya modern alternative: feature flag
+  # environment = [&quot;FF_NETWORK_PER_BUILD=1&quot;]
+  # → har build ka apna bridge network banta hai, services + build container
+  #   usme hote hain. Lekin tab gitlab-net ke containers wahan NAHI honge —
+  #   unke liye extra_hosts use karo (Fix 2).
+</code></pre>
+<h3>Fix 2: <code>extra_hosts</code> — host-level services ke liye</h3>
+<p>Agar koi service container me nahi, host pe ya kisi aur network pe hai (naam DNS me nahi milega), to <code>extra_hosts</code> se <code>/etc/hosts</code> entry inject karo:</p>
+<pre><code class="language-toml">[runners.docker]
+  network_mode = &quot;gitlab-net&quot;
+  extra_hosts = [
+    &quot;gitlab.example.com:192.168.1.50&quot;,      # GitLab host (registry URL is domain pe)
+    &quot;vault.internal:192.168.1.60&quot;,          # host-mode service
+    &quot;nexus:10.0.0.15&quot;
+  ]
+</code></pre>
+<p>Job container ke andar <code>/etc/hosts</code> me ye entries aa jaati hain → <code>https://gitlab.example.com</code> resolve hoga. Iska sabse common use case: <strong>Container Registry ka FQDN</strong> (<code>registry.gitlab.example.com</code>) jo host/nginx pe serve ho raha hai, container DNS me nahi milega.</p>
+<h3>Fix 3: Full production config.toml (recommended baseline)</h3>
+<pre><code class="language-toml">concurrent = 4
+check_interval = 3
+
+[[runners]]
+  name = &quot;prod-docker-runner&quot;
+  url = &quot;https://gitlab.example.com&quot;
+  token = &quot;glrt-xxxxxxxxxxxxxxxx&quot;
+  executor = &quot;docker&quot;
+  [runners.docker]
+    # ---- Networking ----
+    network_mode = &quot;gitlab-net&quot;                        # jobs on same bridge as stack
+    extra_hosts = [&quot;gitlab.example.com:192.168.1.50&quot;]  # registry/API FQDN
+    dns = [&quot;127.0.0.11&quot;, &quot;8.8.8.8&quot;]                    # embedded DNS + fallback
+    # ---- Images &amp; security ----
+    image = &quot;docker:27&quot;
+    privileged = true                                  # (Kaniko-only setup: false)
+    allowed_images = [&quot;docker:*&quot;, &quot;node:*&quot;, &quot;python:*&quot;,
+                      &quot;gcr.io/kaniko-project/executor:*&quot;,
+                      &quot;registry.gitlab.example.com/*&quot;]
+    allowed_services = [&quot;docker:*-dind&quot;, &quot;postgres:16&quot;, &quot;redis:7&quot;]
+    # ---- Volumes ----
+    volumes = [
+      &quot;/cache&quot;,                                        # named volume for cache_dir
+      &quot;/srv/gitlab-runner/certs:/etc/gitlab-runner/certs:ro&quot;  # self-signed CA
+    ]
+    # ---- Pull policy ----
+    pull_policy = [&quot;if-not-present&quot;]   # avoid re-pulling heavy images every job
+    shm_size = 268435456               # 256MB (bade builds/tests ke liye)
+  [runners.cache]
+    Type = &quot;s3&quot;
+    Shared = true
+    [runners.cache.s3]
+      ServerAddress = &quot;minio.internal:9000&quot;
+      BucketName = &quot;gitlab-runner-cache&quot;
+</code></pre>
+<h3>Fix 4: Pipeline-side patterns that must match</h3>
+<pre><code class="language-yaml"># .gitlab-ci.yml — job me sab kuch environment variables se hi use karo
+variables:
+  SONAR_HOST_URL: &quot;http://sonarqube:9000&quot;      # custom network name (DNS se resolve)
+  VAULT_ADDR: &quot;http://vault:8200&quot;              # custom network name
+  GITLAB_FQDN: &quot;https://gitlab.example.com&quot;    # extra_hosts se resolve
+
+# Registry login: CI_JOB_TOKEN + CI_REGISTRY (auto-injected)
+docker_login:
+  script:
+    - echo &quot;$CI_REGISTRY_PASSWORD&quot; | docker login -u &quot;$CI_REGISTRY_USER&quot; --password-stdin &quot;$CI_REGISTRY&quot;
+</code></pre>
+<p><strong>Rule of thumb:</strong> Container-to-container communication → short names (<code>sonarqube</code>, <code>vault</code>) via custom network DNS. Host ya FQDN-based services → <code>extra_hosts</code>. Kabhi bhi hardcoded IP use mat karo (IPs Docker me unstable hain).</p>
+<h3>Verification &amp; debugging toolkit</h3>
+<pre><code class="language-bash"># 1. Kis network me kaun hai?
+docker network inspect gitlab-net --format '{{range .Containers}}{{.Name}} {{end}}'
+
+# 2. Job container ke andar DNS test (job me debug step):
+docker run --rm --network gitlab-net busybox nslookup gitlab
+docker run --rm busybox nslookup gitlab          # bridge pe fail hoga — trap reproduce!
+
+# 3. Job container ka resolv.conf:
+docker run --rm --network gitlab-net alpine cat /etc/resolv.conf
+#   → nameserver 127.0.0.11 (embedded DNS)
+
+# 4. Runner se actual spawned containers dekho (job run ke dauraan):
+docker ps --filter &quot;name=runner&quot;
+
+# 5. Runner logs:
+gitlab-runner --debug run   # ya journalctl -u gitlab-runner -f
+</code></pre>
+<h3>Checklist jab job me &quot;could not resolve host&quot; aaye</h3>
+<ol>
+<li>Service kis network pe hai? (<code>docker network inspect</code>)</li>
+<li>Runner ka <code>network_mode</code> usi network pe set hai?</li>
+<li>Kya service FQDN/host pe hai? → <code>extra_hosts</code> lagao</li>
+<li>Registry FQDN cert trust bhi hai? (certs volume)</li>
+<li>Feature flags (<code>FF_NETWORK_PER_BUILD</code>) ka behaviour tumhare runner version me kya hai?</li>
+</ol>
+<hr />
+<h2>✅ Section 4 — Key Takeaways</h2>
+<ul>
+<li>Docker embedded DNS (<code>127.0.0.11</code>) per-network scope me naam resolve karta hai; default bridge pe by-name resolution nahi hota.</li>
+<li><strong>The trap:</strong> Runner kisi custom network pe ho sakta hai, lekin job containers Docker API se daemon dwara banaye jaate hain — jo network na ho to default bridge pe jaate hain → <code>gitlab</code>/<code>sonarqube</code>/<code>vault</code> fail.</li>
+<li><strong>Fix:</strong> <code>config.toml</code> me <code>[runners.docker] network_mode = &quot;gitlab-net&quot;</code> → jobs same bridge pe, DNS sab resolve.</li>
+<li>Host/FQDN services ke liye <code>extra_hosts</code> (<code>/etc/hosts</code> injection) — registry FQDN ka classic case.</li>
+<li>Self-signed registry cert → certs volume mount job containers me.</li>
+<li>Debug pattern: <code>docker network inspect</code> → <code>busybox nslookup</code> → <code>resolv.conf</code> → <code>runner --debug</code>.</li>
+</ul>
+<h2>❓ Section 4 — Interview Questions</h2>
+<ol>
+<li>Docker embedded DNS kya hai aur default bridge vs user-defined bridge me farak?</li>
+<li>Runner custom network pe hai, phir bhi job container <code>gitlab</code> resolve nahi kar pata — explain karo step by step. (Siblings, Docker API, default bridge)</li>
+<li><code>network_mode</code> vs <code>extra_hosts</code> — kab kaunsa?</li>
+<li>Self-signed container registry ko CI jobs se kaise kaam karvaoge? (CA cert mount + extra_hosts FQDN)</li>
+<li><code>FF_NETWORK_PER_BUILD</code> kya karta hai, aur custom <code>network_mode</code> ke saath iska interplay?</li>
+<li>Production me Docker IPs hardcode karna kyun galat hai?</li>
+</ol>
+<hr />
+<h1>🚀 Final 15-Minute Rapid Revision Cheat Sheet</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Topic</th>
+<th>One-liner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>TBD vs GitFlow</td>
+<td>Single main + short branches + feature flags = Build Once, Promote Anywhere</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Git object model</td>
+<td>Content-addressed SHA-1: blob (content), tree (dir), commit (snapshot+parent), tag (annotated)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Secret in history</td>
+<td>Blob object zinda rehta hai; rotate first, phir filter-repo; Gitleaks scans all blobs</td>
+</tr>
+<tr>
+<td>4</td>
+<td>merge vs rebase</td>
+<td>Merge = true history, 2 parents; Rebase = SHA rewrite; shared branch pe force-push never</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Merged results pipeline</td>
+<td>Test &quot;merge with main&quot; wala code before merge — TBD essential</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Tags</td>
+<td>Annotated = object (metadata+sign); <code>$CI_COMMIT_TAG</code> triggers prod pipeline; <strong>protected tags</strong></td>
+</tr>
+<tr>
+<td>7</td>
+<td>GitLab push flow</td>
+<td>sshd/nginx → Workhorse → Gitaly → post-receive → Sidekiq → PostgreSQL</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Memory tuning</td>
+<td>puma 0/≥2, sidekiq concurrency=5, prometheus_monitoring=false → ~2.5GB</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Registry path</td>
+<td><code>registry/&lt;group&gt;/&lt;subgroup&gt;/&lt;project&gt;:&lt;tag&gt;</code>; auth via CI_JOB_TOKEN (short-lived)</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Runner comms</td>
+<td>Long-poll, outbound-only; <code>concurrent</code> global; <code>glrt-</code> auth token</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Docker executor</td>
+<td>Helper + build containers = siblings on host daemon, shared bind mounts /builds /cache</td>
+</tr>
+<tr>
+<td>12</td>
+<td>DinD vs Socket vs Kaniko</td>
+<td>DinD = isolated+privileged; Socket = fast but host-root equivalent; Kaniko = daemonless/rootless (safest)</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Embedded DNS</td>
+<td><code>127.0.0.11</code>, per-network scope; default bridge = no name resolution</td>
+</tr>
+<tr>
+<td>14</td>
+<td>The networking trap</td>
+<td>Job containers Docker API se spawn hote hain → default bridge → custom network DNS fail</td>
+</tr>
+<tr>
+<td>15</td>
+<td>The fix</td>
+<td><code>network_mode = &quot;gitlab-net&quot;</code> + <code>extra_hosts</code> for FQDNs + certs volume for registry TLS</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h1>🧠 Mental Models (Interview ke liye)</h1>
+<ul>
+<li><strong>Git = blockchain of snapshots</strong> — har commit full-tree pointer + parent chain; delete = naya commit, purana blob zinda.</li>
+<li><strong>GitLab = compressed microservices in one box</strong> — request plane (Nginx/Workhorse/Puma), data plane (Gitaly/PostgreSQL), async plane (Sidekiq/Redis).</li>
+<li><strong>Runner = stateless pull worker</strong> — jitna <code>concurrent</code>, utni capacity; job lifecycle = helper(clone) → build(run) → trace(upload).</li>
+<li><strong>Job containers = daemon ke clients, runner ke siblings</strong> — networking inheritance kabhi mat maano, explicitly configure karo (<code>network_mode</code>).</li>
+<li><strong>Security ladder for builds:</strong> Socket binding (riskiest) &lt; DinD (privileged) &lt; Kaniko (safest).</li>
+</ul>
+<hr />
+<p><em>Saved on 2026-12-09. Upgraded Day 1 guide — see Day-1-Reading.md for original. Verified fixes: puma guidance scoped (production ≥ 2), encoding glitch removed.</em></p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-1-Reading-v2.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
