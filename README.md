@@ -30,7 +30,12 @@ devsecops/
 | `prompts/Day-2-Reading-Prompt.md` | Prompt for the Day 2 guide |
 | `prompts/Day-3-Reading-Prompt.md` | Prompt for the Day 3 guide (with known-stale-bits errata noted) |
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
-| `lab/README.md` | Day 1 Lab — step-by-step infra setup guide |
+| `lab/README.md` | Day 1 Lab — step-by-step infra setup guide (intranet 3000-range ports) |
+| `lab/day-2/Day-2-Lab.md` | Day 2 Lab — groups/subgroups + first real pipelines runbook |
+| `lab/day-2/apps/python-order-service` | FastAPI orders microservice (pytest) + `.gitlab-ci.yml` + multi-stage Dockerfile |
+| `lab/day-2/apps/java-payment-service` | Spring Boot payments service (Maven) + `.gitlab-ci.yml` + multi-stage Dockerfile |
+| `lab/day-2/apps/python-auth-service` | FastAPI auth microservice (pytest) + `.gitlab-ci.yml` + Dockerfile |
+| `lab/day-2/setup.sh` | Init + push all three apps to intranet GitLab (PAT via env, never stored) |
 | `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |
 | `lab/config/gitlab.rb` | GitLab Omnibus config (memory-tuned) |
 | `lab/config/runner/config.toml` | Runner Docker executor + network fix |
@@ -54,4 +59,4 @@ devsecops/
 
 ---
 
-*Last updated: 2026-12-11*
+*Last updated: 2026-12-12*
