@@ -48,7 +48,7 @@ devsecops/
 | Day | Reading | Lab |
 |-----|---------|-----|
 | Day 1 — Git, GitLab, Runner, Networking | ✅ Done | ✅ Done (shared Ubuntu server, 3000-range intranet ports: GitLab :3000, SSH :3001, Registry :3050, SonarQube :3100, Vault :3200; registry push verified) |
-| Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ⏳ Pending |
+| Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ✅ Done (intranet GitLab: group DevSecOps-Platform + project-alpha/beta; 4 services live — Python vendored offline (egress-blocked), Java Maven, Go stdlib; all pipelines green, JUnit reports in Tests tab, jar/binary artifacts verified) |
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ⏳ |
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ⏳ |
 | Day 5 — Kaniko, Trivy, Kubescape | ⏳ | ⏳ |
