@@ -27,6 +27,7 @@ Create these projects (blank — **no README/.gitignore/license**):
 | DevSecOps-Platform | `central-ci-templates` |
 | DevSecOps-Platform → project-alpha | `python-order-service` |
 | DevSecOps-Platform → project-alpha | `java-payment-service` |
+| DevSecOps-Platform → project-alpha | `go-inventory-service` |
 | DevSecOps-Platform → project-beta | `python-auth-service` |
 
 > Empty repos on purpose: we push first commit from the CLI. Initialized repos → non-fast-forward pain.
@@ -73,6 +74,7 @@ Verify checklist:
 - [ ] `python-order-service` pipeline green · tests tab shows 4 tests
 - [ ] `python-auth-service` pipeline green · tests tab shows 3 tests
 - [ ] `java-payment-service` pipeline green · tests tab shows 3 tests · jar downloadable
+- [ ] `go-inventory-service` pipeline green (`go vet` + `go test`, stdlib only — zero downloads)
 - [ ] Caches keyed per branch (change in a new branch → run twice, compare timings)
 
 ## 6. Inspect the wiring (learn-by-clicking, ~10 min)
@@ -99,6 +101,8 @@ Then I'll mark Day 2 Lab ✅ in the tracker (README) and commit.
 
 ## Notes / gotchas
 
+- **Go app is fully offline by construction** (stdlib `net/http`/`encoding/json`, no modules) — it also makes a perfect
+  Day-5 Kaniko image (`FROM scratch`, ~5 MB).
 - **Python egress is blocked by the server's filter** (host reaches pypi.org; job containers get TLS handshake timeouts).
   Mitigation: `vendor/` wheels committed in both Python apps. If you ever regenerate them: on any machine with PyPI access,
   `pip download -r requirements.txt -d vendor --python-version 3.12 --platform manylinux2014_x86_64 --only-binary=:all:`
