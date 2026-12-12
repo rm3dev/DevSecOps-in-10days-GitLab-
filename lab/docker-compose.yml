@@ -36,10 +36,9 @@ services:
     environment:
       GITLAB_ROOT_PASSWORD: "ChangeMe_12345678"   # root password on first boot (change it!)
     ports:
-      - "80:80"        # GitLab web UI        -> http://gitlab
-      - "443:443"      # GitLab HTTPS
-      - "2222:22"      # GitLab SSH
-      - "5050:5050"    # Container Registry   -> http://gitlab:5050
+      - "0.0.0.0:3000:3000"   # GitLab web UI        -> http://gitlab:3000  (Omnibus nginx listens on external_url's port)
+      - "0.0.0.0:3001:3001"   # GitLab SSH           -> git@gitlab:3001   (gitlab_shell_ssh_port=3001)
+      - "0.0.0.0:3050:3050"   # Container Registry   -> http://gitlab:3050  (registry_external_url's port)
     volumes:
       - gitlab-config:/etc/gitlab
       - gitlab-data:/var/opt/gitlab
@@ -48,7 +47,7 @@ services:
     networks:
       - devsecops-net
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost/-/health || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/-/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 40
@@ -101,7 +100,7 @@ services:
       SONAR_ES_JAVA_OPTS: "-Xms512m -Xmx512m"     # memory cap for 16 GB VM
       SONAR_WEB_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports:
-      - "9000:9000"    # SonarQube UI -> http://localhost:9000 (admin / admin)
+      - "0.0.0.0:3100:9000" # SonarQube UI -> http://<server>:3100 (admin / admin)
     volumes:
       - sonarqube-data:/opt/sonarqube/data
       - sonarqube-extensions:/opt/sonarqube/extensions
@@ -125,6 +124,6 @@ services:
       VAULT_DEV_ROOT_TOKEN_ID: "dev-root-token"
     command: server -dev -dev-listen-address=0.0.0.0:8200
     ports:
-      - "8200:8200"    # Vault UI -> http://localhost:8200 (token: dev-root-token)
+      - "0.0.0.0:3200:8200" # Vault UI -> http://<server>:3200 (token: dev-root-token)
     networks:
       - devsecops-net
