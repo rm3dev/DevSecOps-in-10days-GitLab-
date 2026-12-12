@@ -1,0 +1,20 @@
+# templates repo self-check — pure shell, zero network (alpine). Runs on push to main.
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+stages: [verify]
+
+template-sanity:
+  stage: verify
+  image: alpine:3.19
+  script:
+    - ls templates/ docs/
+    - echo "— hidden bases (expected, not jobs):"
+    - grep -hE "^\.[a-z0-9-]+:" templates/*.yml
+    - echo "— workflow: must be absent from templates:"
+    - "! grep -rEn '^workflow:' templates/"
+    - echo "— every template file documents its contract:"
+    - for f in templates/*.yml; do head -1 "$f" | grep -q '^#' || { echo "MISSING header comment: $f"; exit 1; }; done
+    - echo sanity-ok

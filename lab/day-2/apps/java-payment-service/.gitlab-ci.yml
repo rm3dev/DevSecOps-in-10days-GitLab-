@@ -1,34 +1,9 @@
-# Day 2 Lab — GitLab CI core: Maven cache, jar artifacts, JUnit reports
+# Day 3: thin consumer — everything composes from central templates
 stages:
   - build
   - test
 
-variables:
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
-
-default:
-  image: maven:3.9-eclipse-temurin-17
-
-cache:
-  key: "m2-$CI_COMMIT_REF_SLUG"
-  paths:
-    - .m2/repository
-
-build-jar:
-  stage: build
-  script:
-    - mvn -B package -DskipTests
-  artifacts:
-    paths:
-      - target/*.jar
-    expire_in: 1 week
-
-unit-tests:
-  stage: test
-  script:
-    - mvn -B test
-  artifacts:
-    when: always
-    reports:
-      junit: target/surefire-reports/TEST-*.xml
-    expire_in: 1 week
+include:
+  - project: 'DevSecOps-Platform/central-ci-templates'
+    ref: main
+    file: '/templates/maven.yml'

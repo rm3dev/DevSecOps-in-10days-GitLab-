@@ -1,0 +1,32 @@
+# Maven Spring Boot template — contract: stages [build, test]; MAVEN_OPTS points .m2 into the project dir (job-workspace cache)
+.maven-base:
+  image: maven:3.9-eclipse-temurin-17
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  cache:
+    key: "m2-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .m2/repository
+  before_script:
+    - mvn --version
+
+maven-build:
+  extends: .maven-base
+  stage: build
+  script:
+    - mvn -B package -DskipTests
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+
+maven-test:
+  extends: .maven-base
+  stage: test
+  script:
+    - mvn -B test
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 1 week
