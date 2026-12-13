@@ -1,0 +1,50 @@
+# templates/gitleaks.yml — Secret Detection (Day 4)
+# Contract (PIPELINE_CONTRACT.md): dot-prefixed hidden base + ready-to-run gate job;
+# pinned image; NO workflow: here; NO secrets here.
+# Rollout policy: Gitleaks = HARD GATE from day 1 (allow_failure: false).
+# Errata vs guide: image pinned to zricethezav/gitleaks:v8.24.3 (verified pullable on poccode7,
+# 2026-12-12); tags: [docker] from the guide dropped — lab runner is untagged and Day-3
+# templates declare no tags (untagged jobs run fine).
+
+.gitleaks-base:
+  # Hidden definition — pipeline me NAHI chalega (extends-only).
+  image:
+    name: zricethezav/gitleaks:v8.24.3   # ★ pinned, never :latest
+    entrypoint: [""]                      # binary image ka entrypoint override zaroori
+  stage: .pre                             # always available — consumer stages untouched
+  variables:
+    GIT_DEPTH: "0"                        # ★ FULL history — GitLab default depth 20 is gate ko blind karta hai
+    GITLEAKS_REPORT: "gitleaks-report.json"
+    GITLEAKS_CONFIG_FILE: ".gitleaks.toml"
+  before_script:
+    # Local config optional — bina config wale consumers bhi kaam karein:
+    - |
+      if [ -n "${GITLEAKS_CONFIG_FILE:-}" ] && [ -f "$GITLEAKS_CONFIG_FILE" ]; then
+        export GITLEAKS_CONFIG_FLAG="--config $GITLEAKS_CONFIG_FILE"
+      else
+        export GITLEAKS_CONFIG_FLAG=""   # falls back to built-in default rules
+      fi
+  script:
+    - |
+      gitleaks detect \
+        --source "$CI_PROJECT_DIR" \
+        ${GITLEAKS_CONFIG_FLAG} \
+        --report-format json \
+        --report-path "$CI_PROJECT_DIR/$GITLEAKS_REPORT" \
+        --redact \
+        -v --no-banner
+  artifacts:
+    when: always                          # ★ failed job ki report BHI upload ho (triage ke liye)
+    expire_in: 1 week
+    paths:
+      - $GITLEAKS_REPORT
+
+gitleaks_gate:
+  # Ready-to-run HARD GATE — job name = API contract.
+  extends: .gitleaks-base
+  needs: []                               # fail-fast: kisi artifact pe wait nahi
+  allow_failure: false                    # THE GATE — Day 4 rollout policy
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
