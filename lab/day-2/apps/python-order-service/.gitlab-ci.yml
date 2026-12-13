@@ -5,7 +5,7 @@ stages:
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
-    ref: v1.2.0
+    ref: v1.2.1
     file:
       - '/templates/python.yml'
       - '/templates/gitleaks.yml'
