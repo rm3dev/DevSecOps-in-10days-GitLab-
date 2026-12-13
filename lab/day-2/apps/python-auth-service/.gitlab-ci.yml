@@ -1,9 +1,16 @@
-# Day 3: thin consumer — everything composes from central templates
+# Day 4: thin consumer — composes python/maven/go + gitleaks_gate + sonar_scan from central templates
 stages:
   - build
   - test
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
-    ref: v1.0.0
-    file: '/templates/python.yml'
+    ref: v1.1.0
+    file:
+      - '/templates/python.yml'
+      - '/templates/gitleaks.yml'
+      - '/templates/sonarqube.yml'
+
+variables:
+  # Project analysis token goes in GitLab CI/CD variable SONAR_TOKEN (masked+protected) — never in this file
+  SONAR_PROJECT_KEY: platform_apps_python-auth-service
