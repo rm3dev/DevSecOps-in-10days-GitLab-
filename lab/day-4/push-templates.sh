@@ -13,7 +13,7 @@ git clone --quiet "$url" "$WORK/repo" || { echo "CLONE FAILED — project 'DevSe
 cd "$WORK/repo"
 git checkout -B main --quiet
 find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-cp -a "$HERE/central-ci-templates/." .
+cp -a "$HERE/../day-3/central-ci-templates/." .   # templates repo source of truth stays in lab/day-3/
 git add -A
 git diff --cached --quiet && echo "no changes" || git -c user.email=lab@intranet -c user.name="Day3 Lab" commit -qm "feat: Day 4 — gitleaks_gate (hard gate) + sonar_scan (report-only); additive, consumers adopt v1.1.0"
 git push "$url" main
