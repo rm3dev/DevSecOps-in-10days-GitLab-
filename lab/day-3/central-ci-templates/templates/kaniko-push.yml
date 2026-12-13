@@ -10,7 +10,7 @@
 
 .kaniko-base:
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2   # ★ pinned (verified pullable poccode7 2026-12-13; latest = v1.24.0)
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug   # ★ pinned (verified 2026-12-13). DEBUG variant: GitLab Runner docker-executor needs /bin/sh in the image — non-debug executor is shell-less → 'sh not found' system failure. Latest = v1.24.0
     entrypoint: [""]
   stage: build
   before_script:
