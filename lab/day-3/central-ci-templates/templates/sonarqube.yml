@@ -1,0 +1,47 @@
+# templates/sonarqube.yml — SAST via SonarQube CE (Day 4)
+# Contract (PIPELINE_CONTRACT.md): dot-prefixed hidden base + ready-to-run job;
+# pinned image; NO workflow: here; NO secrets (sirf variable references).
+# Rollout: Phase-1 report-only default (allow_failure: true, QUALITYGATE_WAIT=false);
+# gate flip (Phase 2/3) = consumer ka deliberate override — one-line, visible in review.
+# Errata vs guide:
+#  - image pinned to sonarsource/sonar-scanner-cli:11.0 (verified pullable on <lab-host>, 2026-12-12)
+#  - tags: [docker] dropped — lab runner untagged; Day-3 templates declare no tags
+#  - needs: [] default instead of `unit_tests` — a template must not reference a job name
+#    that not every consumer has (creation error). Phase-2 coverage wiring = consumer override
+#    (needs: [{job: python-test, artifacts: true}] + coverage artifact from test job).
+#  - SONAR_HOST_URL default uses <lab-host> intranet DNS `http://sonarqube:9000` (devsecops-net)
+
+.sonar-base:
+  # Hidden definition — extends-only, pipeline me NAHI chalega.
+  image:
+    name: sonarsource/sonar-scanner-cli:11.0   # ★ pinned scanner image
+    entrypoint: [""]
+  stage: test
+  variables:
+    # ── REQUIRED CONTRACT (consumer set karega) ──
+    # SONAR_PROJECT_KEY : consumer-specific (e.g. platform_apps_python-order-service)
+    # SONAR_TOKEN       : GitLab CI/CD variable (masked+protected) — KABHI template me nahi
+    SONAR_HOST_URL: "http://sonarqube:9000"     # devsecops-net DNS (Docker embedded DNS)
+    SONAR_SCANNER_OPTS: ""                       # extra -D flags agar chahiye
+  script:
+    - |
+      sonar-scanner \
+        -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+        -Dsonar.host.url="$SONAR_HOST_URL" \
+        -Dsonar.token="$SONAR_TOKEN" \
+        -Dsonar.qualitygate.wait="${SONAR_QUALITYGATE_WAIT:-false}" \
+        -Dsonar.qualitygate.timeout="${SONAR_QUALITYGATE_TIMEOUT:-300}" \
+        $SONAR_SCANNER_OPTS
+  # Coverage: consumer/app-level — Python: sonar-project.properties me
+  #   sonar.python.coverage.reportPaths=coverage.xml (+ pytest-cov --cov-report=xml in test job)
+  # Java: jacoco.xml path. Template generic rakha — report wiring consumer decides.
+
+sonar_scan:
+  # Ready-to-run job — job name = API contract (consumers ke needs: isi naam pe)
+  extends: .sonar-base
+  needs: []          # Phase 1 observe: koi artifact dependency nahi; Phase 2 me consumer override karega
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'    # CE main-branch analysis only
+  allow_failure: true                                   # ★ Phase-1 default = report-only
+  variables:
+    SONAR_QUALITYGATE_WAIT: "false"                     # Phase 1; Phase 2/3 me consumer overrides ("true")
