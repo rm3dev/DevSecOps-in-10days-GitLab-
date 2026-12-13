@@ -31,6 +31,7 @@ devsecops/
 | `prompts/Day-3-Reading-Prompt.md` | Prompt for the Day 3 guide (with known-stale-bits errata noted) |
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
 | `prompts/Day-5-Reading-Prompt.md` | Prompt for the Day 5 guide (Kaniko + Trivy + Kubescape; stack reality: Go app, 3000-range ports, egress filtering) |
+| `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide (Vault server mode + JWT/OIDC + K8s RBAC; errata: Vault dev→server, intranet HTTP JWKS caveat, registry mirror :3050) |
 | `reading/Day-5-Reading.md` | Day 5 deep dive — container supply chain: Kaniko, Trivy, Kubescape (v1; errata 2026-12-12) |
 | `reading/Day-5-Reading-v2.md` | Day 5 deep dive — **upgraded** audio-style rewrite (companion to v1; errata 2026-12-12: repo-Dockerfile mismatch, Trivy image-name drift (aquasec vs aquasecurity), HTTP-registry `--insecure` for Trivy, quay.io egress unknown) |
 | `lab/README.md` | Day 1 Lab — step-by-step infra setup guide (intranet 3000-range ports) |
