@@ -60,7 +60,7 @@ kaniko_dry_run:
         --no-push
         --cache=true
         --cache-repo "$CI_REGISTRY_IMAGE/kaniko-cache"
-        --insecure-pull --skip-tls-verify-pull
+        --insecure --skip-tls-verify --insecure-pull --skip-tls-verify-pull
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
