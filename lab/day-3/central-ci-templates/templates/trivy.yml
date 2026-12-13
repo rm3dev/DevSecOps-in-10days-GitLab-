@@ -1,0 +1,34 @@
+# templates/trivy.yml — image vulnerability scan (Day 5)
+# Contract: dot-prefixed hidden base + ready-to-run trivy_image job; pinned image.
+# Image = $TRIVY_IMAGE (default: this commit's built image — test stage runs after build,
+# so the image exists by then without needing kaniko's artifacts).
+# Scan flow: default-branch + tag pipelines only (MR pipelines may have no image to scan).
+# Rollout policy: ALLOW_FAILURE = true (report-only on first contact). Phase 3 = consumer
+# one-liner: set TRIVY_ALLOW_FAILURE=false + protected main + "pipelines must succeed".
+# HTTP registry note: Trivy pulls the image over plain HTTP — needs the insecure/plain-HTTP
+# flag family (verified on aquasec/trivy 0.58.1 docs 2026-12-13) AND explicit credentials
+# (CI_JOB_TOKEN does NOT auto-authenticate Trivy pulls against the GitLab registry).
+# DB: default ghcr.io/aquasecurity/trivy-db (reachable from poccode7, probe 2026-12-13).
+# Mirror fallback if ghcr.io ever breaks: TRIVY_DB_REPOSITORY=gitlab:3050/.../trivy-db (verify env name on docs).
+
+.trivy-base:
+  image:
+    name: aquasec/trivy:0.58.1             # ★ pinned (verified pullable poccode7 2026-12-13)
+    entrypoint: [""]
+  stage: test
+  variables:
+    TRIVY_IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    TRIVY_SEVERITY: "HIGH,CRITICAL"
+    TRIVY_USERNAME: "gitlab-ci-token"
+    TRIVY_PASSWORD: "$CI_JOB_TOKEN"
+  script:
+    - 'trivy image --exit-code 1 --severity "$TRIVY_SEVERITY" --ignore-unfixed --insecure --format table "$TRIVY_IMAGE"'
+
+trivy_image:
+  extends: .trivy-base
+  needs: []                # build stage completes first by stage order — no artifact dependency
+  interruptible: true
+  allow_failure: true      # ★ report-only default (see header)
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'

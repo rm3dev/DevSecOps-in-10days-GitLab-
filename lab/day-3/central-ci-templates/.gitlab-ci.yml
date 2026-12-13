@@ -17,4 +17,6 @@ template-sanity:
     - '! grep -rEn "^workflow:" templates/'
     - 'echo "every template documents its contract:"'
     - 'for f in templates/*.yml; do head -1 "$f" | grep -q "^#" || { echo "MISSING header $f"; exit 1; }; done'
+    - 'echo "kaniko/trivy/kubescape present:"'
+    - 'ls templates/kaniko-push.yml templates/trivy.yml templates/kubescape.yml'
     - 'echo sanity-ok'

@@ -1,0 +1,146 @@
+# Day 5 Lab — Kaniko + Trivy + Kubescape (Container Supply Chain)
+
+**Goal:** daemonless image builds (Kaniko) + vulnerability scan (Trivy) + manifest
+pre-deploy security (Kubescape) as central templates in `central-ci-templates`, wired into the
+consumer apps; observe a real finding triage and a gate flip. Executed on poccode7 (intranet
+GitLab CE) — steps run server-side by you; I verify + fix + push templates from the workspace.
+
+**Final state (fill as we go):** _pending_
+
+## Verified pins (2026-12-13, live registry checks)
+
+| Image | Status | Use |
+|---|---|---|
+| `gcr.io/kaniko-project/executor:v1.23.2` | ✅ manifest 200 (latest release = v1.24.0) | kaniko-push template |
+| `aquasec/trivy:0.58.1` | ✅ Docker Hub tag 200 | trivy_image template |
+| `aquasecurity/trivy:0.55.0` (v2 guide) | ❌ **404 — dead tag** | do NOT pin |
+| `quay.io/kubescape/kubescape:v3.0.0` | ✅ quay.io tag exists (latest v4.0.21, CLI surface changed) | kubescape_scan template |
+| Docker Hub `kubescape/kubescape` (both tags) | ❌ 404 | do NOT use |
+| `ghcr.io/aquasecurity/trivy-db` (DB pull) | ⚠️ reachability UNKNOWN (egress-filtered; Docker Hub + Maven OK, pypi blocked) | Part 0 probe decides |
+| `quay.io` reachability | ⚠️ UNKNOWN | Part 0 probe decides; fallback = mirror into `gitlab:3050` (crane/skopeo copy) |
+| `kindest/node:v1.31.4` | ✅ (Day 6) | not in scope today |
+
+**Scope discipline (your standing rules):** Cosign/SBOM = post-Day-10 backlog.
+Day-5 = build + scan + gate only, NO deploy (kind = Day 6/7). Apps: python-order-service,
+python-auth-service (FastAPI, UID 10001, port 8080, vendored wheels), java-payment-service
+(Maven, temurin-17), go-inventory-service (Go stdlib, no go.sum). Use repo Dockerfiles, not
+the guides' illustrative ones.
+
+## Part 0 — Probes (5–10 min) ← YOU RUN THESE
+
+Run on poccode7 (Runner host can `docker pull`; jobs pull inside containers too):
+
+```bash
+# 1. Kaniko image pullable?
+docker pull gcr.io/kaniko-project/executor:v1.23.2
+
+# 2. Trivy image pullable?
+docker pull aquasec/trivy:0.58.1
+
+# 3. Trivy DB host reachable? (small metadata probe — not the full DB)
+docker pull ghcr.io/aquasecurity/trivy:0.58.1 2>&1 | tail -1 || true
+curl -s -m 10 -o /dev/null -w "ghcr.io: %{http_code}\n" https://ghcr.io/v2/
+
+# 4. Kubescape image pullable from quay.io?
+docker pull quay.io/kubescape/kubescape:v3.0.0
+curl -s -m 10 -o /dev/null -w "quay.io: %{http_code}\n" https://quay.io/v2/
+
+# 5. Runner config — confirm executor=docker, untagged, network devsecops-net
+grep -E "executor|network_mode|^\[\[runners" /etc/gitlab-runner/config.toml
+```
+
+Paste results. Decision gates:
+- ghcr.io reachable → `trivy image` with default DB works.
+- ghcr.io blocked → mirror `trivy-db` into `gitlab:3050/devsecops-platform/platform-misc/trivy-db` (if tooling available) or use `--skip-db-update` with a pre-loaded cache dir; else Trivy runs but scan is stale/limited — document it; Trivy image still gates on binary exit code only if DB present.
+- quay.io blocked → mirror kubescape via `crane copy`/`skopeo copy` from a connected machine into `gitlab:3050`, or fall back to `trivy config` (IaC misconfig checks) as the manifest scanner and mark Kubescape as blocked-with-reason.
+
+## Part A — `kaniko-push.yml` template (central-ci-templates) — ME, workspace
+
+Hidden `.kaniko-base` + runnable `kaniko_build` + `kaniko_dry_run` jobs:
+- stage `build`, `needs: []` (template must not reference consumer job names)
+- image `gcr.io/kaniko-project/executor:v1.23.2` (debug variant NOT needed)
+- auth via `gitlab-ci-token` + `CI_JOB_TOKEN` (never PAT) written to `/kaniko/.docker/config.json`
+- `--destination=$CI_REGISTRY_IMAGE:${CI_COMMIT_REF_SLUG}-latest,$CI_REGISTRY_IMAGE:${CI_COMMIT_SHA}`
+- `--cache=true --cache-repo=$CI_REGISTRY_IMAGE/kaniko-cache` (HTTP registry: verify
+  kaniko flag for insecure/plain-HTTP registry on your pinned docs — ERRATA, do not guess)
+- `--digest-file /kaniko/digest.txt` then `cp` into `$CI_PROJECT_DIR/image-digest.txt`,
+  artifact `reports/image-digest.txt` + **register as dotenv artifact** (`image-digest.env`)
+  for Day 7 promotion
+- images pushed `gitlab:3050/DevSecOps-Platform/<project>` (builtin registry path rule)
+
+Then push as **v1.2.0** (MINOR, additive) via Day-3 `push-templates.sh` pattern (works off
+the workspace copy, clone-overlay-push; needs `GITLAB_PAT` env — do NOT paste it in chat).
+
+## Part B — Consumer rollout (4 apps NOT in scope — pick python-order-service first)
+
+- `.gitlab-ci.yml`: bump `ref: v1.2.0`, `include: templates/kaniko-push.yml`, set
+  variables (none needed — `$CI_REGISTRY_IMAGE` is built-in).
+- Push → pipeline: **first build slow** (~10+ min cold cache for Java; Python/Go faster) →
+  verify image + `kaniko-cache` repo in registry UI → **second run cache HIT** (note times).
+- Open `reports/image-digest.txt` artifact → note the digest (feeds Day 7).
+
+## Part C — `trivy.yml` template + real triage
+
+- Image: `aquasec/trivy:0.58.1`. Job `trivy_image`, stage `build` (after kaniko) or `test`?
+  Decision: **`build` stage, `needs: ["kaniko_build"]`** — but template must not hard-depend;
+  so default `needs: []`, consumers override as needed. Default scan target = image built in
+  THIS job? No — template reads `$KANIKO_IMAGE` env (consumer sets it, e.g.
+  `$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA`) — documented in contract.
+- `--severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed` (flag semantics per pinned
+  docs — verify), `allow_failure: true` report-only on first contact.
+- **HTTP registry scan:** plain-HTTP `gitlab:3050` needs the insecure/plain-HTTP flag family
+  (exact flag verify on trivy docs — ERRATA) AND `TRIVY_USERNAME/PASSWORD` env → as job vars
+  `CI_JOB_TOKEN`/`gitlab-ci-token` does NOT authenticate Trivy pulls — pass explicit
+  `TRIVY_USERNAME=gitlab-ci-token` `TRIVY_PASSWORD=$CI_JOB_TOKEN` + `--insecure` (or
+  equivalent — verify). For INTERNAL scanning prefer scanning the **digest by full HTTP URL**.
+- Expect real HIGH/CRITICAL (Debian OS packages). Triage: fixable → bump base tag + rescan;
+  unfixable → `.trivyignore` entry **with reason + expiry + ticket**; never silent-ignore.
+- Wire `trivy fs` (MR pipelines) + `trivy config` (IaC) as optional includes — not blocking today.
+
+## Part D — `kubescape.yml` template + deliberately bad Pod
+
+`lab/day-5/k8s/intentionally-bad.yaml`:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata: { name: intentionally-bad }
+spec:
+  containers:
+    - name: bad
+      image: gitlab:3050/devsecops-platform/project-alpha/python-order-service:main-latest  # mutable tag — test only
+      securityContext: { privileged: true }   # ★ deliberately bad
+```
+
+- Image: `quay.io/kubescape/kubescape:v3.0.0` (probe result decides; else mirror).
+- `kubescape_scan` job, `allow_failure: true`, `--framework NSA --framework MITRE` (flag names
+  verify on pinned v3 docs — `--framework` singular per guide), scan local `$CI_PROJECT_DIR/k8s/*.yaml`
+  + repo `k8s/`.
+- Observe finding → add **exception with expiry + ticket ref** (format verify on v3 docs) →
+  re-scan → clean. Bonus: hardened pod (`privileged: false`, `allowPrivilegeEscalation: false`,
+  `runAsNonRoot: true`, `runAsUser: 10001`) → score improves.
+
+## Part E — Gate flip proof (the demo that matters)
+
+1. Set `allow_failure: false` on `trivy_image` in python-order-service (or a throwaway
+   branch MR). Ensure a real CRITICAL is present (it will be — Debian base).
+2. Protected `main` + "Pipelines must succeed" → MR merge blocked → show red pipeline.
+3. Fix (base bump) or documented exception → green → restore `allow_failure: true` default in
+   template (consumer keeps `false` only for the demo).
+4. Release templates **v1.2.0** tag + roll all 4 consumers minimally (or at least
+   python-order-service + note others pending).
+
+## Break-It (optional, Day-4 pattern)
+Introduce one CRITICAL via base-image downgrade in a feature branch → observe Trivy gate
+block → revert. Only if time permits; not required for lab closure.
+
+## Lab close-out checklist
+
+- [ ] Probes done + results logged (ghcr/quay/kaniko/trivy/tags)
+- [ ] v1.2.0 tagged in central-ci-templates, sanity CI green
+- [ ] python-order-service: image pushed, **digest captured** (Day 7 input)
+- [ ] Trivy scan ran, findings triaged (fixed OR ignore-with-ticket)
+- [ ] Kubescape scan ran, exception flow exercised
+- [ ] Gate flip RED → green demo noted (pipeline #)
+- [ ] README: Day-5 Lab ✅ + this file final state filled + committed + pushed
+- [ ] GitHub PAT revoke pending (sprint end)

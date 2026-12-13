@@ -1,15 +1,18 @@
-# Day 4: thin consumer — composes python/maven/go + gitleaks_gate + sonar_scan from central templates
+# Day 5: thin consumer — composes python/maven/go + gitleaks_gate + sonar_scan + kaniko + trivy + kubescape
 stages:
   - build
   - test
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
-    ref: v1.1.0
+    ref: v1.2.0
     file:
       - '/templates/python.yml'
       - '/templates/gitleaks.yml'
       - '/templates/sonarqube.yml'
+      - '/templates/kaniko-push.yml'
+      - '/templates/trivy.yml'
+      - '/templates/kubescape.yml'
 
 variables:
   # Project analysis token goes in GitLab CI/CD variable SONAR_TOKEN (masked+protected) — never in this file
