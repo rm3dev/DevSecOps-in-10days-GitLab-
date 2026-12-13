@@ -34,6 +34,7 @@ devsecops/
 | `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide (Vault server mode + JWT/OIDC + K8s RBAC; errata: Vault dev→server, intranet HTTP JWKS caveat, registry mirror :3050) |
 | `reading/Day-5-Reading.md` | Day 5 deep dive — container supply chain: Kaniko, Trivy, Kubescape (v1; errata 2026-12-12) |
 | `reading/Day-5-Reading-v2.md` | Day 5 deep dive — **upgraded** audio-style rewrite (companion to v1; errata 2026-12-12: repo-Dockerfile mismatch, Trivy image-name drift (aquasec vs aquasecurity), HTTP-registry `--insecure` for Trivy, quay.io egress unknown) |
+| `reading/Day-6-Reading.md` | Day 6 deep dive — Vault dev→server mode (Shamir/raft/KV-v2/policies), GitLab→Vault zero-trust JWT handshake (`jwt_validation_pubkeys` for HTTP issuer; `secrets: vault` NOT a CE feature), K8s RBAC least-privilege deployer (per-cluster SA, TokenRequest tokens, kubeconfig→Vault KV). Pins verified vs registries 2026-12-13 (vault:2.2.2, kind v0.33.0); `kubectl 1.37.4` exact patch unverified; CE has no native Vault integration |
 | `lab/README.md` | Day 1 Lab — step-by-step infra setup guide (intranet 3000-range ports) |
 | `lab/day-2/Day-2-Lab.md` | Day 2 Lab — groups/subgroups + first real pipelines runbook |
 | `lab/day-2/apps/python-order-service` | FastAPI orders microservice (pytest) + `.gitlab-ci.yml` + multi-stage Dockerfile |
@@ -59,7 +60,7 @@ devsecops/
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ✅ Done (central-ci-templates repo: python/maven/go templates + PIPELINE_CONTRACT.md + sanity CI; 4 apps as thin `include:project` consumers pinned to v1.0.0 tag; idempotent push scripts; Break-It Part D done 2026-12-12 — D1 external CI/CD config replaces repo config (`ee745be`), D2 stages-missing `#25`, D3 broken include `#27`) |
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ✅ Done (templates v1.1.0 in central-ci-templates: gitleaks_gate hard gate + sonar_scan report-only; 4 apps wired with masked SONAR_TOKEN; Break-It: gate FAILED → job exit 3 with SONAR_QUALITYGATE_WAIT=true; v1.1.0 tag) |
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ⏳ |
-| Day 6 — Vault JWT/OIDC + K8s RBAC | ⏳ | ⏳ |
+| Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1) | ⏳ |
 | Day 7 — Dev → Stage → Prod promotion | ⏳ | ⏳ |
 | Day 8 — OWASP ZAP (DAST) | ⏳ | ⏳ |
 | Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |

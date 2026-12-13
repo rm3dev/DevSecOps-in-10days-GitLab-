@@ -1,0 +1,2700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎧 DevSecOps Deep-Dive Study Guide — DAY 6</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 6 Guide </div>
+  <h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 6</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 6</h1>
+<blockquote>
+<p>Vault (dev → server mode, JWT/OIDC) + Kubernetes RBAC. Generated from <code>prompts/Day-6-Reading-Prompt.md</code>.</p>
+</blockquote>
+<p>Bhai, Day 6 ka focus hai: <strong>Vault ko dev-mode toy se real server-mode secret store banana</strong>, <strong>GitLab CE job se zero-trust JWT handshake karna</strong>, aur <strong>Kubernetes RBAC ko least-privilege deployer boundary tak laana</strong>.</p>
+<p>Day 1–5 repeat nahi kar raha. Bas jahan connection banta hai, wahan reference dunga.</p>
+<hr />
+<h1>⚠️ Pre-flight Errata / Corrections</h1>
+<p>Ye cheezein apne notes/compose mein fix kar lo, warna Day 6 lab mid-way fail karega:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Galat / stale</th>
+<th>Correct approach</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vault image</td>
+<td><code>hashicorp/vault:latest</code> + dev mode</td>
+<td>Pin specific version, e.g. <code>hashicorp/vault:2.2.2</code>; server mode use karo. <code>:latest</code> aur dev-mode both insecure/irreproducible.</td>
+</tr>
+<tr>
+<td>Vault dev mode</td>
+<td><code>dev-root-token</code>, in-memory, auto-unsealed</td>
+<td>Real secrets ke liye bilkul mat use karo. Dev mode persistence, audit, seal/unseal, key custody sab nahi deta.</td>
+</tr>
+<tr>
+<td>Registry mirror port</td>
+<td>stale example <code>5050</code></td>
+<td>Tumhara GitLab registry port <strong>3050</strong> hai. kind containerd mirror bhi <code>gitlab:3050</code> point karega.</td>
+</tr>
+<tr>
+<td>GitLab ↔ Vault native integration</td>
+<td>“toggle” assume karna</td>
+<td>GitLab CE mein native Vault UI/integration nahi hai. <code>secrets: vault</code> keyword paid/Premium-side feature hai. CE job ko manually <code>id_tokens</code> + Vault API/CLI use karna hoga. Verify on docs.</td>
+</tr>
+<tr>
+<td>Kubernetes SA tokens</td>
+<td>legacy Secret-mounted SA token</td>
+<td>Legacy tokens never-expire aur audience-bound nahi hote. <code>kubectl create token</code> / TokenRequest API use karo, bounded TTL + audience ke saath.</td>
+</tr>
+<tr>
+<td>3 kind clusters × 3 nodes on 16GB VM</td>
+<td>realistic nahi</td>
+<td>Lab mein 1 control-plane node per cluster se start karo; ideally pehle sirf <code>dev</code> cluster. 3×3 nodes GitLab+SonarQube+Vault+Runner ke saath 16GB pe tight/unsafe hai.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h1>📘 TOPIC 1 — Vault: From Dev Mode to Server Mode</h1>
+<h2>1.1 Dev mode vs Server mode — honestly kya farak hai?</h2>
+<p>Tumhara current compose likely kuch aisa kar raha hoga:</p>
+<pre><code class="language-yaml"># WRONG for real secrets
+services:
+  vault:
+    image: hashicorp/vault:latest
+    command: vault server -dev -dev-root-token-id=root
+</code></pre>
+<p>Ye <strong>dev mode</strong> hai.</p>
+<h3>Dev mode kya karta hai?</h3>
+<pre><code class="language-text">Vault dev mode
+├── in-memory storage
+├── starts unsealed
+├── fixed/known root token
+├── no persistent data
+├── no real audit device by default
+├── no unseal ceremony
+└── restart = sab kuch gaya
+</code></pre>
+<h3>Server mode kya karta hai?</h3>
+<pre><code class="language-text">Vault server mode
+├── persistent storage (file / integrated raft)
+├── starts SEALED
+├── requires operator init
+├── requires unseal keys (Shamir) or auto-unseal config
+├── root token generated once, should be revoked after setup
+├── audit devices configurable
+├── policies/auth/secrets real lifecycle
+└── restart = sealed, data persists
+</code></pre>
+<h3>Comparison table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Dev mode</th>
+<th>Server mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Storage</td>
+<td>In-memory</td>
+<td>Persistent: file / integrated raft / external backend</td>
+</tr>
+<tr>
+<td>Seal state</td>
+<td>Always unsealed</td>
+<td>Starts sealed</td>
+</tr>
+<tr>
+<td>Root token</td>
+<td>Known/fixed, e.g. <code>root</code></td>
+<td>Generated at init; revoke after setup</td>
+</tr>
+<tr>
+<td>Unseal keys</td>
+<td>Not meaningful</td>
+<td>Shamir key shares/threshold or auto-unseal</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>Not production-grade</td>
+<td>File/syslog/socket audit devices</td>
+</tr>
+<tr>
+<td>Persistence across restart</td>
+<td>❌ No</td>
+<td>✅ Yes</td>
+</tr>
+<tr>
+<td>Use case</td>
+<td>Local experiment</td>
+<td>Real secrets, CI handshake, kubeconfigs, app secrets</td>
+</tr>
+<tr>
+<td>Your Day 6 decision</td>
+<td>Replace it</td>
+<td>Migrate to server mode</td>
+</tr>
+</tbody>
+</table></div>
+<h3>“Real secret daalte hi kya break hota hai?”</h3>
+<p>Dev mode mein agar tum kubeconfig/app secret daaloge:</p>
+<pre><code class="language-text">Container restart
+   │
+   ▼
+In-memory storage wipe
+   │
+   ▼
+Secret gone
+   │
+   ▼
+Pipeline suddenly fails
+</code></pre>
+<p>Aur bura:</p>
+<ul>
+<li>koi unseal boundary nahi</li>
+<li>koi real audit trail nahi</li>
+<li>root token sabko pata</li>
+<li>storage encrypted/persisted nahi</li>
+<li>backup/DR nahi</li>
+<li>policy/auth lifecycle toy hai</li>
+</ul>
+<p>Isliye Day 6 ka first task: <strong>Vault ko server mode mein le jana</strong>.</p>
+<hr />
+<h2>1.2 Single-node Vault architecture for your lab</h2>
+<p>Tumhara lab:</p>
+<pre><code class="language-text">16GB VM
+├── GitLab CE
+├── GitLab Registry
+├── SonarQube CE + PostgreSQL
+├── GitLab Runner
+├── Vault
+└── future kind clusters
+</code></pre>
+<p>Vault ke liye practical single-node design:</p>
+<pre><code class="language-text">                    devsecops-net
+                         │
+        ┌────────────────┼────────────────┐
+        │                │                │
+   GitLab CE        SonarQube CE       Vault
+  gitlab:3000      sonarqube:3100     vault:3200
+        │                │                │
+        └────────────────┼────────────────┘
+                         │
+                  PostgreSQL / volumes
+</code></pre>
+<p>Inside Vault container:</p>
+<pre><code class="language-text">┌──────────────────────────────────────────────┐
+│ hashicorp/vault:2.2.2                        │
+│                                              │
+│  listener tcp :8200                          │
+│      │                                       │
+│      ├── API / UI                            │
+│      ├── auth/jwt                            │
+│      ├── secret KV v2 mount                  │
+│      └── audit file device                   │
+│                                              │
+│  storage &quot;raft&quot;                              │
+│      path=/vault/data                        │
+│      node_id=vault1                          │
+└──────────────────────────────────────────────┘
+</code></pre>
+<h3>Storage choice: file vs integrated raft</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Storage</th>
+<th>Pros</th>
+<th>Cons</th>
+<th>Lab verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>file</code></td>
+<td>Simple, local directory</td>
+<td>Snapshot/HA story weaker, manual backup more fragile</td>
+<td>Okay for tiny lab</td>
+</tr>
+<tr>
+<td><code>raft</code> integrated storage</td>
+<td>Built-in, snapshot support, future multi-node path, single-node bhi chalega</td>
+<td>Thoda config overhead</td>
+<td>✅ Recommended</td>
+</tr>
+<tr>
+<td>External DB/Consul</td>
+<td>HA options</td>
+<td>Extra dependency, RAM/ops cost</td>
+<td>❌ Not for 16GB shared VM</td>
+</tr>
+</tbody>
+</table></div>
+<p>Single-node pe bhi raft use karne ka reason:</p>
+<pre><code class="language-text">raft gives:
+  - consistent storage
+  - operator raft snapshot save/load
+  - cleaner upgrade/DR path
+  - future 3-node Vault if needed
+</code></pre>
+<p>Verify exact raft config keys on current Vault docs for pinned version.</p>
+<hr />
+<h2>1.3 docker-compose: dev → server mode</h2>
+<h3>Errata: pinned image</h3>
+<p>Use:</p>
+<pre><code class="language-yaml">image: hashicorp/vault:2.2.2
+</code></pre>
+<p>Reason:</p>
+<ul>
+<li><code>2.2.2</code> recent patch release as of Dec 2026.</li>
+<li>Phir bhi production mein upgrade se pehle release notes verify karo.</li>
+<li>Never <code>:latest</code>.</li>
+</ul>
+<h3>Compose example</h3>
+<pre><code class="language-yaml">services:
+  vault:
+    image: hashicorp/vault:2.2.2
+    container_name: vault
+    hostname: vault
+    restart: unless-stopped
+    networks:
+      - devsecops-net
+    ports:
+      - &quot;3200:8200&quot;
+    volumes:
+      - ./vault/config:/vault/config:ro
+      - ./vault/data:/vault/data
+      - ./vault/logs:/vault/logs
+    # If you enable mlock, add:
+    # cap_add:
+    #   - IPC_LOCK
+    # For lab simplicity, many people set disable_mlock=true instead.
+    # Trade-off documented below.
+
+networks:
+  devsecops-net:
+    external: true
+</code></pre>
+<h3><code>vault/config/vault.hcl</code></h3>
+<pre><code class="language-hcl">storage &quot;raft&quot; {
+  path    = &quot;/vault/data&quot;
+  node_id = &quot;vault1&quot;
+}
+
+listener &quot;tcp&quot; {
+  address     = &quot;0.0.0.0:8200&quot;
+  tls_disable = true
+}
+
+api_addr     = &quot;http://vault:8200&quot;
+cluster_addr = &quot;http://vault:8201&quot;
+
+ui = true
+
+# Lab trade-off:
+# disable_mlock = true avoids needing IPC_LOCK cap, but allows sensitive
+# memory to be swapped. For a stricter lab, remove this and add cap_add IPC_LOCK.
+disable_mlock = true
+</code></pre>
+<h3><code>tls_disable = true</code> — kab acceptable hai?</h3>
+<p>Tumhara network:</p>
+<pre><code class="language-text">Intranet-only
+devsecops-net
+no public exposure
+</code></pre>
+<p>Lab ke liye HTTP Vault acceptable ho sakta hai, but boundary samjho:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>HTTP Vault okay?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Single trusted VM, private Docker network, no public route</td>
+<td>Lab-only, documented risk</td>
+</tr>
+<tr>
+<td>Second trust boundary appears (different host, VM network, users crossing zones)</td>
+<td>TLS mandatory</td>
+</tr>
+<tr>
+<td>Internet-facing / multi-team / compliance</td>
+<td>TLS mandatory</td>
+</tr>
+<tr>
+<td>Vault token/kubeconfig/app secrets real production</td>
+<td>TLS mandatory</td>
+</tr>
+</tbody>
+</table></div>
+<p>Moment jo TLS mandatory banata hai:</p>
+<pre><code class="language-text">Vault ab “my laptop/container lab” nahi,
+“multiple systems/trust zones ka secret source” ban gaya.
+</code></pre>
+<h3><code>disable_mlock</code> vs <code>IPC_LOCK</code></h3>
+<p>Vault memory locking karta hai taaki sensitive data swap pe na jaye.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Behavior</th>
+<th>Docker requirement</th>
+<th>Lab recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>disable_mlock = true</code></td>
+<td>Vault mlock syscall skip karta hai</td>
+<td>None</td>
+<td>Simplest, but weaker memory protection</td>
+</tr>
+<tr>
+<td>mlock enabled</td>
+<td>Vault tries to lock memory</td>
+<td><code>cap_add: [IPC_LOCK]</code></td>
+<td>Better, but compose/VM permissions handle karo</td>
+</tr>
+</tbody>
+</table></div>
+<p>Verify exact behavior on Vault docs for pinned version.</p>
+<p>For Day 6 lab:</p>
+<pre><code class="language-text">Start with disable_mlock=true to avoid IPC_LOCK complexity.
+Document it as lab-only compromise.
+Later harden with IPC_LOCK if needed.
+</code></pre>
+<hr />
+<h2>1.4 Shamir unseal + <code>vault operator init</code> walkthrough</h2>
+<p>Vault server pehle baar start karne par:</p>
+<pre><code class="language-text">Vault is sealed
+Vault is not initialized
+</code></pre>
+<h3>Init</h3>
+<pre><code class="language-bash">export VAULT_ADDR=http://localhost:3200
+export VAULT_TOKEN=   # unset, don't assume dev root token
+
+vault operator init -key-shares=5 -key-threshold=3
+</code></pre>
+<p>Output concept:</p>
+<pre><code class="language-text">Unseal Key 1: xxxx
+Unseal Key 2: xxxx
+Unseal Key 3: xxxx
+Unseal Key 4: xxxx
+Unseal Key 5: xxxx
+
+Initial Root Token: hvs.xxxxx
+</code></pre>
+<h3>Shamir custody model</h3>
+<pre><code class="language-text">Master key
+   │
+   ├── Shamir split into 5 shares
+   │
+   └── Any 3 shares can reconstruct
+</code></pre>
+<p>Recommended distribution for real team:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Share</th>
+<th>Custody</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Platform lead, offline</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Security lead, offline</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Ops lead, offline</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Backup vault/secret manager</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Legal/escrow or secondary offline storage</td>
+</tr>
+</tbody>
+</table></div>
+<p>Lab mein:</p>
+<pre><code class="language-text">3 shares enough, 5 total for realism.
+Unseal keys ko Git/CI variables/chat mein mat daalo.
+</code></pre>
+<h3>Unseal</h3>
+<pre><code class="language-bash">vault operator unseal &lt;key1&gt;
+vault operator unseal &lt;key2&gt;
+vault operator unseal &lt;key3&gt;
+
+vault status
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">Sealed: false
+Initialized: true
+Version: 2.2.2
+</code></pre>
+<h3>Root token: the step everyone skips and regrets</h3>
+<p>Initial root token unrestricted access deta hai.</p>
+<p>Correct flow:</p>
+<pre><code class="language-text">1. init
+2. unseal
+3. login with root token
+4. create auth/policies/KV/bootstrap secrets
+5. revoke root token
+6. daily operations me root token use mat karo
+</code></pre>
+<p>Commands:</p>
+<pre><code class="language-bash">vault login hvs.xxxxxx
+# do setup
+vault token revoke hvs.xxxxxx
+</code></pre>
+<p>Agar root token lose ho gaya aur emergency chahiye:</p>
+<pre><code class="language-text">vault operator generate-root
+</code></pre>
+<p>Ye unseal keys maangta hai. Root token ko routine admin token mat banao.</p>
+<hr />
+<h2>1.5 KV v2 deep dive</h2>
+<h3>Mount</h3>
+<p>Naye Vault mein KV v2 often <code>secret/</code> pe default enabled hota hai, but verify:</p>
+<pre><code class="language-bash">vault secrets list
+</code></pre>
+<p>Agar nahi hai:</p>
+<pre><code class="language-bash">vault secrets enable -path=secret kv-v2
+</code></pre>
+<h3>KV v2 path model</h3>
+<p>API level pe KV v2 paths aise hote hain:</p>
+<pre><code class="language-text">secret/data/&lt;path&gt;       # actual secret data
+secret/metadata/&lt;path&gt;   # metadata, versions, delete/undelete/destroy operations
+secret/delete/&lt;path&gt;     # soft delete version(s)
+secret/undelete/&lt;path&gt;   # undelete version(s)
+secret/destroy/&lt;path&gt;    # permanently destroy version(s)
+</code></pre>
+<p>CLI <code>vault kv</code> ye prefixes abstract karta hai:</p>
+<pre><code class="language-bash">vault kv put secret/ci/kubeconfig/dev kubeconfig=@kubeconfig.yaml
+vault kv get secret/ci/kubeconfig/dev
+vault kv get -format=json secret/ci/kubeconfig/dev
+</code></pre>
+<p>But policy ko real API paths chahiye:</p>
+<pre><code class="language-hcl">path &quot;secret/data/ci/kubeconfig/*&quot; {
+  capabilities = [&quot;read&quot;]
+}
+</code></pre>
+<h3>KV v2 vs generic/KV v1</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>KV v1</th>
+<th>KV v2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Versioning</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Soft delete</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Undelete</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Destroy specific version</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>Limited</td>
+<td>Richer</td>
+</tr>
+<tr>
+<td>Policy path complexity</td>
+<td>Simpler</td>
+<td><code>data/</code> and <code>metadata/</code> prefixes</td>
+</tr>
+<tr>
+<td>Recommended</td>
+<td>Legacy only</td>
+<td>✅ Yes</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Versioning + soft delete semantics</h3>
+<pre><code class="language-text">Write v1
+Write v2
+Delete
+   │
+   ▼
+Soft delete: latest version marked deleted
+Data still exists until destroy
+Undelete possible
+</code></pre>
+<p>Permanent removal:</p>
+<pre><code class="language-bash">vault kv metadata get secret/ci/kubeconfig/dev
+vault kv delete -versions=2 secret/ci/kubeconfig/dev
+vault kv destroy -versions=2 secret/ci/kubeconfig/dev
+</code></pre>
+<p>Exact flags/version semantics verify on docs for pinned Vault version.</p>
+<h3><code>vault kv get -format=json</code> vs raw API</h3>
+<p>KV v2 JSON output nested hota hai:</p>
+<pre><code class="language-json">{
+  &quot;request_id&quot;: &quot;...&quot;,
+  &quot;data&quot;: {
+    &quot;data&quot;: {
+      &quot;kubeconfig&quot;: &quot;apiVersion: v1...&quot;
+    },
+    &quot;metadata&quot;: {
+      &quot;version&quot;: 3
+    }
+  }
+}
+</code></pre>
+<p>Isliye:</p>
+<pre><code class="language-bash">jq -r '.data.data.kubeconfig'
+</code></pre>
+<p>CLI <code>-field=kubeconfig</code> ise hide karta hai:</p>
+<pre><code class="language-bash">vault kv get -field=kubeconfig secret/ci/kubeconfig/dev
+</code></pre>
+<h3>The <code>data/</code> vs <code>metadata/</code> policy trap</h3>
+<p>Everyone hits this:</p>
+<pre><code class="language-hcl"># WRONG for KV v2 read
+path &quot;secret/ci/kubeconfig/dev&quot; {
+  capabilities = [&quot;read&quot;]
+}
+</code></pre>
+<p>Correct:</p>
+<pre><code class="language-hcl">path &quot;secret/data/ci/kubeconfig/dev&quot; {
+  capabilities = [&quot;read&quot;]
+}
+</code></pre>
+<p>List chahiye to:</p>
+<pre><code class="language-hcl">path &quot;secret/metadata/ci/kubeconfig/&quot; {
+  capabilities = [&quot;list&quot;]
+}
+</code></pre>
+<p>Delete/undelete/destroy ke liye extra paths:</p>
+<pre><code class="language-hcl">path &quot;secret/delete/ci/kubeconfig/*&quot; {
+  capabilities = [&quot;update&quot;]
+}
+
+path &quot;secret/undelete/ci/kubeconfig/*&quot; {
+  capabilities = [&quot;update&quot;]
+}
+
+path &quot;secret/destroy/ci/kubeconfig/*&quot; {
+  capabilities = [&quot;update&quot;]
+}
+</code></pre>
+<p>Verify exact capability mapping on docs; Vault versions ne patch/delete capabilities bhi introduce kiye hain.</p>
+<hr />
+<h2>1.6 Policies: path-based ACL</h2>
+<p>Vault policy model:</p>
+<pre><code class="language-text">Token
+  └── policies
+        └── path permissions
+              └── capabilities
+</code></pre>
+<p>Deny-by-default:</p>
+<pre><code class="language-text">Jo path policy mein nahi, wo allowed nahi.
+</code></pre>
+<h3>Example: CI deploy policy</h3>
+<pre><code class="language-hcl"># policies/ci-deploy-dev.hcl
+
+# Read kubeconfig for dev cluster
+path &quot;secret/data/ci/kubeconfig/dev&quot; {
+  capabilities = [&quot;read&quot;]
+}
+
+# Optional: list kubeconfigs under ci/kubeconfig
+path &quot;secret/metadata/ci/kubeconfig/&quot; {
+  capabilities = [&quot;list&quot;]
+}
+
+# Self introspection for debugging
+path &quot;auth/token/lookup-self&quot; {
+  capabilities = [&quot;read&quot;]
+}
+
+path &quot;auth/token/renew-self&quot; {
+  capabilities = [&quot;update&quot;]
+}
+
+path &quot;auth/token/revoke-self&quot; {
+  capabilities = [&quot;update&quot;]
+}
+</code></pre>
+<h3>Capabilities table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>create</code></td>
+<td>Non-existing resource banao</td>
+</tr>
+<tr>
+<td><code>read</code></td>
+<td>Read/list? Read alag, list alag</td>
+</tr>
+<tr>
+<td><code>update</code></td>
+<td>Existing resource update</td>
+</tr>
+<tr>
+<td><code>patch</code></td>
+<td>Partial update, if supported/version-specific</td>
+</tr>
+<tr>
+<td><code>delete</code></td>
+<td>Delete</td>
+</tr>
+<tr>
+<td><code>list</code></td>
+<td>List directory/path</td>
+</tr>
+<tr>
+<td><code>sudo</code></td>
+<td>Privileged operations</td>
+</tr>
+<tr>
+<td><code>deny</code></td>
+<td>Explicit deny; semantics verify on docs</td>
+</tr>
+</tbody>
+</table></div>
+<p>For CI deployer:</p>
+<pre><code class="language-text">read + list mostly
+no sudo
+no delete unless required
+no create/update on secret data unless app bootstrap needs it
+</code></pre>
+<h3>Policy testing</h3>
+<pre><code class="language-bash">vault policy write ci-deploy-dev policies/ci-deploy-dev.hcl
+vault policy read ci-deploy-dev
+</code></pre>
+<p>Token capabilities:</p>
+<pre><code class="language-bash">vault token capabilities &lt;token&gt; secret/data/ci/kubeconfig/dev
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">read
+</code></pre>
+<p>Negative test:</p>
+<pre><code class="language-bash">vault token capabilities &lt;token&gt; secret/data/ci/kubeconfig/prod
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">denied / empty
+</code></pre>
+<h3>Naming convention</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin-emergency</code></td>
+<td>Break-glass, rarely used</td>
+</tr>
+<tr>
+<td><code>ci-deploy-dev</code></td>
+<td>GitLab CI dev deployer</td>
+</tr>
+<tr>
+<td><code>ci-deploy-stage</code></td>
+<td>Stage deployer</td>
+</tr>
+<tr>
+<td><code>ci-deploy-prod</code></td>
+<td>Prod deployer, stricter</td>
+</tr>
+<tr>
+<td><code>app-runtime-dev</code></td>
+<td>App pods reading runtime secrets, Day 9</td>
+</tr>
+<tr>
+<td><code>backup-operator</code></td>
+<td>Snapshot/DR operator</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1.7 Auth methods: decision matrix for your context</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Auth method</th>
+<th>Use case</th>
+<th>Your Day 6 verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JWT/OIDC</td>
+<td>GitLab CI id_tokens, external workload identity</td>
+<td>✅ Primary for CI</td>
+</tr>
+<tr>
+<td>AppRole</td>
+<td>Machines/services without OIDC, legacy runners, bastion scripts</td>
+<td>✅ Secondary/bootstrap</td>
+</tr>
+<tr>
+<td>Kubernetes auth</td>
+<td>Pods inside cluster reading Vault</td>
+<td>⏳ Day 9 adjacency</td>
+</tr>
+<tr>
+<td>userpass</td>
+<td>Humans/static password</td>
+<td>❌ CI ke liye reject</td>
+</tr>
+<tr>
+<td>cert</td>
+<td>mTLS client cert</td>
+<td>❌ CI ke liye overkill unless PKI story exists</td>
+</tr>
+<tr>
+<td>token</td>
+<td>Direct root/service token</td>
+<td>❌ Static secret smell; only bootstrap/emergency</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Why not userpass/cert for CI?</h3>
+<pre><code class="language-text">userpass:
+  static password
+  rotation pain
+  no pipeline context claims
+
+cert:
+  mTLS client cert management
+  good for machines, but Day 6 goal is GitLab job identity
+</code></pre>
+<p>JWT/OIDC naturally carries:</p>
+<pre><code class="language-text">project_path
+ref
+ref_type
+ref_protected
+job_id
+pipeline_id
+user claims
+</code></pre>
+<p>Ye least-privilege role binding ke liye gold hai.</p>
+<hr />
+<h2>1.8 Tokens &amp; lifecycle</h2>
+<h3>Token types</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TTL</td>
+<td>Token kitni der valid hai</td>
+</tr>
+<tr>
+<td>Max TTL</td>
+<td>Renewal ke baad bhi maximum lifetime</td>
+</tr>
+<tr>
+<td>Renewable</td>
+<td>Token extend ho sakta hai</td>
+</tr>
+<tr>
+<td>Non-renewable</td>
+<td>Expire hone par khatam</td>
+</tr>
+<tr>
+<td>Orphan token</td>
+<td>Parent revoke se not affected</td>
+</tr>
+<tr>
+<td>Child token</td>
+<td>Parent revoke se revoke ho sakta hai</td>
+</tr>
+<tr>
+<td>Accessor</td>
+<td>Token ka stable identifier, audit/revoke ke liye, token value nahi</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Useful commands</h3>
+<pre><code class="language-bash">vault token lookup
+vault token renew
+vault token revoke -accessor &lt;accessor&gt;
+vault lease revoke &lt;lease-id&gt;
+</code></pre>
+<p>CI job ke liye ideal:</p>
+<pre><code class="language-text">short TTL
+non-renewable or limited renewal
+policy scoped
+auto-expire after job
+</code></pre>
+<p>Example role TTL:</p>
+<pre><code class="language-text">ttl = 15m
+max_ttl = 15m
+</code></pre>
+<p>Deploy job 5 min mein khatam hona chahiye. Agar 15 min se zyada chahiye, job design review karo.</p>
+<h3>Audit device</h3>
+<p>Enable file audit:</p>
+<pre><code class="language-bash">vault audit enable file file_path=/vault/logs/audit.log
+</code></pre>
+<p>Audit log captures:</p>
+<pre><code class="language-text">API requests
+responses
+token accessor
+path
+operation
+policy/entity info depending config
+timestamps
+</code></pre>
+<p>Important:</p>
+<ul>
+<li>Vault by default sensitive string values ko HMAC-SHA256 se hash karta hai audit log mein.</li>
+<li>Token value raw audit mein nahi hoti by default.</li>
+<li>Accessor se revoke/trace kiya ja sakta hai.</li>
+<li>File audit single VM pe tamper-proof nahi hai.</li>
+<li>Audit log disk full ho sakta hai; dedicated volume/rotation plan rakho.</li>
+<li>Audit device failure behavior version/config-dependent hai; verify on docs.</li>
+</ul>
+<p>Lab runbook:</p>
+<pre><code class="language-bash">tail -f /vault/logs/audit.log | jq .
+</code></pre>
+<hr />
+<h2>1.9 Operational reality: unseal, DR, 3 a.m. sealed Vault</h2>
+<h3>Auto-unseal?</h3>
+<p>Auto-unseal external KMS/HSM seal config maangta hai. Tumhara lab intranet VM hai; Day 6 scope mein manual Shamir unseal hi rakho. Verify edition/feature support on docs if later automate karna ho.</p>
+<h3>DR / backup</h3>
+<p>Raft snapshot:</p>
+<pre><code class="language-bash">vault operator raft snapshot save /backup/vault-$(date +%F).snap
+</code></pre>
+<p>Restore:</p>
+<pre><code class="language-bash">vault operator raft snapshot load /backup/vault-2026-12-14.snap
+</code></pre>
+<p>Snapshot se pehle:</p>
+<pre><code class="language-text">- Vault unsealed hona chahiye
+- snapshot file ko encrypted/offline store karo
+- restore drill karo, otherwise backup fictional hai
+</code></pre>
+<h3>3 a.m. sealed Vault runbook</h3>
+<pre><code class="language-text">1. Check: vault status
+2. If sealed: collect 3 authorized unseal key holders
+3. vault operator unseal x3
+4. vault status confirm unsealed
+5. Check audit log for unexpected auth failures
+6. If root token lost but emergency needed: vault operator generate-root
+7. Post-incident: why sealed? restart? crash? host maintenance?
+</code></pre>
+<p>One-liner:</p>
+<blockquote>
+<p>Sealed Vault = locked safe. Unseal keys = custody ceremony. Root token = emergency key, not daily driver.</p>
+</blockquote>
+<hr />
+<h2>1.10 Migration plan: dev → server</h2>
+<h3>What actually moves?</h3>
+<p>Agar dev mode mein koi real secret nahi tha:</p>
+<pre><code class="language-text">Nothing secret moves.
+You are not migrating data; you are replacing a toy with a real system.
+</code></pre>
+<p>Agar dev mode mein galti se kuch daala tha:</p>
+<pre><code class="language-text">Treat it as leaked/ephemeral.
+Rotate/recreate in server mode.
+</code></pre>
+<h3>Config diff</h3>
+<pre><code class="language-diff">- image: hashicorp/vault:latest
+- command: vault server -dev -dev-root-token-id=root
++ image: hashicorp/vault:2.2.2
++ volumes:
++   - ./vault/config:/vault/config:ro
++   - ./vault/data:/vault/data
++   - ./vault/logs:/vault/logs
+</code></pre>
+<h3>Verification gates</h3>
+<pre><code class="language-bash">vault status
+# initialized=true, sealed=false after unseal
+
+vault secrets list
+# secret/ kv-v2 visible
+
+vault policy list
+# ci-deploy-dev visible
+
+vault kv put secret/test/foo value=bar
+vault kv get secret/test/foo
+vault kv delete secret/test/foo
+
+vault audit list
+# file device enabled
+</code></pre>
+<hr />
+<h2>✅ Topic 1 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Dev mode in-memory, unsealed, fixed root token — real secrets ke liye invalid.</li>
+<li>Server mode starts sealed; init + unseal ceremony mandatory.</li>
+<li>Shamir 5-of-3 style custody: unseal keys distributed, root token revoked after setup.</li>
+<li>KV v2 policy paths me <code>data/</code> aur <code>metadata/</code> prefix trap common hai.</li>
+<li>Raft integrated storage single-node lab ke liye bhi better DR/snapshot story deta hai.</li>
+<li><code>tls_disable=true</code> sirf trusted lab boundary; second trust boundary = TLS mandatory.</li>
+<li>Audit device file log useful hai, but single VM pe tamper-proof nahi; HMAC default redaction hai.</li>
+<li>Auto-unseal out of scope for Day 6; manual unseal runbook rakho.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Vault dev mode production mein kyun nahi chahiye?</strong><br />
+In-memory storage, fixed root token, no real seal/unseal, no persistence, weak audit story.</p>
+<p><strong>Q2. Root token init ke baad kya karna chahiye?</strong><br />
+Initial setup ke liye use karo, phir revoke karo. Emergency ke liye generate-root ceremony hai.</p>
+<p><strong>Q3. KV v2 policy mein <code>secret/foo</code> kyun fail hota hai?</strong><br />
+KV v2 API paths <code>secret/data/foo</code> aur <code>secret/metadata/foo</code> use karte hain.</p>
+<p><strong>Q4. Single-node Vault mein raft ka kya fayda?</strong><br />
+Built-in persistent storage, snapshot DR, future multi-node path.</p>
+<p><strong>Q5. <code>disable_mlock=true</code> ka trade-off?</strong><br />
+Docker/IPC_LOCK complexity kam, but sensitive memory swap ho sakta hai. Lab-only compromise.</p>
+<hr />
+<h1>📘 TOPIC 2 — GitLab CI → Vault Zero-Trust Handshake (JWT/OIDC)</h1>
+<h2>2.1 Why JWT beats static Vault tokens</h2>
+<p>Threat model:</p>
+<pre><code class="language-text">Static VAULT_TOKEN in GitLab CI variable:
+  - lives until rotated
+  - visible to anyone with variable access/job debug
+  - not bound to pipeline context
+  - reusable if leaked
+  - blast radius = token policies
+
+GitLab id_token:
+  - minted per job
+  - short-lived
+  - audience-bound
+  - signed by GitLab
+  - claims describe project/ref/protected/job
+  - Vault exchanges it for short-lived Vault token
+</code></pre>
+<h3>Comparison</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Static VAULT_TOKEN</th>
+<th>GitLab id_token → Vault JWT auth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lifetime</td>
+<td>Long</td>
+<td>Job lifetime / minutes</td>
+</tr>
+<tr>
+<td>Audience</td>
+<td>None</td>
+<td><code>aud</code> claim</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Token value</td>
+<td>GitLab job identity</td>
+</tr>
+<tr>
+<td>Context</td>
+<td>None</td>
+<td>project_path, ref, ref_protected, job_id</td>
+</tr>
+<tr>
+<td>Leakage blast radius</td>
+<td>High</td>
+<td>Lower, short-lived</td>
+</tr>
+<tr>
+<td>Rotation</td>
+<td>Manual</td>
+<td>Automatic per job</td>
+</tr>
+<tr>
+<td>Audit correlation</td>
+<td>Weak</td>
+<td>Strong if claims mapped</td>
+</tr>
+<tr>
+<td>CE compatibility</td>
+<td>Works but smelly</td>
+<td><code>id_tokens</code> available; manual Vault calls</td>
+</tr>
+</tbody>
+</table></div>
+<p>Principle:</p>
+<blockquote>
+<p>No static secrets in GitLab CI variables for Vault. Use job identity.</p>
+</blockquote>
+<hr />
+<h2>2.2 GitLab CE reality: <code>id_tokens</code> yes, <code>secrets: vault</code> no</h2>
+<p>Important tier distinction:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>GitLab CE / Free</th>
+<th>Paid tiers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id_tokens:</code> keyword</td>
+<td>Available, verify exact version docs</td>
+<td>Available</td>
+</tr>
+<tr>
+<td>Native <code>secrets: vault</code> declarative integration</td>
+<td>Not assumed / paid-side</td>
+<td>Premium/Ultimate</td>
+</tr>
+<tr>
+<td>Vault UI toggle</td>
+<td>❌ No native CE magic</td>
+<td>Don’t claim</td>
+</tr>
+<tr>
+<td>Manual Vault API/CLI from job</td>
+<td>✅ Works</td>
+<td>Works</td>
+</tr>
+</tbody>
+</table></div>
+<p>CE job pattern:</p>
+<pre><code class="language-yaml">deploy-dev:
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: &quot;http://vault:3200&quot;
+  script:
+    - # manually call Vault JWT login
+</code></pre>
+<p><code>CI_JOB_JWT</code>, <code>CI_JOB_JWT_V1</code>, <code>CI_JOB_JWT_V2</code> deprecated/removed in newer GitLab. Use <code>id_tokens</code>. Verify your GitLab version docs.</p>
+<hr />
+<h2>2.3 GitLab ID token claims anatomy</h2>
+<p>Decoded token ka conceptual shape:</p>
+<pre><code class="language-json">{
+  &quot;iss&quot;: &quot;http://gitlab:3000&quot;,
+  &quot;aud&quot;: &quot;http://vault:3200&quot;,
+  &quot;sub&quot;: &quot;project_path:devsecops-platform/project-alpha/python-order-service:ref_type:branch:ref:main&quot;,
+  &quot;iat&quot;: 1796000000,
+  &quot;exp&quot;: 1796000120,
+  &quot;nbf&quot;: 1796000000
+}
+</code></pre>
+<p>Additional claims may include:</p>
+<pre><code class="language-text">project_path
+project_id
+namespace_id
+ref
+ref_type
+ref_protected
+environment
+environment_protected
+deployment_tier
+job_id
+pipeline_id
+user_id
+user_email? (depends config/version)
+</code></pre>
+<p>Exact top-level claim set version-dependent hai. <strong>Decode a real token and verify on docs.</strong></p>
+<h3>Default <code>sub</code></h3>
+<p>GitLab default <code>sub</code> often:</p>
+<pre><code class="language-text">project_path:{group}/{project}:ref_type:{type}:ref:{branch_name}
+</code></pre>
+<p><code>sub</code> mein additional fields jaise <code>ref_protected</code> include ho sakte hain depending job/context. Verify.</p>
+<h3>Least-privilege claims to bound</h3>
+<p>For deploy jobs:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Why bound</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>project_path</code></td>
+<td>Sirf authorized repo</td>
+</tr>
+<tr>
+<td><code>ref</code></td>
+<td>Sirf <code>main</code>/release tag</td>
+</tr>
+<tr>
+<td><code>ref_type</code></td>
+<td>branch/tag distinction</td>
+</tr>
+<tr>
+<td><code>ref_protected</code></td>
+<td>Prod secrets sirf protected refs pe</td>
+</tr>
+<tr>
+<td><code>environment</code> / <code>deployment_tier</code></td>
+<td>If used and available</td>
+</tr>
+<tr>
+<td><code>aud</code></td>
+<td>Vault-specific audience</td>
+</tr>
+<tr>
+<td><code>iss</code></td>
+<td>GitLab instance trust</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2.4 THE Day-6 trap: intranet HTTP GitLab + Vault JWT validation</h2>
+<p>Tumhari GitLab:</p>
+<pre><code class="language-text">http://gitlab:3000
+</code></pre>
+<p>Vault JWT/OIDC auth ko GitLab ke signing keys chahiye. Options:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Config key</th>
+<th>Works over HTTP?</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local public key PEM</td>
+<td><code>jwt_validation_pubkeys</code></td>
+<td>✅ Best for HTTP lab</td>
+<td>Vault does not fetch JWKS at runtime</td>
+</tr>
+<tr>
+<td>JWKS URL</td>
+<td><code>jwks_url</code> + optional <code>jwks_ca_pem</code></td>
+<td>⚠️ Usually assumes HTTPS/TLS validation</td>
+<td>Verify exact behavior on docs</td>
+</tr>
+<tr>
+<td>OIDC discovery</td>
+<td><code>oidc_discovery_url</code> + optional <code>oidc_discovery_ca_pem</code></td>
+<td>⚠️ Usually assumes HTTPS/TLS</td>
+<td>Full discovery, more moving parts</td>
+</tr>
+<tr>
+<td>Move GitLab to HTTPS</td>
+<td>reverse proxy/TLS</td>
+<td>✅ Long-term clean</td>
+<td>Best production story</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Honest explanation</h3>
+<p>Standard OIDC/JWKS discovery ko often TLS pe assume kiya jata hai. Agar tum <code>http://gitlab:3000</code> pe <code>oidc_discovery_url</code> ya <code>jwks_url</code> use karne ki koshish karo, TLS/validation errors aa sakte hain. Exact Vault behavior pinned version pe depend karta hai — <strong>verify on docs</strong>.</p>
+<p>Lab ke liye safest:</p>
+<pre><code class="language-text">jwt_validation_pubkeys with GitLab public key PEM
+</code></pre>
+<p>Isse Vault runtime pe GitLab JWKS endpoint fetch nahi karta. Signature locally verify hoti hai.</p>
+<h3>How to get the public key?</h3>
+<p>Options:</p>
+<ol>
+<li>GitLab admin se public signing key export karo. Verify exact procedure on GitLab docs.</li>
+<li>Agar GitLab JWKS endpoint reachable hai and you trust the transport, fetch JWKS manually from admin shell and convert JWK to PEM. Endpoint name/version verify karo: older <code>/-/jwks</code>, newer <code>/oauth/discovery/keys</code> — exact CI ID token endpoint for your GitLab version verify on docs.</li>
+<li>Private key kabhi Vault config mein mat daalo. Sirf public key.</li>
+</ol>
+<h3>Vault config examples</h3>
+<h4>Option A: HTTP lab, local PEM</h4>
+<pre><code class="language-bash">vault auth enable jwt
+
+vault write auth/jwt/config \
+  bound_issuer=&quot;http://gitlab:3000&quot; \
+  jwt_validation_pubkeys=@/vault/config/gitlab-public.pem
+</code></pre>
+<p><code>bound_issuer</code> exact GitLab <code>iss</code> claim se match karna chahiye. Agar GitLab custom issuer use karta hai, wahi value lo. Verify.</p>
+<h4>Option B: HTTPS with internal CA, OIDC discovery</h4>
+<pre><code class="language-bash">vault write auth/jwt/config \
+  bound_issuer=&quot;https://gitlab.example.internal&quot; \
+  oidc_discovery_url=&quot;https://gitlab.example.internal&quot; \
+  oidc_discovery_ca_pem=@/vault/config/internal-ca.pem
+</code></pre>
+<h4>Option C: HTTPS JWKS URL</h4>
+<pre><code class="language-bash">vault write auth/jwt/config \
+  bound_issuer=&quot;https://gitlab.example.internal&quot; \
+  jwks_url=&quot;https://gitlab.example.internal/oauth/discovery/keys&quot; \
+  jwks_ca_pem=@/vault/config/internal-ca.pem
+</code></pre>
+<p>Exact endpoint aur key names verify on docs.</p>
+<hr />
+<h2>2.5 Vault JWT role design</h2>
+<p>Role = “kis JWT ko kis policy/ttl se Vault token do”.</p>
+<h3>Example role for dev deploy</h3>
+<pre><code class="language-bash">vault write auth/jwt/role/ci-gitlab-dev \
+  role_type=jwt \
+  user_claim=sub \
+  bound_audiences=&quot;http://vault:3200&quot; \
+  bound_subject=&quot;project_path:devsecops-platform/project-alpha/python-order-service:ref_type:branch:ref:main&quot; \
+  token_policies=&quot;ci-deploy-dev&quot; \
+  ttl=&quot;15m&quot; \
+  max_ttl=&quot;15m&quot;
+</code></pre>
+<p>But <code>bound_subject</code> exact string token ke <code>sub</code> claim pe depend karta hai. Pehle decode karo.</p>
+<h3>Using bound_claims</h3>
+<p>Agar GitLab top-level claims expose karta hai:</p>
+<pre><code class="language-bash">vault write auth/jwt/role/ci-gitlab-dev \
+  role_type=jwt \
+  user_claim=sub \
+  bound_audiences=&quot;http://vault:3200&quot; \
+  bound_claims='{&quot;project_path&quot;:&quot;devsecops-platform/project-alpha/python-order-service&quot;,&quot;ref&quot;:&quot;main&quot;,&quot;ref_type&quot;:&quot;branch&quot;,&quot;ref_protected&quot;:&quot;true&quot;}' \
+  token_policies=&quot;ci-deploy-dev&quot; \
+  ttl=&quot;15m&quot; \
+  max_ttl=&quot;15m&quot;
+</code></pre>
+<p>Exact claim names aur <code>bound_claims_type</code> behavior verify on docs. Some setups need glob/string/JSON pointer semantics.</p>
+<h3>Claim mappings</h3>
+<pre><code class="language-bash">claim_mappings='{&quot;job_id&quot;:&quot;gitlab_job_id&quot;,&quot;pipeline_id&quot;:&quot;gitlab_pipeline_id&quot;,&quot;project_path&quot;:&quot;gitlab_project_path&quot;}'
+</code></pre>
+<p>Ye claims ko token metadata mein copy karta hai, audit/debug ke liye useful. Verify exact syntax.</p>
+<hr />
+<h2>2.6 Full handshake sequence</h2>
+<pre><code class="language-text">GitLab Runner Job
+      │
+      │ 1. job declares id_tokens:
+      │    VAULT_ID_TOKEN.aud = http://vault:3200
+      ▼
+GitLab Server
+      │
+      │ 2. mints signed JWT (iss=http://gitlab:3000, aud, sub, claims, exp)
+      ▼
+Job container
+      │
+      │ 3. POST /v1/auth/jwt/login
+      │    { jwt: VAULT_ID_TOKEN, role: ci-gitlab-dev }
+      ▼
+Vault
+      │
+      │ 4. validate signature using jwt_validation_pubkeys/JWKS
+      │    validate iss, aud, bound_subject/bound_claims
+      │ 5. issue short-lived Vault token with policy ci-deploy-dev
+      ▼
+Job container
+      │
+      │ 6. read secret/ci/kubeconfig/dev
+      │ 7. write kubeconfig to 0600 temp file
+      │ 8. kubectl --kubeconfig ... apply/dry-run
+      │ 9. revoke/delete token/kubeconfig
+      ▼
+Done
+</code></pre>
+<hr />
+<h2>2.7 Failure modes in the wild</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Audience mismatch</td>
+<td>Vault: invalid audience / role not found</td>
+<td>Job <code>aud</code> != role <code>bound_audiences</code></td>
+<td>Same string use karo, e.g. <code>http://vault:3200</code></td>
+</tr>
+<tr>
+<td>Issuer mismatch</td>
+<td>Vault: invalid issuer</td>
+<td><code>bound_issuer</code> != token <code>iss</code></td>
+<td>Decode token; set exact <code>iss</code></td>
+</tr>
+<tr>
+<td>Protected ref missing</td>
+<td>Prod role denies</td>
+<td><code>ref_protected=false</code> on feature branch</td>
+<td>Run prod deploy only on protected main/tag</td>
+</tr>
+<tr>
+<td>Clock skew</td>
+<td>JWT exp/nbf validation fails</td>
+<td>VM/container time drift</td>
+<td>NTP/chrony sync</td>
+</tr>
+<tr>
+<td>JWKS rotation</td>
+<td>Mid-job auth fails</td>
+<td>Runtime JWKS fetch + key rotation</td>
+<td>Use local PEM or reliable JWKS cache; verify docs</td>
+</tr>
+<tr>
+<td>Vault sealed</td>
+<td>Login fails 503/permission</td>
+<td>Vault not unsealed</td>
+<td>Unseal runbook</td>
+</tr>
+<tr>
+<td>Bound claims typo</td>
+<td>“claim not found” vs “no match”</td>
+<td>Claim name/value wrong</td>
+<td>Decode real token, test with non-protected role first</td>
+</tr>
+<tr>
+<td>HTTP discovery TLS error</td>
+<td>OIDC/JWKS fetch fails</td>
+<td>Using discovery over HTTP</td>
+<td>Use <code>jwt_validation_pubkeys</code> or move GitLab to HTTPS</td>
+</tr>
+<tr>
+<td>Missing <code>id_tokens</code> block</td>
+<td><code>$VAULT_ID_TOKEN</code> empty</td>
+<td>Job didn’t declare token</td>
+<td>Add <code>id_tokens:</code></td>
+</tr>
+<tr>
+<td>Using deprecated CI_JOB_JWT</td>
+<td>Works old, breaks new</td>
+<td>GitLab 17+ removal</td>
+<td>Migrate to <code>id_tokens</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2.8 Secret hygiene in the job</h2>
+<p>Rules:</p>
+<pre><code class="language-text">1. Never echo VAULT_TOKEN.
+2. Never print kubeconfig.
+3. Never upload kubeconfig/vault-login.json as artifact.
+4. Use set +x around secret handling.
+5. Delete temp files after use.
+6. Revoke Vault token at end if possible.
+7. Keep Vault token TTL &lt;= job expected runtime.
+8. Use file permissions 0600.
+9. Do not store kubeconfig in Git or CI variables.
+</code></pre>
+<h3>Conceptual job using internal toolbox image</h3>
+<p>Production pattern: ek pinned internal toolbox image banao jisme:</p>
+<pre><code class="language-text">vault CLI 2.2.2
+kubectl 1.37.4
+curl 8.23.0 or verified current
+jq verified version
+ca-certificates
+</code></pre>
+<p>Example:</p>
+<pre><code class="language-yaml">deploy-dev:
+  stage: deploy
+  tags: [docker, devsecops-net]
+  image: gitlab:3050/devsecops-platform/central-ci-templates/ci-toolbox:v1.0.0
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: &quot;http://vault:3200&quot;
+  variables:
+    VAULT_ADDR: &quot;http://vault:3200&quot;
+    VAULT_ROLE: &quot;ci-gitlab-dev&quot;
+    KUBECONFIG_PATH: &quot;$CI_PROJECT_DIR/.kubeconfig-dev&quot;
+  before_script:
+    - set +x
+    - umask 077
+  script:
+    - |
+      set -eu
+
+      # 1. Login to Vault using GitLab JWT
+      vault login -method=jwt -role=&quot;$VAULT_ROLE&quot; jwt=&quot;$VAULT_ID_TOKEN&quot; # verify CLI flags
+
+      # 2. Read kubeconfig from KV v2
+      vault kv get -field=kubeconfig secret/ci/kubeconfig/dev &gt; &quot;$KUBECONFIG_PATH&quot;
+      chmod 600 &quot;$KUBECONFIG_PATH&quot;
+
+      # 3. Validate RBAC boundary
+      kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev auth can-i create deployments
+      kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev auth can-i get secrets || true
+
+      # 4. Dry-run deploy
+      kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev apply -f k8s/ --dry-run=server
+
+      # 5. Cleanup
+      rm -f &quot;$KUBECONFIG_PATH&quot;
+      vault token revoke -self || true
+  after_script:
+    - rm -f &quot;$KUBECONFIG_PATH&quot; || true
+  artifacts:
+    when: never
+</code></pre>
+<p>CLI flags exact verify on docs. Agar <code>vault login</code> token local file mein likhta hai, ephemeral job container mein kam risk hai, but cleanup still good.</p>
+<h3>Raw API alternative</h3>
+<pre><code class="language-bash">curl -sS --fail-with-body -X POST \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &quot;{\&quot;role\&quot;:\&quot;$VAULT_ROLE\&quot;,\&quot;jwt\&quot;:\&quot;$VAULT_ID_TOKEN\&quot;}&quot; \
+  &quot;$VAULT_ADDR/v1/auth/jwt/login&quot; &gt; vault-login.json
+
+export VAULT_TOKEN=$(jq -r '.auth.client_token' vault-login.json)
+rm -f vault-login.json
+</code></pre>
+<p>Danger:</p>
+<ul>
+<li><code>vault-login.json</code> artifact mat bano.</li>
+<li><code>set -x</code> off rakho.</li>
+<li><code>curl</code> output ko log mein mat daalo.</li>
+</ul>
+<hr />
+<h2>2.9 Auditability: “which deploy used which secret at what time?”</h2>
+<p>Vault audit log can show:</p>
+<pre><code class="language-text">auth/jwt/login request
+secret/data/ci/kubeconfig/dev read
+token accessor
+policy applied
+timestamp
+</code></pre>
+<p>Agar GitLab claims token metadata mein map kiye:</p>
+<pre><code class="language-text">gitlab_job_id
+gitlab_pipeline_id
+gitlab_project_path
+</code></pre>
+<p>to correlation easier hota hai. Exact audit fields verify on docs.</p>
+<p>CE compliance story:</p>
+<pre><code class="language-text">GitLab CE: no native Vault dashboard.
+Vault audit log: real evidence.
+Job logs: should not contain secrets.
+Correlation: claims + audit accessor.
+</code></pre>
+<p>Audit log shipping/SIEM Day 6/9 adjacency.</p>
+<hr />
+<h2>2.10 Policy-as-code: Vault policies in templates repo?</h2>
+<p>Decision:</p>
+<pre><code class="language-text">Yes, Vault policy HCL files live in central-ci-templates/policies/
+</code></pre>
+<p>Justification:</p>
+<ul>
+<li>Policy content non-secret hai.</li>
+<li>MR review milta hai.</li>
+<li>Semver tag pinning se controlled rollout.</li>
+<li>Same governance DNA as CI templates.</li>
+</ul>
+<p>Layout:</p>
+<pre><code class="language-text">central-ci-templates/
+├── templates/
+│   ├── vault-jwt.yml
+│   ├── deploy-kubectl.yml
+├── policies/
+│   ├── ci-deploy-dev.hcl
+│   ├── ci-deploy-stage.hcl
+│   ├── ci-deploy-prod.hcl
+</code></pre>
+<p>Application method:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Manual <code>vault policy write</code> from admin shell</td>
+<td>✅ Day 6 lab</td>
+</tr>
+<tr>
+<td>Bootstrap job with AppRole/admin token</td>
+<td>⚠️ secret management needed</td>
+</tr>
+<tr>
+<td>Every consumer job writes policies</td>
+<td>❌ dangerous</td>
+</tr>
+<tr>
+<td>Terraform/Vault provider later</td>
+<td>✅ Day 8+</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p>Policy files Git mein. Policy application trusted admin/bootstrap path se. Consumer jobs policy write nahi karte.</p>
+</blockquote>
+<hr />
+<h2>✅ Topic 2 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>GitLab CE can use <code>id_tokens</code>, but don’t assume native <code>secrets: vault</code>.</li>
+<li>HTTP GitLab + Vault JWKS/OIDC discovery is the Day-6 trap.</li>
+<li>For HTTP lab, <code>jwt_validation_pubkeys</code> with PEM is safest.</li>
+<li>Bound <code>iss</code>, <code>aud</code>, and project/ref/protected claims for least privilege.</li>
+<li>Vault token from JWT login should be short-lived and revoked/expired.</li>
+<li>Never ship kubeconfig/Vault token as artifact.</li>
+<li>Audit log + claim mappings give deploy traceability.</li>
+<li>Policy-as-code belongs in templates repo, but application must be governed.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. GitLab CE mein Vault integration ka realistic pattern?</strong><br />
+<code>id_tokens</code> se JWT mint karo, job manually Vault JWT login kare, short-lived token se KV read kare.</p>
+<p><strong>Q2. <code>secrets: vault</code> use kar sakte ho CE pe?</strong><br />
+Assume nahi. Native declarative Vault integration paid-side hai. Verify docs.</p>
+<p><strong>Q3. HTTP GitLab issuer ke saath Vault kaise validate karega?</strong><br />
+<code>jwt_validation_pubkeys</code> with public PEM, or move GitLab to HTTPS. Avoid runtime OIDC/JWKS discovery over HTTP unless verified.</p>
+<p><strong>Q4. Audience mismatch kya karta hai?</strong><br />
+Vault role match nahi karta; login fail.</p>
+<p><strong>Q5. Prod secret feature branch se kyun na mile?</strong><br />
+Role <code>ref_protected=true</code> bound karta hai; feature branch unprotected hai.</p>
+<hr />
+<h1>📘 TOPIC 3 — Kubernetes RBAC: Least-Privilege Access per Cluster</h1>
+<h2>3.1 RBAC refresher — fast but precise</h2>
+<p>Kubernetes RBAC model:</p>
+<pre><code class="language-text">Subject ── Binding ── Role/ClusterRole ── Rules ── Resources/Verbs
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Scope</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User</td>
+<td>Cluster-wide identity</td>
+<td>Human or external system</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>Collection of users</td>
+<td>LDAP/AD/OIDC groups</td>
+</tr>
+<tr>
+<td>ServiceAccount</td>
+<td>Namespace-scoped pod/automation identity</td>
+<td>In-cluster or token-based automation</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Namespace-scoped permissions</td>
+<td>What can be done in one namespace</td>
+</tr>
+<tr>
+<td>ClusterRole</td>
+<td>Cluster-scoped or reusable rules</td>
+<td>Cluster resources or reusable namespace rules</td>
+</tr>
+<tr>
+<td>RoleBinding</td>
+<td>Grants Role/ClusterRole within namespace</td>
+<td>Binds subject to role</td>
+</tr>
+<tr>
+<td>ClusterRoleBinding</td>
+<td>Grants ClusterRole cluster-wide</td>
+<td>Dangerous if overused</td>
+</tr>
+</tbody>
+</table></div>
+<p>Key property:</p>
+<pre><code class="language-text">RBAC is allow-list only.
+Permissions are unioned.
+There is no native deny rule.
+Restriction happens by omission.
+</code></pre>
+<h3>Verbs</h3>
+<p>Common verbs:</p>
+<pre><code class="language-text">get
+list
+watch
+create
+update
+patch
+delete
+</code></pre>
+<p>Special/dangerous verbs:</p>
+<pre><code class="language-text">escalate
+bind
+impersonate
+*
+</code></pre>
+<p>CI deployer ko never do:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Verb</th>
+<th>Why dangerous</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>escalate</code></td>
+<td>Role permissions badha sakta hai</td>
+</tr>
+<tr>
+<td><code>bind</code></td>
+<td>RoleBinding/ClusterRoleBinding create karke privilege attach kar sakta hai</td>
+</tr>
+<tr>
+<td><code>impersonate</code></td>
+<td>Dusri identity ban sakta hai</td>
+</tr>
+<tr>
+<td><code>*</code> wildcard</td>
+<td>Least privilege dead</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.2 Deployer ServiceAccount design for your lab</h2>
+<p>Decision:</p>
+<pre><code class="language-text">Per cluster:
+  one ServiceAccount: gitlab-deployer
+  located in dedicated namespace: ci
+
+Per environment namespace:
+  Role + RoleBinding granting only needed permissions
+</code></pre>
+<p>Example for dev cluster:</p>
+<pre><code class="language-text">Cluster: dev
+├── Namespace: ci
+│   └── ServiceAccount: gitlab-deployer
+├── Namespace: dev
+│   ├── Role: gitlab-deployer-dev
+│   └── RoleBinding: gitlab-deployer-dev-binding
+│       subject: ServiceAccount ci/gitlab-deployer
+</code></pre>
+<p>ASCII:</p>
+<pre><code class="language-text">                dev cluster
+┌──────────────────────────────────────────┐
+│                                          │
+│  ns: ci                                  │
+│  ┌────────────────────┐                  │
+│  │ SA gitlab-deployer │                  │
+│  └─────────┬──────────┘                  │
+│            │                             │
+│            │ RoleBinding                 │
+│            ▼                             │
+│  ns: dev                                 │
+│  ┌────────────────────┐                  │
+│  │ Role gitlab-deployer-dev             │
+│  │ - deployments      │                  │
+│  │ - services         │                  │
+│  │ - configmaps       │                  │
+│  │ - pods read        │                  │
+│  └────────────────────┘                  │
+└──────────────────────────────────────────┘
+</code></pre>
+<h3>Why not one SA per namespace?</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Pros</th>
+<th>Cons</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One SA per cluster, RoleBinding per namespace</td>
+<td>Clean identity, easy kubeconfig, scalable</td>
+<td>SA exists in <code>ci</code> ns</td>
+<td>✅ Recommended</td>
+</tr>
+<tr>
+<td>SA in each env namespace</td>
+<td>Namespace isolation</td>
+<td>kubeconfig/token proliferation</td>
+<td>Okay but messier</td>
+</tr>
+<tr>
+<td>ClusterRoleBinding for deployer</td>
+<td>Simple</td>
+<td>Cluster-wide blast radius</td>
+<td>❌ Avoid</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.3 Role rules for <code>kubectl apply</code> deployer</h2>
+<p>Tumhare apps:</p>
+<pre><code class="language-text">Python FastAPI
+Java Spring Boot
+Go static binary
+</code></pre>
+<p>Day 6 manifests likely:</p>
+<pre><code class="language-text">Deployment
+Service
+ConfigMap
+maybe Ingress
+maybe ServiceAccount for app? avoid unless needed
+</code></pre>
+<p>Example Role:</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-deployer-dev
+  namespace: dev
+rules:
+  # Deployments and rollout status
+  - apiGroups: [&quot;apps&quot;]
+    resources: [&quot;deployments&quot;, &quot;replicasets&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+
+  # Pods for rollout/status/debug read
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;pods&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+
+  # Core app objects
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;services&quot;, &quot;configmaps&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+
+  # Optional if manifests include Ingress
+  - apiGroups: [&quot;networking.k8s.io&quot;]
+    resources: [&quot;ingresses&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+</code></pre>
+<p>RoleBinding:</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-deployer-dev-binding
+  namespace: dev
+subjects:
+  - kind: ServiceAccount
+    name: gitlab-deployer
+    namespace: ci
+roleRef:
+  kind: Role
+  name: gitlab-deployer-dev
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<h3>Delete decision</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Grant?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl apply</code> create/update</td>
+<td>No delete needed</td>
+</tr>
+<tr>
+<td>Prune removed resources</td>
+<td>Maybe delete, but prefer GitOps/ArgoCD later</td>
+</tr>
+<tr>
+<td>Debug cleanup</td>
+<td>Human admin, not CI</td>
+</tr>
+<tr>
+<td><code>deletecollection</code></td>
+<td>❌ Avoid for CI</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start without delete. Add only if concrete workflow demands.</p>
+<h3>Secrets decision</h3>
+<p>Never grant CI deployer:</p>
+<pre><code class="language-yaml">resources: [&quot;secrets&quot;]
+verbs: [&quot;get&quot;, &quot;list&quot;]
+</code></pre>
+<p>unless unavoidable.</p>
+<p>Blast radius:</p>
+<pre><code class="language-text">deployer kubeconfig leak
+   + secrets get/list
+   = all app secrets in namespace readable
+</code></pre>
+<p>If app needs secrets:</p>
+<pre><code class="language-text">Use Vault/K8s secret sync later, not CI kubectl reading secrets.
+</code></pre>
+<hr />
+<h2>3.4 kubeconfig anatomy for automation</h2>
+<p>kubeconfig three main blocks:</p>
+<pre><code class="language-yaml">clusters:
+  - name: dev
+    cluster:
+      server: https://gitlab:6443
+      certificate-authority-data: &lt;base64 CA&gt;
+
+users:
+  - name: gitlab-deployer
+    user:
+      token: &lt;SA token&gt;
+
+contexts:
+  - name: dev
+    context:
+      cluster: dev
+      user: gitlab-deployer
+      namespace: dev
+</code></pre>
+<h3>CA embedding</h3>
+<p>Use:</p>
+<pre><code class="language-bash">kubectl config set-cluster dev \
+  --server=https://gitlab:6443 \
+  --certificate-authority=ca-dev.crt \
+  --embed-certs=true
+</code></pre>
+<p><code>--embed-certs</code> CA ko kubeconfig mein base64 daal deta hai. Single-file kubeconfig Vault KV ke liye convenient.</p>
+<p>Verify exact CLI behavior for your kubectl version.</p>
+<h3>User auth options</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Pros</th>
+<th>Cons</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SA token via TokenRequest</td>
+<td>Simple, bounded TTL</td>
+<td>Still a bearer secret</td>
+<td>✅ Phase 1 lab</td>
+</tr>
+<tr>
+<td>Client certificate</td>
+<td>Strong, can be short-lived with PKI</td>
+<td>CSR/rotation complexity</td>
+<td>Later</td>
+</tr>
+<tr>
+<td>exec plugin / OIDC</td>
+<td>Dynamic short-lived</td>
+<td>Setup heavier</td>
+<td>Day 9+</td>
+</tr>
+<tr>
+<td>Legacy Secret-mounted SA token</td>
+<td>Easy</td>
+<td>Never expires, no audience binding</td>
+<td>❌ Never recommend</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Generate scoped kubeconfig</h3>
+<pre><code class="language-bash"># From admin shell with cluster access
+kubectl create namespace ci
+kubectl create serviceaccount gitlab-deployer -n ci
+
+# Apply Role/RoleBinding YAML
+
+SA_TOKEN=$(kubectl create token gitlab-deployer \
+  -n ci \
+  --duration=24h \
+  --audience=https://kubernetes.default.svc)
+
+# Get CA from existing admin kubeconfig or cluster
+kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d &gt; ca-dev.crt
+
+kubectl config set-cluster dev \
+  --server=https://gitlab:6443 \
+  --certificate-authority=ca-dev.crt \
+  --embed-certs=true
+
+kubectl config set-credentials gitlab-deployer \
+  --token=&quot;$SA_TOKEN&quot;
+
+kubectl config set-context dev \
+  --cluster=dev \
+  --user=gitlab-deployer \
+  --namespace=dev
+
+kubectl config use-context dev
+kubectl config view --minify &gt; dev-deployer.kubeconfig
+chmod 600 dev-deployer.kubeconfig
+</code></pre>
+<p>Store in Vault:</p>
+<pre><code class="language-bash">vault kv put secret/ci/kubeconfig/dev kubeconfig=&quot;$(cat dev-deployer.kubeconfig)&quot;
+</code></pre>
+<p>Agar CLI multiline issue de, use API/JSON pattern and verify docs.</p>
+<h3>File layout in Vault</h3>
+<pre><code class="language-text">secret/data/ci/kubeconfig/dev
+secret/data/ci/kubeconfig/stage
+secret/data/ci/kubeconfig/prod
+</code></pre>
+<p>One kubeconfig per cluster. Do not put all three contexts in one CI kubeconfig unless you want cross-env access. Least privilege:</p>
+<pre><code class="language-text">dev job reads dev kubeconfig only
+prod job reads prod kubeconfig only
+</code></pre>
+<hr />
+<h2>3.5 Token strategy reality check</h2>
+<p>Ideal:</p>
+<pre><code class="language-text">Job gets short-lived K8s credential directly, no stored kubeconfig.
+</code></pre>
+<p>Phase 1 reality:</p>
+<pre><code class="language-text">kubectl from CI needs some credential.
+We store a kubeconfig in Vault.
+That kubeconfig contains a token or cert.
+It is still a secret.
+</code></pre>
+<p>Options:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Security</th>
+<th>Operational simplicity</th>
+<th>Day 6 verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Legacy SA Secret token</td>
+<td>Weak, never expires</td>
+<td>Easy</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>TokenRequest token with TTL stored in Vault</td>
+<td>Bounded, audience-scoped</td>
+<td>Moderate</td>
+<td>✅ Lab/Phase 1</td>
+</tr>
+<tr>
+<td>Exec plugin generating token</td>
+<td>Stronger</td>
+<td>Needs admin credential/tooling</td>
+<td>Later</td>
+</tr>
+<tr>
+<td>Vault Kubernetes auth for pods</td>
+<td>Strong for in-cluster</td>
+<td>Not for external CI kubectl</td>
+<td>Day 9</td>
+</tr>
+<tr>
+<td>Vault PKI short-lived client cert</td>
+<td>Strong</td>
+<td>PKI complexity</td>
+<td>Later</td>
+</tr>
+</tbody>
+</table></div>
+<p>For Phase 1:</p>
+<pre><code class="language-text">Use kubectl create token with duration, store kubeconfig in Vault,
+rotate before expiry, RBAC tightly scoped.
+Document that this is a stepping stone.
+</code></pre>
+<p>Token rotation problem:</p>
+<pre><code class="language-text">Who rotates kubeconfig?
+</code></pre>
+<p>Day 6 answer:</p>
+<pre><code class="language-text">Manual/admin shell or trusted bootstrap job with AppRole.
+Not consumer project jobs.
+</code></pre>
+<p>Day 7+/Day 9:</p>
+<pre><code class="language-text">Automate credential brokering more cleanly.
+</code></pre>
+<hr />
+<h2>3.6 Namespace &amp; cluster isolation model</h2>
+<p>Tumhara decision:</p>
+<pre><code class="language-text">3 separate clusters: dev/stage/prod
+</code></pre>
+<p>Why clusters &gt; namespaces?</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Blast radius if kubeconfig leaks</th>
+<th>Isolation</th>
+<th>Ops cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 cluster, 3 namespaces</td>
+<td>Namespace-scoped RBAC can still be misconfigured; cluster secrets risk</td>
+<td>Medium</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>3 clusters</td>
+<td>Dev kubeconfig leak ≠ prod access</td>
+<td>High</td>
+<td>Higher</td>
+</tr>
+</tbody>
+</table></div>
+<p>Phase 1 push-based deploy mein kubeconfig ek secret hai. Isliye cluster separation valuable hai.</p>
+<p>Namespaces still use karo:</p>
+<pre><code class="language-text">dev cluster:
+  namespaces: dev, security, argocd(future)
+
+stage cluster:
+  namespaces: stage, security, argocd
+
+prod cluster:
+  namespaces: prod, security, argocd
+</code></pre>
+<p>Labels:</p>
+<pre><code class="language-yaml">metadata:
+  labels:
+    env: dev
+</code></pre>
+<p>ResourceQuota/NetworkPolicy Day 9 adjacency.</p>
+<hr />
+<h2>3.7 RBAC debugging cheat-sheet</h2>
+<pre><code class="language-bash"># Can deployer SA create deployments in dev?
+kubectl auth can-i create deployments \
+  --as=system:serviceaccount:ci:gitlab-deployer \
+  -n dev
+
+# Should be denied
+kubectl auth can-i get secrets \
+  --as=system:serviceaccount:ci:gitlab-deployer \
+  -n dev
+
+# Can it cluster-admin?
+kubectl auth can-i create clusterrolebindings \
+  --as=system:serviceaccount:ci:gitlab-deployer
+
+# Inspect bindings
+kubectl get rolebindings -n dev -o wide
+kubectl describe role gitlab-deployer-dev -n dev
+
+# Dry-run server-side validation
+kubectl --kubeconfig dev-deployer.kubeconfig -n dev apply -f k8s/ --dry-run=server
+</code></pre>
+<p><code>kubectl auth can-i</code> impersonation ke liye admin permission chahiye. CI deployer khud ko test karne ke liye admin shell use karo.</p>
+<hr />
+<h2>3.8 kind-cluster specifics</h2>
+<h3>Resource budget reality check</h3>
+<p>16GB VM shared:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th style="text-align:right">Rough budget</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab CE</td>
+<td style="text-align:right">4–6 GB</td>
+<td>Omnibus + Sidekiq + Gitaly</td>
+</tr>
+<tr>
+<td>PostgreSQL/SonarQube</td>
+<td style="text-align:right">2–3 GB</td>
+<td>Heaps capped</td>
+</tr>
+<tr>
+<td>Vault</td>
+<td style="text-align:right">0.5–1 GB</td>
+<td>Raft + audit</td>
+</tr>
+<tr>
+<td>Runner</td>
+<td style="text-align:right">1 GB</td>
+<td>Depends concurrent jobs</td>
+</tr>
+<tr>
+<td>kind dev cluster</td>
+<td style="text-align:right">2–3 GB</td>
+<td>1 control-plane node</td>
+</tr>
+<tr>
+<td>OS/Docker overhead</td>
+<td style="text-align:right">1–2 GB</td>
+<td></td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align:right">~11–16 GB</td>
+<td>Tight</td>
+</tr>
+</tbody>
+</table></div>
+<p>Conclusion:</p>
+<pre><code class="language-text">Day 6 lab: create ONE kind cluster, 1 control-plane node.
+Do NOT start 3 clusters × 3 nodes on same 16GB VM.
+Stage/prod clusters later on separate VMs or after resource upgrade.
+</code></pre>
+<h3>kind config with distinct API ports</h3>
+<p>Suggested ports:</p>
+<pre><code class="language-text">dev:   6443
+stage: 6444
+prod:  6445
+</code></pre>
+<p>Day 6 only dev:</p>
+<pre><code class="language-yaml">kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: dev
+networking:
+  apiServerAddress: &quot;0.0.0.0&quot;
+  apiServerPort: 6443
+nodes:
+  - role: control-plane
+containerdConfigPatches:
+  - |-
+    [plugins.&quot;io.containerd.grpc.v1.cri&quot;.registry.mirrors.&quot;gitlab:3050&quot;]
+      endpoint = [&quot;http://gitlab:3050&quot;]
+</code></pre>
+<p>Correct stale port:</p>
+<pre><code class="language-text">registry mirror = gitlab:3050
+not 5050
+</code></pre>
+<p>Verify exact containerd config schema for pinned kind version. Newer kind/containerd may prefer <code>config_path</code>/<code>certs.d</code> style; traditional <code>containerdConfigPatches</code> still commonly used. Check current kind docs.</p>
+<h3>apiServerAddress and kubeconfig server</h3>
+<p>kind default API server address often loopback. For VM/host reachability:</p>
+<pre><code class="language-yaml">apiServerAddress: &quot;0.0.0.0&quot;
+</code></pre>
+<p>But exported kubeconfig may still contain:</p>
+<pre><code class="language-text">server: https://127.0.0.1:6443
+</code></pre>
+<p>For Runner job containers on <code>devsecops-net</code>:</p>
+<pre><code class="language-text">gitlab -&gt; host-gateway via extra_hosts
+</code></pre>
+<p>You may want:</p>
+<pre><code class="language-text">server: https://gitlab:6443
+</code></pre>
+<p>But API server certificate must include <code>gitlab</code> SAN. Verify kind cert behavior. Safer lab approach:</p>
+<pre><code class="language-text">server: https://&lt;VM_IP&gt;:6443
+</code></pre>
+<p>or ensure hostname SAN is correct.</p>
+<h3>Registry mirror vs imagePullSecret</h3>
+<p>Mirror config:</p>
+<pre><code class="language-text">kind node containerd knows gitlab:3050 = http endpoint
+</code></pre>
+<p>Benefit:</p>
+<pre><code class="language-text">Pods can pull gitlab:3050/... without per-pod imagePullSecret.
+</code></pre>
+<p>If no mirror:</p>
+<pre><code class="language-text">Need Secret + serviceAccount imagePullSecrets
+RBAC may need secrets? avoid
+</code></pre>
+<p>So mirror is cleaner for Day 6.</p>
+<hr />
+<h2>3.9 Phase 1 → Phase 2 bridge: kubectl push → ArgoCD pull</h2>
+<p>Phase 1:</p>
+<pre><code class="language-text">GitLab CI job
+  -&gt; Vault
+  -&gt; kubeconfig
+  -&gt; kubectl apply
+</code></pre>
+<p>Phase 2 Day 10:</p>
+<pre><code class="language-text">GitLab CI builds image + updates manifest Git repo
+ArgoCD in cluster pulls Git
+ArgoCD SA applies to cluster
+</code></pre>
+<p>What changes:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Phase 1</th>
+<th>Phase 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Direction</td>
+<td>Push</td>
+<td>Pull</td>
+</tr>
+<tr>
+<td>Credential</td>
+<td>CI kubeconfig in Vault</td>
+<td>ArgoCD cluster SA</td>
+</tr>
+<tr>
+<td>RBAC subject</td>
+<td><code>gitlab-deployer</code> SA</td>
+<td><code>argocd</code> SA/controller</td>
+</tr>
+<tr>
+<td>Vault usage</td>
+<td>kubeconfig storage</td>
+<td>mostly app runtime secrets</td>
+</tr>
+<tr>
+<td>GitOps source</td>
+<td>CI job temp manifests</td>
+<td>Git repo desired state</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>GitLab job + Vault audit</td>
+<td>ArgoCD sync history + Git commits</td>
+</tr>
+</tbody>
+</table></div>
+<p>RBAC fundamentals carry over:</p>
+<pre><code class="language-text">least privilege verbs
+namespace-scoped roles
+no secrets get/list unless needed
+no escalate/bind/impersonate
+</code></pre>
+<p>Phase 1 is stepping stone, not final state.</p>
+<hr />
+<h2>✅ Topic 3 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>Kubernetes RBAC allow-only hai; deny rules nahi. Restriction by omission.</li>
+<li>CI deployer ko <code>escalate</code>, <code>bind</code>, <code>impersonate</code>, wildcard kabhi mat do.</li>
+<li>Per-cluster <code>gitlab-deployer</code> SA + per-namespace RoleBinding clean pattern hai.</li>
+<li>Secrets get/list CI deployer ko avoid karo unless unavoidable.</li>
+<li>kubeconfig stored in Vault is still a secret; scope RBAC tightly and rotate.</li>
+<li>TokenRequest tokens legacy SA Secret tokens se better hain.</li>
+<li>kind registry mirror port 3050 hai, 5050 nahi.</li>
+<li>16GB VM pe 3×3 kind nodes realistic nahi; 1-node dev cluster se start karo.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1. Role vs ClusterRole?</strong><br />
+Role namespace-scoped; ClusterRole cluster-scoped or reusable for cluster resources.</p>
+<p><strong>Q2. RoleBinding vs ClusterRoleBinding?</strong><br />
+RoleBinding namespace mein permissions grant karta hai; ClusterRoleBinding cluster-wide.</p>
+<p><strong>Q3. CI deployer ko kaunse verbs nahi dene chahiye?</strong><br />
+<code>escalate</code>, <code>bind</code>, <code>impersonate</code>, wildcard <code>*</code>, unnecessary delete/deletecollection.</p>
+<p><strong>Q4. kubeconfig leak ka blast radius kya hai?</strong><br />
+Token/cert ke scope aur RBAC pe depend. Per-cluster scoped kubeconfig + namespace Role = limited. ClusterRoleBinding = dangerous.</p>
+<p><strong>Q5. Legacy SA token vs TokenRequest?</strong><br />
+Legacy Secret token never expires/no audience. TokenRequest bounded TTL/audience.</p>
+<hr />
+<h1>🎯 Top 5 Interview Gotchas for Day 6</h1>
+<h2>Gotcha 1: GitLab CE can use <code>id_tokens</code>, but don’t assume native Vault integration</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">GitLab has a Vault toggle / secrets:vault works everywhere
+</code></pre>
+<p>CE reality:</p>
+<pre><code class="language-text">id_tokens: available
+secrets: vault native declarative integration: paid-side / verify
+Job must manually call Vault JWT login
+</code></pre>
+<p>Interview answer:</p>
+<blockquote>
+<p>On CE, I use GitLab ID tokens as workload identity and manually exchange them with Vault JWT auth. I do not rely on native secrets:vault integration unless the tier/docs confirm it.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 2: HTTP GitLab + Vault JWKS/OIDC discovery is the real trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">oidc_discovery_url = http://gitlab:3000
+</code></pre>
+<p>Risk:</p>
+<pre><code class="language-text">Discovery/JWKS fetch may assume TLS or fail validation.
+</code></pre>
+<p>Correct lab pattern:</p>
+<pre><code class="language-text">jwt_validation_pubkeys with GitLab public PEM
+bound_issuer = exact iss claim
+</code></pre>
+<p>Long-term:</p>
+<pre><code class="language-text">Move GitLab to HTTPS with proper CA.
+</code></pre>
+<hr />
+<h2>Gotcha 3: Vault root token is bootstrap, not daily admin</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">Keep root token in CI variable
+</code></pre>
+<p>Correct:</p>
+<pre><code class="language-text">init -&gt; unseal -&gt; setup -&gt; revoke root token
+Use JWT/AppRole/policies for operations
+</code></pre>
+<hr />
+<h2>Gotcha 4: KV v2 policy paths need <code>data/</code> and <code>metadata/</code></h2>
+<p>Wrong:</p>
+<pre><code class="language-hcl">path &quot;secret/ci/kubeconfig/dev&quot; { capabilities = [&quot;read&quot;] }
+</code></pre>
+<p>Correct:</p>
+<pre><code class="language-hcl">path &quot;secret/data/ci/kubeconfig/dev&quot; { capabilities = [&quot;read&quot;] }
+path &quot;secret/metadata/ci/kubeconfig/&quot; { capabilities = [&quot;list&quot;] }
+</code></pre>
+<hr />
+<h2>Gotcha 5: Stored kubeconfig is still a secret — scope RBAC and plan rotation</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">Vault mein kubeconfig daal diya, problem solved
+</code></pre>
+<p>Reality:</p>
+<pre><code class="language-text">kubeconfig contains bearer token/cert.
+If leaked, RBAC decides blast radius.
+Rotate token.
+Never grant secrets/cluster-admin.
+Move to pull-based GitOps/short-lived credentials later.
+</code></pre>
+<hr />
+<h1>🧪 30–45 Minute Lab Exercise</h1>
+<p>Goal:</p>
+<ol>
+<li>Vault dev → server mode.</li>
+<li>KV v2 + policy + audit.</li>
+<li>ONE kind dev cluster + RBAC deployer.</li>
+<li>GitLab CI job JWT → Vault → kubectl dry-run.</li>
+<li>Deliberate RBAC deny.</li>
+<li>Audit log verification.</li>
+</ol>
+<hr />
+<h2>Part A — Vault dev → server (10 min)</h2>
+<h3>Step 1: Stop dev Vault</h3>
+<pre><code class="language-bash">docker compose down vault
+</code></pre>
+<h3>Step 2: Add pinned server-mode compose + config</h3>
+<p>Use:</p>
+<pre><code class="language-yaml">image: hashicorp/vault:2.2.2
+</code></pre>
+<p>and <code>vault.hcl</code> from Topic 1.</p>
+<h3>Step 3: Start and init</h3>
+<pre><code class="language-bash">docker compose up -d vault
+export VAULT_ADDR=http://localhost:3200
+
+vault status
+# expect initialized=false, sealed=true or error until up
+
+vault operator init -key-shares=5 -key-threshold=3
+</code></pre>
+<p>Capture:</p>
+<pre><code class="language-text">5 unseal keys
+1 initial root token
+</code></pre>
+<p>Store securely. Not in Git.</p>
+<h3>Step 4: Unseal</h3>
+<pre><code class="language-bash">vault operator unseal &lt;key1&gt;
+vault operator unseal &lt;key2&gt;
+vault operator unseal &lt;key3&gt;
+vault status
+</code></pre>
+<h3>Step 5: Enable audit</h3>
+<pre><code class="language-bash">vault audit enable file file_path=/vault/logs/audit.log
+</code></pre>
+<h3>Step 6: KV mount + policy</h3>
+<pre><code class="language-bash">vault secrets enable -path=secret kv-v2 || true
+
+vault policy write ci-deploy-dev - &lt;&lt;'EOF'
+path &quot;secret/data/ci/kubeconfig/dev&quot; {
+  capabilities = [&quot;read&quot;]
+}
+
+path &quot;secret/metadata/ci/kubeconfig/&quot; {
+  capabilities = [&quot;list&quot;]
+}
+
+path &quot;auth/token/lookup-self&quot; {
+  capabilities = [&quot;read&quot;]
+}
+
+path &quot;auth/token/revoke-self&quot; {
+  capabilities = [&quot;update&quot;]
+}
+EOF
+</code></pre>
+<h3>Step 7: Revoke root token</h3>
+<pre><code class="language-bash">vault login &lt;root-token&gt;
+vault token revoke &lt;root-token&gt;
+</code></pre>
+<p>Now you need JWT/AppRole to login.</p>
+<hr />
+<h2>Part B — kind dev cluster + registry mirror (10 min)</h2>
+<h3>Step 1: Create kind config</h3>
+<p><code>kind-dev.yaml</code>:</p>
+<pre><code class="language-yaml">kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: dev
+networking:
+  apiServerAddress: &quot;0.0.0.0&quot;
+  apiServerPort: 6443
+nodes:
+  - role: control-plane
+containerdConfigPatches:
+  - |-
+    [plugins.&quot;io.containerd.grpc.v1.cri&quot;.registry.mirrors.&quot;gitlab:3050&quot;]
+      endpoint = [&quot;http://gitlab:3050&quot;]
+</code></pre>
+<p>Pin kind CLI:</p>
+<pre><code class="language-text">kind v0.33.0
+</code></pre>
+<p>Verify node image/default Kubernetes on kind docs.</p>
+<h3>Step 2: Create cluster</h3>
+<pre><code class="language-bash">kind create cluster --config kind-dev.yaml
+</code></pre>
+<h3>Step 3: Export kubeconfig and fix server</h3>
+<pre><code class="language-bash">kind export kubeconfig --name dev
+kubectl cluster-info
+</code></pre>
+<p>If server is <code>127.0.0.1</code>, replace with reachable host IP or <code>gitlab</code> if cert SAN allows. Verify.</p>
+<hr />
+<h2>Part C — RBAC deployer + kubeconfig to Vault (10 min)</h2>
+<h3>Step 1: Create namespaces and SA</h3>
+<pre><code class="language-bash">kubectl create namespace ci
+kubectl create namespace dev
+
+kubectl create serviceaccount gitlab-deployer -n ci
+</code></pre>
+<h3>Step 2: Apply Role/RoleBinding</h3>
+<p><code>rbac-dev.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-deployer-dev
+  namespace: dev
+rules:
+  - apiGroups: [&quot;apps&quot;]
+    resources: [&quot;deployments&quot;, &quot;replicasets&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;pods&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+  - apiGroups: [&quot;&quot;]
+    resources: [&quot;services&quot;, &quot;configmaps&quot;]
+    verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;, &quot;create&quot;, &quot;update&quot;, &quot;patch&quot;]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-deployer-dev-binding
+  namespace: dev
+subjects:
+  - kind: ServiceAccount
+    name: gitlab-deployer
+    namespace: ci
+roleRef:
+  kind: Role
+  name: gitlab-deployer-dev
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<p>Apply:</p>
+<pre><code class="language-bash">kubectl apply -f rbac-dev.yaml
+</code></pre>
+<h3>Step 3: Create bounded token</h3>
+<pre><code class="language-bash">SA_TOKEN=$(kubectl create token gitlab-deployer \
+  -n ci \
+  --duration=24h \
+  --audience=https://kubernetes.default.svc)
+</code></pre>
+<h3>Step 4: Build scoped kubeconfig</h3>
+<pre><code class="language-bash">kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d &gt; ca-dev.crt
+
+SERVER=$(kubectl config view --raw -o jsonpath='{.clusters[0].cluster.server}')
+
+kubectl config set-cluster dev \
+  --server=&quot;$SERVER&quot; \
+  --certificate-authority=ca-dev.crt \
+  --embed-certs=true
+
+kubectl config set-credentials gitlab-deployer \
+  --token=&quot;$SA_TOKEN&quot;
+
+kubectl config set-context dev \
+  --cluster=dev \
+  --user=gitlab-deployer \
+  --namespace=dev
+
+kubectl config use-context dev
+kubectl config view --minify &gt; dev-deployer.kubeconfig
+chmod 600 dev-deployer.kubeconfig
+</code></pre>
+<h3>Step 5: Store in Vault</h3>
+<p>First login as admin via AppRole/manual token (not root daily). For lab, if root already revoked, create a temporary admin token before revoke or use AppRole bootstrap.</p>
+<pre><code class="language-bash">vault kv put secret/ci/kubeconfig/dev kubeconfig=&quot;$(cat dev-deployer.kubeconfig)&quot;
+</code></pre>
+<p>Delete local file:</p>
+<pre><code class="language-bash">rm -f dev-deployer.kubeconfig ca-dev.crt
+</code></pre>
+<hr />
+<h2>Part D — GitLab CI JWT → Vault → kubectl (10 min)</h2>
+<p>Assumption:</p>
+<ul>
+<li>You have internal toolbox image with Vault CLI + kubectl pinned.</li>
+<li>Vault JWT auth configured with GitLab public key PEM.</li>
+<li>Role <code>ci-gitlab-dev</code> bound to project/main/protected.</li>
+</ul>
+<h3>Consumer <code>.gitlab-ci.yml</code></h3>
+<pre><code class="language-yaml">stages:
+  - deploy
+
+deploy-dev-handshake:
+  stage: deploy
+  tags: [docker, devsecops-net]
+  image: gitlab:3050/devsecops-platform/central-ci-templates/ci-toolbox:v1.0.0
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: &quot;http://vault:3200&quot;
+  variables:
+    VAULT_ADDR: &quot;http://vault:3200&quot;
+    VAULT_ROLE: &quot;ci-gitlab-dev&quot;
+    KUBECONFIG_PATH: &quot;$CI_PROJECT_DIR/.kubeconfig-dev&quot;
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - set +x
+    - umask 077
+  script:
+    - |
+      set -eu
+
+      echo &quot;Logging into Vault using GitLab ID token&quot;
+      vault login -method=jwt -role=&quot;$VAULT_ROLE&quot; jwt=&quot;$VAULT_ID_TOKEN&quot;
+
+      echo &quot;Reading dev kubeconfig from Vault&quot;
+      vault kv get -field=kubeconfig secret/ci/kubeconfig/dev &gt; &quot;$KUBECONFIG_PATH&quot;
+      chmod 600 &quot;$KUBECONFIG_PATH&quot;
+
+      echo &quot;Positive RBAC check&quot;
+      kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev auth can-i create deployments
+
+      echo &quot;Negative RBAC check: secrets should be denied&quot;
+      if kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev get secrets &gt;/dev/null 2&gt;&amp;1; then
+        echo &quot;ERROR: secrets readable&quot;
+        exit 1
+      else
+        echo &quot;OK: secrets denied&quot;
+      fi
+
+      echo &quot;Server-side dry-run apply&quot;
+      kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev apply -f k8s/ --dry-run=server
+
+      echo &quot;Cleanup&quot;
+      rm -f &quot;$KUBECONFIG_PATH&quot;
+      vault token revoke -self || true
+  after_script:
+    - rm -f &quot;$KUBECONFIG_PATH&quot; || true
+  artifacts:
+    when: never
+</code></pre>
+<h3>Deliberate deny demo</h3>
+<p>Add a manifest or command that exceeds RBAC:</p>
+<pre><code class="language-bash">kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev create clusterrolebinding hack --clusterrole=cluster-admin --serviceaccount=dev:default
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">Forbidden
+</code></pre>
+<p>Or negative check:</p>
+<pre><code class="language-bash">kubectl --kubeconfig &quot;$KUBECONFIG_PATH&quot; -n dev get secrets
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">Forbidden
+</code></pre>
+<hr />
+<h2>Part E — Vault audit verification (5 min)</h2>
+<p>On Vault host/container:</p>
+<pre><code class="language-bash">docker exec vault tail -n 50 /vault/logs/audit.log | jq .
+</code></pre>
+<p>Look for:</p>
+<pre><code class="language-text">auth/jwt/login
+secret/data/ci/kubeconfig/dev
+token accessor
+policy ci-deploy-dev
+</code></pre>
+<p>Correlate:</p>
+<pre><code class="language-text">GitLab job URL / job_id
+Vault audit timestamp
+KV read path
+</code></pre>
+<hr />
+<h2>Lab cleanup</h2>
+<pre><code class="language-bash">kind delete cluster --name dev
+docker compose down vault
+</code></pre>
+<p>Persist:</p>
+<pre><code class="language-text">vault/data
+vault/logs
+unseal keys
+</code></pre>
+<hr />
+<h1>🧠 Day 6 Final Mental Model</h1>
+<pre><code class="language-text">Vault server mode =
+  sealed by default
+  + Shamir custody
+  + root token revoke
+  + KV v2 versioning
+  + path policies
+  + audit trail
+
+GitLab CE zero-trust =
+  id_tokens job identity
+  + Vault JWT auth
+  + bound iss/aud/claims
+  + short-lived Vault token
+  + no static VAULT_TOKEN
+
+Kubernetes Phase 1 =
+  per-cluster deployer SA
+  + namespace Role/RoleBinding
+  + scoped kubeconfig in Vault
+  + TokenRequest bounded token
+  + no secrets/escalate/bind/impersonate
+  + honest rotation plan
+</code></pre>
+<p>One-liner to save:</p>
+<blockquote>
+<p>Day 6 replaces static CI secrets with cryptographic job identity: GitLab mints a short-lived JWT, Vault validates it and issues a scoped token, and Kubernetes RBAC ensures even that token can only touch the namespace and verbs it deserves.</p>
+</blockquote>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-6-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
