@@ -1,0 +1,68 @@
+# templates/kaniko-push.yml — daemonless image build + digest capture (Day 5)
+# Contract (PIPELINE_CONTRACT.md): dot-prefixed hidden base + ready-to-run jobs; pinned image;
+# NO workflow: here; NO secrets here.
+# Registry = built-in GitLab registry via $CI_REGISTRY_IMAGE (gitlab:3050/...).
+# Auth = gitlab-ci-token + CI_JOB_TOKEN (zero static secrets).
+# HTTP (plain, no TLS) registry: push needs the plain-HTTP flag family — flags verified
+# against kaniko docs 2026-12-13 (--insecure = plain HTTP push; --skip-tls-verify; --insecure-pull).
+# Digest capture: --digest-file lands INSIDE the build container — copied to
+# $CI_PROJECT_DIR (image-digest.txt artifact + KANIKO_DIGEST dotenv for Day-7 promotion).
+
+.kaniko-base:
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2   # ★ pinned (verified pullable <lab-host> 2026-12-13; latest = v1.24.0)
+    entrypoint: [""]
+  stage: build
+  before_script:
+    - mkdir -p /kaniko/.docker
+    - 'printf "{\"auths\":{\"%s\":{\"username\":\"gitlab-ci-token\",\"password\":\"%s\"}}}" "${CI_REGISTRY:-gitlab:3050}" "$CI_JOB_TOKEN" > /kaniko/.docker/config.json'
+  script:
+    - /kaniko/executor
+        --context "$CI_PROJECT_DIR"
+        --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+        --destination "$CI_REGISTRY_IMAGE:${CI_COMMIT_REF_SLUG}-latest"
+        --destination "$CI_REGISTRY_IMAGE:${CI_COMMIT_SHA}"
+        --cache=true
+        --cache-repo "$CI_REGISTRY_IMAGE/kaniko-cache"
+        --insecure --skip-tls-verify --insecure-pull --skip-tls-verify-pull
+        --digest-file /kaniko/digest.txt
+    - cp /kaniko/digest.txt "$CI_PROJECT_DIR/image-digest.txt"
+    - 'printf "KANIKO_DIGEST=%s\n" "$(cat /kaniko/digest.txt)" > "$CI_PROJECT_DIR/image-digest.env"'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      dotenv: image-digest.env
+    paths:
+      - image-digest.txt
+
+kaniko_build:
+  # Ready-to-run build job — job name = API contract.
+  extends: .kaniko-base
+  needs: []                # template must not reference consumer job names
+  interruptible: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+
+kaniko_dry_run:
+  # Manual dry build (no push) — early feedback on MR without polluting the registry.
+  extends: .kaniko-base
+  needs: []
+  interruptible: true
+  script:
+    - /kaniko/executor
+        --context "$CI_PROJECT_DIR"
+        --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+        --destination "$CI_REGISTRY_IMAGE:dry-run"
+        --no-push
+        --cache=true
+        --cache-repo "$CI_REGISTRY_IMAGE/kaniko-cache"
+        --insecure-pull --skip-tls-verify-pull
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+    - when: manual
+      allow_failure: true

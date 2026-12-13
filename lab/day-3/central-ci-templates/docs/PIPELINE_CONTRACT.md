@@ -9,10 +9,12 @@
 
 ## Job names (API — rename = MAJOR bump)
 `python-build` · `python-test` · `maven-build` · `maven-test` · `go-build` · `go-test`
+Day 5 (v1.2.0): `kaniko_build` · `kaniko_dry_run` · `trivy_image` · `kubescape_scan`
 
 ## Pinning policy
 - Consumers: `ref: <tag>` in production-adjacent work; `ref: main` is fine in this lab.
-- Current release: **v1.0.0** (after you tag it — Day 3 Lab Part C).
+- Current release: **v1.2.0** (v1.1.0 = Day 4 gates; v1.2.0 = Day 5 supply chain, additive).
+- Day 5 jobs: `kaniko_build` (default-branch/tag push; MR = manual dry-run `kaniko_dry_run`), `trivy_image` (test stage, after build by stage order, `TRIVY_IMAGE` overridable, report-only default), `kubescape_scan` (NSA framework on `k8s/` dir). Digest handoff = `KANIKO_DIGEST` dotenv variable + `image-digest.txt` artifact.
 
 ## Versioning (semver)
 - MAJOR: job rename, `stages:` contract change, template removal, behavior flip.
