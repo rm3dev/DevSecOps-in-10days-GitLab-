@@ -56,7 +56,7 @@ devsecops/
 | Day 1 — Git, GitLab, Runner, Networking | ✅ Done | ✅ Done (shared Ubuntu server, 3000-range intranet ports: GitLab :3000, SSH :3001, Registry :3050, SonarQube :3100, Vault :3200; registry push verified) |
 | Day 2 — CI core, Groups/Subgroups, first pipelines | ✅ Done | ✅ Done (intranet GitLab: group DevSecOps-Platform + project-alpha/beta; 4 services live — Python vendored offline (egress-blocked), Java Maven, Go stdlib; all pipelines green, JUnit reports in Tests tab, jar/binary artifacts verified) |
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ✅ Done (central-ci-templates repo: python/maven/go templates + PIPELINE_CONTRACT.md + sanity CI; 4 apps as thin `include:project` consumers pinned to v1.0.0 tag; idempotent push scripts; Break-It Part D done 2026-12-12 — D1 external CI/CD config replaces repo config (`ee745be`), D2 stages-missing `#25`, D3 broken include `#27`) |
-| Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ⏳ |
+| Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ✅ Done (templates v1.1.0 in central-ci-templates: gitleaks_gate hard gate + sonar_scan report-only; 4 apps wired with masked SONAR_TOKEN; Break-It: gate FAILED → job exit 3 with SONAR_QUALITYGATE_WAIT=true; v1.1.0 tag) |
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ⏳ |
 | Day 6 — Vault JWT/OIDC + K8s RBAC | ⏳ | ⏳ |
 | Day 7 — Dev → Stage → Prod promotion | ⏳ | ⏳ |
@@ -66,4 +66,4 @@ devsecops/
 
 ---
 
-*Last updated: 2026-12-12*
+*Last updated: 2026-12-13*
