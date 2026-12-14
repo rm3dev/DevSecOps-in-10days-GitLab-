@@ -31,7 +31,8 @@ devsecops/
 | `prompts/Day-3-Reading-Prompt.md` | Prompt for the Day 3 guide (with known-stale-bits errata noted) |
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
 | `prompts/Day-5-Reading-Prompt.md` | Prompt for the Day 5 guide (Kaniko + Trivy + Kubescape; stack reality: Go app, 3000-range ports, egress filtering) |
-| `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide (Vault server mode + JWT/OIDC + K8s RBAC; errata: Vault dev→server, intranet HTTP JWKS caveat, registry mirror :3050) |
+| `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide
+| `prompts/Day-7-Reading-Prompt.md` | Prompt for the Day 7 guide (Build Once/Promote Anywhere: digest-pinned promotion, GitLab CE multi-env gates, 3 kind clusters on :6443/:6444/:6445; server reality 62 GB/16 cores; setup-kind.sh errata flagged) (Vault server mode + JWT/OIDC + K8s RBAC; errata: Vault dev→server, intranet HTTP JWKS caveat, registry mirror :3050) |
 | `reading/Day-5-Reading.md` | Day 5 deep dive — container supply chain: Kaniko, Trivy, Kubescape (v1; errata 2026-12-12) |
 | `reading/Day-5-Reading-v2.md` | Day 5 deep dive — **upgraded** audio-style rewrite (companion to v1; errata 2026-12-12: repo-Dockerfile mismatch, Trivy image-name drift (aquasec vs aquasecurity), HTTP-registry `--insecure` for Trivy, quay.io egress unknown) |
 | `reading/Day-6-Reading.md` | Day 6 deep dive — Vault dev→server mode (Shamir/raft/KV-v2/policies), GitLab→Vault zero-trust JWT handshake (`jwt_validation_pubkeys` for HTTP issuer; `secrets: vault` NOT a CE feature), K8s RBAC least-privilege deployer (per-cluster SA, TokenRequest tokens, kubeconfig→Vault KV). Pins verified vs registries 2026-12-13 (vault:2.2.2, kind v0.33.0); `kubectl 1.37.4` exact patch unverified; CE has no native Vault integration |
@@ -62,7 +63,7 @@ devsecops/
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ✅ Done (templates v1.1.0 in central-ci-templates: gitleaks_gate hard gate + sonar_scan report-only; 4 apps wired with masked SONAR_TOKEN; Break-It: gate FAILED → job exit 3 with SONAR_QUALITYGATE_WAIT=true; v1.1.0 tag) |
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ⏳ |
 | Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1+v2) | ⏳ |
-| Day 7 — Dev → Stage → Prod promotion | ⏳ | ⏳ |
+| Day 7 — Dev → Stage → Prod promotion | ⏳ (prompt ready) | ⏳ |
 | Day 8 — OWASP ZAP (DAST) | ⏳ | ⏳ |
 | Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |
 | Day 10 — ArgoCD GitOps | ⏳ | ⏳ |
