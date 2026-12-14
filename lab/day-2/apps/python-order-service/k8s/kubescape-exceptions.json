@@ -1,0 +1,14 @@
+[
+  {
+    "name": "DAY5-LAB demo accept-risk: privileged pod is an intentional test fixture — expires 2026-12-31 — TICKET: DAY5-LAB-001",
+    "policyType": "postureExceptionPolicy",
+    "actions": ["disable"],
+    "resources": [
+      { "designatorType": "Attributes",
+        "attributes": { "kind": "Pod", "name": "intentionally-bad" } }
+    ],
+    "posturePolicies": [
+      { "controlID": "C-0057" }
+    ]
+  }
+]
