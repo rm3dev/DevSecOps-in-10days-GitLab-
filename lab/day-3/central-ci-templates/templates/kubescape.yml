@@ -2,21 +2,24 @@
 # Contract: dot-prefixed hidden base + ready-to-run kubescape_scan job; pinned binary version.
 # WHY NOT the quay.io image: it is a shell-less single-binary (entrypoint ksserver/kubescape) —
 # GitLab Runner docker-executor needs /bin/sh in the image → "sh not found" system failure
-# (Run 40 jobs 101/103, 2026-12-13). v3.0.0 confirmed via quay config blob (entrypoint only, no shell).
-# WHY debian:bookworm-slim + GitHub binary: static/dynamic glibc both work; github.com
-# reachable from <lab-host> (probe 2026-12-13); alpine/musl would risk a dynamic-linked failure.
-# v4 CLI surface changed — do not bump without checking.
+# (Run 40 jobs 101/103, 2026-12-13).
+# WHY debian:bookworm-slim + GitHub binary: github.com reachable from <lab-host> (probe 2026-12-13).
+# v3.0.0 finding (pipeline 43, job 124): bundled rules PRE-DATE the C-0057 fix —
+# securityContext.privileged=true NOT flagged (0/20 failed, 100% compliance).
+# v4.0.21 (latest, verified 2026-12-14) correctly flags it: Privileged container High=1 failed,
+# compliance 55%. Asset name differs from v3: kubescape_4.0.21_linux_amd64 (not kubescape-ubuntu-latest).
 # allow_failure=true by default (report-only); flip consumer-side after baseline.
 
 .kubescape-base:
   image: debian:bookworm-slim
   stage: test
   variables:
-    KUBESCAPE_VERSION: "v3.0.0"
+    KUBESCAPE_VERSION: "v4.0.21"
+    KUBESCAPE_ASSET: "kubescape_4.0.21_linux_amd64"
     KUBESCAPE_SCAN_PATHS: "$CI_PROJECT_DIR/k8s"
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
-    - 'curl -sL "https://github.com/kubescape/kubescape/releases/download/${KUBESCAPE_VERSION}/kubescape-ubuntu-latest" -o /usr/local/bin/kubescape'
+    - 'curl -sL "https://github.com/kubescape/kubescape/releases/download/${KUBESCAPE_VERSION}/${KUBESCAPE_ASSET}" -o /usr/local/bin/kubescape'
     - chmod +x /usr/local/bin/kubescape
     - 'kubescape version 2>&1 | head -3 || true'
   script:
