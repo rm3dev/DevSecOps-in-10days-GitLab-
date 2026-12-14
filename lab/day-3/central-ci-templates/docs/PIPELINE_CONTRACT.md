@@ -13,7 +13,7 @@ Day 5 (v1.2.0): `kaniko_build` · `kaniko_dry_run` · `trivy_image` · `kubescap
 
 ## Pinning policy
 - Consumers: `ref: <tag>` in production-adjacent work; `ref: main` is fine in this lab.
-- Current release: **v1.2.1** (v1.1.0 = Day 4 gates; v1.2.0 = Day 5 supply chain, additive; v1.2.1 = kaniko debug-image fix — shell-less executor crashed Runner jobs).
+- Current release: **v1.2.2** (v1.1.0 = Day 4 gates; v1.2.0 = Day 5 additive; v1.2.1 = kaniko debug image fix; v1.2.2 = kubescape via debian+GitHub binary — shell-less quay image crashed Runner jobs; kaniko_dry_run HTTP-registry flag fix).
 - Day 5 jobs: `kaniko_build` (default-branch/tag push; MR = manual dry-run `kaniko_dry_run`), `trivy_image` (test stage, after build by stage order, `TRIVY_IMAGE` overridable, report-only default), `kubescape_scan` (NSA framework on `k8s/` dir). Digest handoff = `KANIKO_DIGEST` dotenv variable + `image-digest.txt` artifact.
 
 ## Versioning (semver)
