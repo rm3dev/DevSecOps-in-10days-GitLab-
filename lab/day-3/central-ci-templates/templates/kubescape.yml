@@ -8,6 +8,10 @@
 # securityContext.privileged=true NOT flagged (0/20 failed, 100% compliance).
 # v4.0.21 (latest, verified 2026-12-14) correctly flags it: Privileged container High=1 failed,
 # compliance 55%. Asset name differs from v3: kubescape_4.0.21_linux_amd64 (not kubescape-ubuntu-latest).
+# Optional: set KUBESCAPE_EXCEPTIONS to an exceptions.json path (repo-relative or absolute,
+# must exist in the job workspace) — verified format 2026-12-14 (policyType postureExceptionPolicy,
+# actions disable, designatorType Attributes, posturePolicies controlID). Tickets/expiry live in
+# the exception "name" field by convention.
 # allow_failure=true by default (report-only); flip consumer-side after baseline.
 
 .kubescape-base:
@@ -23,7 +27,12 @@
     - chmod +x /usr/local/bin/kubescape
     - 'kubescape version 2>&1 | head -3 || true'
   script:
-    - 'kubescape scan framework NSA "$KUBESCAPE_SCAN_PATHS"'
+    - |
+      if [ -n "${KUBESCAPE_EXCEPTIONS:-}" ] && [ -f "$KUBESCAPE_EXCEPTIONS" ]; then
+        kubescape scan framework NSA --exceptions "$KUBESCAPE_EXCEPTIONS" "$KUBESCAPE_SCAN_PATHS"
+      else
+        kubescape scan framework NSA "$KUBESCAPE_SCAN_PATHS"
+      fi
 
 kubescape_scan:
   extends: .kubescape-base
