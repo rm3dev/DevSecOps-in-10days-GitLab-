@@ -32,6 +32,7 @@ devsecops/
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
 | `prompts/Day-5-Reading-Prompt.md` | Prompt for the Day 5 guide (Kaniko + Trivy + Kubescape; stack reality: Go app, 3000-range ports, egress filtering) |
 | `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide
+| `reading/Day-7-Reading.md` | Day 7 guide — Build Once/Promote Anywhere: digest-pinned promotion, GitLab CE multi-env gates (manual + resource_group), 3 kind clusters on :6443/:6444/:6445; errata: crane pinned v0.22.1 (v0.20.2/v0.20.6 404), setup-kind.sh :5050→:3050 + single→3 clusters, 16 GB→62 GB/16 cores |
 | `prompts/Day-7-Reading-Prompt.md` | Prompt for the Day 7 guide (Build Once/Promote Anywhere: digest-pinned promotion, GitLab CE multi-env gates, 3 kind clusters on :6443/:6444/:6445; server reality 62 GB/16 cores; setup-kind.sh errata flagged) (Vault server mode + JWT/OIDC + K8s RBAC; errata: Vault dev→server, intranet HTTP JWKS caveat, registry mirror :3050) |
 | `reading/Day-5-Reading.md` | Day 5 deep dive — container supply chain: Kaniko, Trivy, Kubescape (v1; errata 2026-12-12) |
 | `reading/Day-5-Reading-v2.md` | Day 5 deep dive — **upgraded** audio-style rewrite (companion to v1; errata 2026-12-12: repo-Dockerfile mismatch, Trivy image-name drift (aquasec vs aquasecurity), HTTP-registry `--insecure` for Trivy, quay.io egress unknown) |
@@ -63,7 +64,7 @@ devsecops/
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ✅ Done (templates v1.1.0 in central-ci-templates: gitleaks_gate hard gate + sonar_scan report-only; 4 apps wired with masked SONAR_TOKEN; Break-It: gate FAILED → job exit 3 with SONAR_QUALITYGATE_WAIT=true; v1.1.0 tag) |
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ⏳ |
 | Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1+v2) | ⏳ |
-| Day 7 — Dev → Stage → Prod promotion | ⏳ (prompt ready) | ⏳ |
+| Day 7 — Dev → Stage → Prod promotion | ✅ | ⏳ |
 | Day 8 — OWASP ZAP (DAST) | ⏳ | ⏳ |
 | Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |
 | Day 10 — ArgoCD GitOps | ⏳ | ⏳ |
