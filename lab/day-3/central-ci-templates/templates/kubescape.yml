@@ -1,17 +1,24 @@
 # templates/kubescape.yml — K8s manifest pre-deploy scan (Day 5)
-# Contract: dot-prefixed hidden base + ready-to-run kubescape_scan job; pinned image.
-# Image = quay.io/kubescape/kubescape:v3.0.0 (v3 CLI surface; v4 changed — do not bump blindly).
-# Scan scope: consumer repo's k8s/ directory (kustomize/static manifests).
-# NOTE: flag names differ across kubescape v3.x minors — verify on pinned docs before
-# changing anything. allow_failure=true by default (report-only); flip consumer-side after baseline.
+# Contract: dot-prefixed hidden base + ready-to-run kubescape_scan job; pinned binary version.
+# WHY NOT the quay.io image: it is a shell-less single-binary (entrypoint ksserver/kubescape) —
+# GitLab Runner docker-executor needs /bin/sh in the image → "sh not found" system failure
+# (Run 40 jobs 101/103, 2026-12-13). v3.0.0 confirmed via quay config blob (entrypoint only, no shell).
+# WHY debian:bookworm-slim + GitHub binary: static/dynamic glibc both work; github.com
+# reachable from poccode7 (probe 2026-12-13); alpine/musl would risk a dynamic-linked failure.
+# v4 CLI surface changed — do not bump without checking.
+# allow_failure=true by default (report-only); flip consumer-side after baseline.
 
 .kubescape-base:
-  image:
-    name: quay.io/kubescape/kubescape:v3.0.0   # ★ pinned (verified quay.io 2026-12-13)
-    entrypoint: [""]
+  image: debian:bookworm-slim
   stage: test
   variables:
+    KUBESCAPE_VERSION: "v3.0.0"
     KUBESCAPE_SCAN_PATHS: "$CI_PROJECT_DIR/k8s"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
+    - 'curl -sL "https://github.com/kubescape/kubescape/releases/download/${KUBESCAPE_VERSION}/kubescape-ubuntu-latest" -o /usr/local/bin/kubescape'
+    - chmod +x /usr/local/bin/kubescape
+    - 'kubescape version 2>&1 | head -3 || true'
   script:
     - 'kubescape scan framework NSA "$KUBESCAPE_SCAN_PATHS"'
 
