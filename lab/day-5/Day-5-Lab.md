@@ -167,6 +167,30 @@ a87a5e1c58b8ecc74d22acd1d18cd9ed3a072fcf        refs/tags/v1.2.3
 
 v1.3.0 tag IS live on intranet — #53's "Loaded exceptions" log confirms the `include: ref: v1.3.0` resolved server-side. No re-squash required for the current consumer state (`26a7c9fb`).
 
+
+## Hardening round — evidence (2026-12-15, intranet squash commit `9a6aa27b`)
+
+Kubescape v4.0.21, **no exceptions file** (deleted), scan paths `$CI_PROJECT_DIR/k8s` (hardened.yaml + network-policy.yaml):
+
+```
+Framework scanned: NSA
+Controls 20 │ Passed 19 │ Failed 1 │ Action Required 0
+
+Failed resources by severity:
+  Critical 0 │ High 0 │ Medium 1 │ Low 0
+
+  Medium │ Linux hardening │ 1/1 │ 0%
+
+  Resource Summary │ 2 resources │ 95.00%
+```
+
+**Trajectory: 55.00% (baseline) → 60.00% (C-0057 exception demo) → 95.00% (hardened, no exceptions).**
+All High controls cleared (CPU/memory limits), Privileged container gone by construction,
+SA-token mapping resolved (`automountServiceAccountToken: false`), Ingress/Egress blocked
+resolved by `network-policy.yaml`. Sole residual: **Linux hardening (Medium)** — likely wants
+`seccompProfile: RuntimeDefault` (and/or AppArmor) which we didn't set. Candidate one-line
+follow-up; otherwise documented as accepted residual.
+
 ## Part E — Gate flip proof (the demo that matters)
 
 1. Set `allow_failure: false` on `trivy_image` in python-order-service (or a throwaway
