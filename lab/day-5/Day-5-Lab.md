@@ -5,7 +5,13 @@ pre-deploy security (Kubescape) as central templates in `central-ci-templates`, 
 consumer apps; observe a real finding triage and a gate flip. Executed on <lab-host> (intranet
 GitLab CE) — steps run server-side by you; I verify + fix + push templates from the workspace.
 
-**Final state (fill as we go):** _pending_
+**Final state (fill as we go):**
+
+- **Templates:** central-ci-templates `python/maven/go` + `kaniko-push` + `trivy` + `kubescape` + `gitleaks` + `sonarqube`, SemVer tags v1.0.0 → v1.1.0 (Day 4 gates) → v1.2.3 (kubescape v4.0.21) → **v1.3.0** (kubescape_scan optional `KUBESCAPE_EXCEPTIONS`). Tags live on intranet (verified `git ls-remote`: v1.2.3 = a87a5e1…, v1.3.0 = 38a8684…) + github main `77d53d7`.
+- **Kaniko daemonless builds** of python-order-service on <lab-host> runner; **digest captured** — #53 job 166: `sha256:940d115c…` (Day-7 input); #56 job 190 digest: pending paste (compare vs #53).
+- **Trivy image scan:** findings triaged (Part C: base bump via `apt-get upgrade -y` + fastapi 0.168.0/starlette 1.10.0 + full vendored transitive set). Consumer-level **hard gate** (`allow_failure: false`) proven RED (part-E, intranet squash `227c0eb0`, 9 HIGH deb13u5) → restored → GREEN (#56, job 194, 0 findings, gate binding). Template stays report-only.
+- **Kubescape NSA scan:** v3.0.0→v4.0.21 (v1.2.3/v1.3.0). Exception mechanism demo (#53 job 171: C-0057 suppressed w/ ticket DAY5-LAB-001, 60.00%) → hardening round (commit be23f40 → intranet `9a6aa27b`: non-root UID 10001, RO rootfs, drop ALL, no priv-esc, `automountServiceAccountToken: false`, limits, default-deny NetworkPolicy) → **95.00%, 19/20, zero Highs**, no exceptions. Residual: Linux hardening (Medium) — accepted, ticket DAY5-LAB-002, Day-9 revisit.
+- **Day-7 inputs:** final digest (job 190 vs 940d115c…) + trivy green + kubescape residual note.
 
 ## Verified pins (2026-12-13, live registry checks)
 
@@ -232,11 +238,11 @@ block → revert. Only if time permits; not required for lab closure.
 
 ## Lab close-out checklist
 
-- [ ] Probes done + results logged (ghcr/quay/kaniko/trivy/tags)
-- [ ] v1.2.0 tagged in central-ci-templates, sanity CI green
-- [ ] python-order-service: image pushed, **digest captured** (Day 7 input)
+- [x] Probes done + results logged (ghcr/quay/kaniko/trivy/tags) — 2026-12-13/14
+- [x] Templates released in central-ci-templates, sanity green (actual releases: v1.2.3 → **v1.3.0**, tags verified on intranet 2026-12-15; v1.2.0 superseded)
+- [x] python-order-service: image pushed, **digest captured** — #53 job 166 `sha256:940d115c…` (+ #56 job 190 pending paste) — Day 7 input
 - [x] Trivy scan ran, findings triaged (fixed via Part C: base `apt-get upgrade` + fastapi 0.168.0/starlette 1.10.0 vendored; 0 findings in pipeline #53, job 170)
 - [x] Kubescape scan ran, exception flow exercised (pipeline #53, job 171 — 2026-12-14)
-- [ ] Gate flip RED → green demo noted (pipeline #)
-- [ ] README: Day-5 Lab ✅ + this file final state filled + committed + pushed
+- [x] Gate flip RED → green demo noted (Part E: RED on squash `227c0eb0` (9 HIGH deb13u5, exit 1) → restore → GREEN on #56; consumer hard gate kept)
+- [ ] README: Day-5 Lab ✅ + this file final state filled + committed + pushed (this commit + close-out)
 - [ ] GitHub PAT revoke pending (sprint end)
