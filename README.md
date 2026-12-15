@@ -32,6 +32,7 @@ devsecops/
 | `prompts/Day-4-Reading-Prompt.md` | Prompt for the Day 4 guide (shift-left: Gitleaks + SonarQube; accuracy guardrails) |
 | `prompts/Day-5-Reading-Prompt.md` | Prompt for the Day 5 guide (Kaniko + Trivy + Kubescape; stack reality: Go app, 3000-range ports, egress filtering) |
 | `prompts/Day-6-Reading-Prompt.md` | Prompt for the Day 6 guide
+| `reading/Day-8-Reading.md` | Day 8 deep dive — DAST/OWASP ZAP in a digest-tied CE-honest promotion flow (ZAP as plain pinned CI job; baseline → API scan for FastAPI; report-only → flip pattern; evidence chain; 3 a.m. runbook). Body verbatim; errata appended 2026-12-15 (verified): zap-baseline `-l` ≠ log flag (it's alert level — use tee), exit codes 0/1/2/3 documented, ghcr zaproxy/zaproxy:2.15.0 verified exists (zap-stable latest 2.17.1), alert url/param live under instances[], zap_dev needs kaniko_build for dotenv, NodePort 30080 vs 31081 inconsistency, CSP breaks /docs |
 | `reading/Day-7-Reading-v2.md` | Day 7 **audio-style rewrite** (companion to v1) — Build Once/Promote Anywhere: digest-pin + dotenv, CE manual gates honest callout, resource_group, rollback (history re-run vs explicit digest job), 3 kind clusters Phase-1 deploy jobs, Vault kubeconfig handshake. Body verbatim; errata appended 2026-12-15: crane v0.20.2 → 404 (use v0.22.1 / v0.20.3, both verified), skopeo v1.16.1 verified exists, vault tag 1.20.3 vs 2.2.2 ambiguity noted |
 | `reading/Day-7-Reading.md` | Day 7 guide — Build Once/Promote Anywhere: digest-pinned promotion, GitLab CE multi-env gates (manual + resource_group), 3 kind clusters on :6443/:6444/:6445; errata: crane pinned v0.22.1 (v0.20.2/v0.20.6 404), setup-kind.sh :5050→:3050 + single→3 clusters, 16 GB→62 GB/16 cores |
 | `prompts/Day-8-Reading-Prompt.md` | Prompt for the Day 8 guide (OWASP ZAP DAST: SAST/SCA/DAST triangulation, baseline vs api-scan vs full-scan, CE-tier honesty — GitLab DAST is Ultimate, run ZAP as plain pinned job, after deploy_dev/smoke, never on MRs, never active-scan prod; juice-shop Break-It option) |
@@ -67,7 +68,7 @@ devsecops/
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ✅ Done (python-order-service on intranet: kaniko digest capture; trivy 0 findings + consumer hard gate (RED proof 227c0eb0 → GREEN #56); kubescape NSA 95% w/o exceptions; templates v1.3.0; DAY5-LAB-002 residual → Day 9) |
 | Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1+v2) | ⏳ |
 | Day 7 — Dev → Stage → Prod promotion | ✅ | ⏳ |
-| Day 8 — OWASP ZAP (DAST) | ⏳ (prompt ready) | ⏳ |
+| Day 8 — OWASP ZAP (DAST) | ✅ | ⏳ |
 | Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |
 | Day 10 — ArgoCD GitOps | ⏳ | ⏳ |
 
