@@ -1,0 +1,29 @@
+# Day 5 Lab — hardened pod (post-triage). Replaces the intentionally-bad fixture.
+# Expected NSA controls improved vs the 60.00% exception-filtered baseline:
+# C-0057 (privileged) gone by construction, CPU/memory limits present (Highs),
+# non-root (UID 10001), no privilege escalation, read-only rootfs, drop ALL caps,
+# no SA token automount. Ingress/Egress blocked is covered by network-policy.yaml.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hardened
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+  containers:
+    - name: app
+      image: gitlab:3050/devsecops-platform/project-alpha/python-order-service:main-latest
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: { cpu: 50m, memory: 64Mi }
+        limits:   { cpu: 200m, memory: 128Mi }
