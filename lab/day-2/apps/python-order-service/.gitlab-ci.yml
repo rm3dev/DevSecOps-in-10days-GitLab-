@@ -17,5 +17,3 @@ include:
 variables:
   # Project analysis token goes in GitLab CI/CD variable SONAR_TOKEN (masked+protected) — never in this file
   SONAR_PROJECT_KEY: platform_apps_python-order-service
-  # DAY5-LAB demo: exclude the intentionally-bad fixture from C-0057 (expires 2026-12-31, DAY5-LAB-001)
-  KUBESCAPE_EXCEPTIONS: k8s/kubescape-exceptions.json
