@@ -187,9 +187,14 @@ Failed resources by severity:
 **Trajectory: 55.00% (baseline) → 60.00% (C-0057 exception demo) → 95.00% (hardened, no exceptions).**
 All High controls cleared (CPU/memory limits), Privileged container gone by construction,
 SA-token mapping resolved (`automountServiceAccountToken: false`), Ingress/Egress blocked
-resolved by `network-policy.yaml`. Sole residual: **Linux hardening (Medium)** — likely wants
-`seccompProfile: RuntimeDefault` (and/or AppArmor) which we didn't set. Candidate one-line
-follow-up; otherwise documented as accepted residual.
+resolved by `network-policy.yaml`. Sole residual: **Linux hardening (Medium)** — control wants seccomp/AppArmor-adjacent
+hardening (likely `seccompProfile: RuntimeDefault` at pod securityContext).
+
+**DECISION (user, 2026-12-15): accepted residual — NOT fixed this round.**
+Reason: shared poccode7 server; do not tighten runtime-hardening semantics on a workload
+that shares the host with GitLab/SonarQube/Vault, and Day 9 is the designated hardening
+day (Kubescape Operator / admission control) anyway. Logged for Day 9, not waived silently.
+TICKET: DAY5-LAB-002 (expires with Day-9 scope review; revisit then).
 
 ## Part E — Gate flip proof (the demo that matters)
 
