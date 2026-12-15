@@ -120,6 +120,31 @@ spec:
   re-scan → clean. Bonus: hardened pod (`privileged: false`, `allowPrivilegeEscalation: false`,
   `runAsNonRoot: true`, `runAsUser: 10001`) → score improves.
 
+
+## Pipeline #53 — job 171 evidence (paste 2026-12-14, commit `26a7c9fb`)
+
+Kubescape v4.0.21 (`kubescape_4.0.21_linux_amd64`), exceptions **loaded** (KUBESCAPE_EXCEPTIONS → `k8s/kubescape-exceptions.json`, C-0057 disable, ticket `DAY5-LAB-001`, expires 2026-12-31):
+
+```
+Framework scanned: NSA
+Controls 20 │ Passed 12 │ Failed 8 │ Action Required 0
+
+Failed resources by severity:
+  Critical 0 │ High 2 │ Medium 5 │ Low 1
+
+  High   │ Ensure CPU limits are set           │ 1/1 │ 0%
+  High   │ Ensure memory limits are set        │ 1/1 │ 0%
+  Medium │ Non-root containers                 │ 1/1 │ 0%
+  Medium │ Allow privilege escalation           │ 1/1 │ 0%
+  Medium │ Ingress and Egress blocked          │ 1/1 │ 0%
+  Medium │ Automatic mapping of service account │ 1/1 │ 0%
+  Medium │ Linux hardening                     │ 1/1 │ 0%
+  Low    │ Immutable container filesystem      │ 1/1 │ 0%
+  Resource Summary                                        │ 60.00%
+```
+
+**Privileged container (C-0057) is GONE from the failed table** — the v1.3.0 exception mechanism works end-to-end on intranet (job succeeded). Remaining failures are the honest residual of the intentionally-bad Pod; the hardening round will clear them and let us DELETE the exception file.
+
 ## Part E — Gate flip proof (the demo that matters)
 
 1. Set `allow_failure: false` on `trivy_image` in python-order-service (or a throwaway
@@ -139,8 +164,8 @@ block → revert. Only if time permits; not required for lab closure.
 - [ ] Probes done + results logged (ghcr/quay/kaniko/trivy/tags)
 - [ ] v1.2.0 tagged in central-ci-templates, sanity CI green
 - [ ] python-order-service: image pushed, **digest captured** (Day 7 input)
-- [ ] Trivy scan ran, findings triaged (fixed OR ignore-with-ticket)
-- [ ] Kubescape scan ran, exception flow exercised
+- [x] Trivy scan ran, findings triaged (fixed via Part C: base `apt-get upgrade` + fastapi 0.168.0/starlette 1.10.0 vendored; 0 findings in pipeline #53, job 170)
+- [x] Kubescape scan ran, exception flow exercised (pipeline #53, job 171 — 2026-12-14)
 - [ ] Gate flip RED → green demo noted (pipeline #)
 - [ ] README: Day-5 Lab ✅ + this file final state filled + committed + pushed
 - [ ] GitHub PAT revoke pending (sprint end)
