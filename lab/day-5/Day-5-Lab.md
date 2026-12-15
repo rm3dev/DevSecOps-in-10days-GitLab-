@@ -145,6 +145,28 @@ Failed resources by severity:
 
 **Privileged container (C-0057) is GONE from the failed table** — the v1.3.0 exception mechanism works end-to-end on intranet (job succeeded). Remaining failures are the honest residual of the intentionally-bad Pod; the hardening round will clear them and let us DELETE the exception file.
 
+## Day-7 handoff — FINAL image digest (2026-12-14)
+
+Pipeline #53 (intranet, commit `26a7c9fb`), job 166 `kaniko_build` artifact `reports/image-digest.txt`:
+
+```
+sha256:940d115cb34df11f221fe79c743f53dfb94576ceec533ab6e5b39591c21405ff
+```
+
+Image = python-order-service built from main AFTER Part C fixes (base `apt-get upgrade` + fastapi 0.168.0 / starlette 1.10.0 vendored).
+**This is the only digest Day-7 (Dev→Stage→Prod promotion) may accept.** Do NOT reuse the stale `sha256:add0b06c...` from pre-Part-C builds.
+
+## Intranet templates sync (verified 2026-12-14)
+
+`git ls-remote --tags http://gitlab:3000/DevSecOps-Platform/central-ci-templates.git`:
+
+```
+a87a5e1c58b8ecc74d22acd1d18cd9ed3a072fcf        refs/tags/v1.2.3
+38a8684b3dd796f90f1fa79129650b5bb66884d0        refs/tags/v1.3.0
+```
+
+v1.3.0 tag IS live on intranet — #53's "Loaded exceptions" log confirms the `include: ref: v1.3.0` resolved server-side. No re-squash required for the current consumer state (`26a7c9fb`).
+
 ## Part E — Gate flip proof (the demo that matters)
 
 1. Set `allow_failure: false` on `trivy_image` in python-order-service (or a throwaway
