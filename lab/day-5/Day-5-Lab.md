@@ -206,6 +206,26 @@ TICKET: DAY5-LAB-002 (expires with Day-9 scope review; revisit then).
 4. Release templates **v1.2.0** tag + roll all 4 consumers minimally (or at least
    python-order-service + note others pending).
 
+
+## Part E — RED proof evidence (2026-12-15, intranet squash commit `227c0eb0`)
+
+Consumer `trivy_image: allow_failure: false` (template default stays true) + `apt-get upgrade -y` temporarily removed from runtime stage (`ea23206`).
+Trivy 0.58.1, `--exit-code 1 --severity $TRIVY_SEVERITY --ignore-unfixed --insecure`, image scanned:
+`gitlab:3050/devsecops-platform/project-alpha/python-order-service:227c0eb02c5127c827c7d75ba3dc0b7da5ed4be2` (debian 13.8)
+
+```
+Total: 9 (HIGH: 9, CRITICAL: 0)
+
+libc-bin / libc6           CVE-2026-136270   2.41-12+deb13u5 → 2.41-12+deb13u6
+libssl3t64 / openssl /
+  openssl-provider-legacy  CVE-2026-107494   3.5.9-1~deb13u1 → 3.5.10-1~deb13u1
+libssl3t64 / openssl /
+  openssl-provider-legacy  CVE-2026-124709   3.5.9-1~deb13u1 → 3.5.10-1~deb13u1
+libzstd1                   CVE-2026-124851   1.5.7+dfsg-1 → 1.5.7+dfsg-1+deb13u1
+```
+
+**Job failed: exit code 1 → pipeline RED. Gate flip proven:** identical image content with the template default (`allow_failure: true`) passes; with consumer override it blocks. Restore (`apt-get upgrade -y` back) follows in the next run → expect 0 findings → green.
+
 ## Break-It (optional, Day-4 pattern)
 Introduce one CRITICAL via base-image downgrade in a feature branch → observe Trivy gate
 block → revert. Only if time permits; not required for lab closure.
