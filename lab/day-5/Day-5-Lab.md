@@ -8,7 +8,7 @@ GitLab CE) — steps run server-side by you; I verify + fix + push templates fro
 **Final state (fill as we go):**
 
 - **Templates:** central-ci-templates `python/maven/go` + `kaniko-push` + `trivy` + `kubescape` + `gitleaks` + `sonarqube`, SemVer tags v1.0.0 → v1.1.0 (Day 4 gates) → v1.2.3 (kubescape v4.0.21) → **v1.3.0** (kubescape_scan optional `KUBESCAPE_EXCEPTIONS`). Tags live on intranet (verified `git ls-remote`: v1.2.3 = a87a5e1…, v1.3.0 = 38a8684…) + github main `77d53d7`.
-- **Kaniko daemonless builds** of python-order-service on <lab-host> runner; **digest captured** — #53 job 166: `sha256:940d115c…` (Day-7 input); #56 job 190 digest: pending paste (compare vs #53).
+- **Kaniko daemonless builds** of python-order-service on <lab-host> runner; **digest captured** — #56 job 190: `sha256:fca2ee7c…` — CURRENT Day-7 input; #53 job 166: `sha256:940d115c…` (superseded).
 - **Trivy image scan:** findings triaged (Part C: base bump via `apt-get upgrade -y` + fastapi 0.168.0/starlette 1.10.0 + full vendored transitive set). Consumer-level **hard gate** (`allow_failure: false`) proven RED (part-E, intranet squash `227c0eb0`, 9 HIGH deb13u5) → restored → GREEN (#56, job 194, 0 findings, gate binding). Template stays report-only.
 - **Kubescape NSA scan:** v3.0.0→v4.0.21 (v1.2.3/v1.3.0). Exception mechanism demo (#53 job 171: C-0057 suppressed w/ ticket DAY5-LAB-001, 60.00%) → hardening round (commit be23f40 → intranet `9a6aa27b`: non-root UID 10001, RO rootfs, drop ALL, no priv-esc, `automountServiceAccountToken: false`, limits, default-deny NetworkPolicy) → **95.00%, 19/20, zero Highs**, no exceptions. Residual: Linux hardening (Medium) — accepted, ticket DAY5-LAB-002, Day-9 revisit.
 - **Day-7 inputs:** final digest (job 190 vs 940d115c…) + trivy green + kubescape residual note.
@@ -151,16 +151,25 @@ Failed resources by severity:
 
 **Privileged container (C-0057) is GONE from the failed table** — the v1.3.0 exception mechanism works end-to-end on intranet (job succeeded). Remaining failures are the honest residual of the intentionally-bad Pod; the hardening round will clear them and let us DELETE the exception file.
 
-## Day-7 handoff — FINAL image digest (2026-12-14)
+## Day-7 handoff — FINAL image digest (updated 2026-12-15)
 
-Pipeline #53 (intranet, commit `26a7c9fb`), job 166 `kaniko_build` artifact `reports/image-digest.txt`:
+Pipeline #56 (intranet, commit `830c4989`, current main), job 190 `kaniko_build` artifact `reports/image-digest.txt`:
 
 ```
-sha256:940d115cb34df11f221fe79c743f53dfb94576ceec533ab6e5b39591c21405ff
+sha256:fca2ee7cdd962bd2f55957abe979f86d440e27b39dd9ce284d0463ce98c37447
 ```
 
-Image = python-order-service built from main AFTER Part C fixes (base `apt-get upgrade` + fastapi 0.168.0 / starlette 1.10.0 vendored).
-**This is the only digest Day-7 (Dev→Stage→Prod promotion) may accept.** Do NOT reuse the stale `sha256:add0b06c...` from pre-Part-C builds.
+**This is the digest Day-7 (Dev→Stage→Prod promotion) should promote** — built from the current
+main (apt-get upgrade restored, Part C fixes, trivy hard gate green on this exact artifact).
+
+Earlier reference digests:
+- `sha256:940d115c…` — #53 job 166 (apt-get upgrade present), superseded
+- `sha256:add0b06c…` — STALE, pre-Part-C, never use
+
+Note the drift: the Dockerfile was byte-identical between #53's era and #56, yet the digest
+differs → the mutable base tag `mirror.gcr.io/library/python:3.12-slim` moved (and/or layer
+nondeterminism). Live proof of why **digest-pinning, not tags, is the promotion contract** —
+carry this into Day 7.
 
 ## Intranet templates sync (verified 2026-12-14)
 
@@ -240,9 +249,9 @@ block → revert. Only if time permits; not required for lab closure.
 
 - [x] Probes done + results logged (ghcr/quay/kaniko/trivy/tags) — 2026-12-13/14
 - [x] Templates released in central-ci-templates, sanity green (actual releases: v1.2.3 → **v1.3.0**, tags verified on intranet 2026-12-15; v1.2.0 superseded)
-- [x] python-order-service: image pushed, **digest captured** — #53 job 166 `sha256:940d115c…` (+ #56 job 190 pending paste) — Day 7 input
+- [x] python-order-service: image pushed, **digest captured** — #56 job 190 `sha256:fca2ee7c…` (Day 7 input; #53 job 166 `940d115c…` superseded)
 - [x] Trivy scan ran, findings triaged (fixed via Part C: base `apt-get upgrade` + fastapi 0.168.0/starlette 1.10.0 vendored; 0 findings in pipeline #53, job 170)
 - [x] Kubescape scan ran, exception flow exercised (pipeline #53, job 171 — 2026-12-14)
 - [x] Gate flip RED → green demo noted (Part E: RED on squash `227c0eb0` (9 HIGH deb13u5, exit 1) → restore → GREEN on #56; consumer hard gate kept)
-- [ ] README: Day-5 Lab ✅ + this file final state filled + committed + pushed (this commit + close-out)
+- [x] README: Day-5 Lab ✅ + this file final state filled + committed + pushed
 - [ ] GitHub PAT revoke pending (sprint end)
