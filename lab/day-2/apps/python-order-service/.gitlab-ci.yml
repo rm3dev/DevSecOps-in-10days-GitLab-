@@ -18,6 +18,6 @@ variables:
   # Project analysis token goes in GitLab CI/CD variable SONAR_TOKEN (masked+protected) — never in this file
   SONAR_PROJECT_KEY: platform_apps_python-order-service
 
-# PART-E: consumer-level gate flip for the Trivy demo (template default allow_failure stays true).
+# Hard gate (decided 2026-12-15, Part E proof): template stays report-only; this consumer enforces.
 trivy_image:
   allow_failure: false
