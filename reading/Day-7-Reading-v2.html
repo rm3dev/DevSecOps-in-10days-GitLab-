@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎧 DevSecOps Deep-Dive Study Guide — DAY 7</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 7 Guide · V2</div>
+  <h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 7</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 7</h1>
+<h3>Promotion Model &amp; Registry Mechanics • Multi-Environment Gates in GitLab CE • Same Digest → 3 kind Clusters (Phase 1 kubectl Push)</h3>
+<blockquote>
+<p><strong>Assumed (Day 1-6 done):</strong> Templates repo v1.3.0 (Kaniko <code>--digest-file</code>, Trivy/Kubescape scans), Vault server mode + JWT/OIDC handshake (<code>id_tokens: aud: https://vault.internal</code> → role <code>ci-gitlab</code> → 15-min token), per-cluster <code>gitlab-deployer</code> SA, kubeconfigs in Vault KV <code>secret/data/ci/kubeconfig/{dev,stage,prod}</code>, dotenv reports (Day 2), protected branches + &quot;Pipelines must succeed&quot; (Day 2/4 CE gate pattern).</p>
+</blockquote>
+<blockquote>
+<p><strong>⚠️ DAY-6 LAB PREREQUISITE (state clearly):</strong> Aaj ka Lab maanta hai ki Day-6 Lab <strong>execute ho chuka hai</strong> — 3 kind clusters (ya至少 dev), <code>gitlab-deployer</code> SA/RBAC, Vault server mode + kubeconfigs KV me. <strong>Agar execute NAHI hua:</strong> ye guide phir bhi valid hai — sections 1-2 (promotion model + CE gates) fully standalone hain; Section 3 ke configs aaj-ki-raat lab me ready hote hain aur Lab Part 2-3 wahi Day-6 steps ko complete karta hai. Lab me dono paths ke notes hain.</p>
+</blockquote>
+<blockquote>
+<p><strong>📌 ERRATA — purane guides ka stale data (Day 7 se correct):</strong></p>
+<ol>
+<li><strong>Errata #1 (Day 6 setup-kind.sh):</strong> stale script me registry mirror port <strong>5050</strong> likha hai — <strong>galat. Tumhara registry <code>gitlab:3050</code> hai.</strong> Corrected config Section 3.4 me.</li>
+<li><strong>Errata #2 (Day 6 resource budget):</strong> stale &quot;16GB VM, 3 kind clusters tight&quot; framing <strong>purani hai. Tumhara server ab 62 GB / 16 cores hai</strong> — 3 kind clusters (1 control-plane each) GitLab+SonarQube+Vault ke saath comfortably coexist karte hain (Section 3.4 math). Honest numbers aaj se ye hain.</li>
+<li><strong>Concept errata (HTTP vs HTTPS confusion prevention):</strong> Registry <strong>HTTP</strong> hai (<code>gitlab:3050</code>), lekin <strong>kind API server HTTPS hai</strong> (self-signed CA) — kubeconfig me CA embed (<code>--embed-certs</code>) karna hi hota hai. <strong>Dono ko conflate mat karo</strong> — registry plain-HTTP flags, API embed-CERTS.</li>
+</ol>
+</blockquote>
+<blockquote>
+<p><strong>Version pins (deploy se pehle current stable VERIFY karo):</strong> <code>kindest/node:v1.31.4</code> (verified exists) • kind CLI — verify current stable • <code>alpine/k8s:1.31.4</code> (verified exists on Docker Hub) • <code>gcr.io/go-containerregistry/crane:v0.20.2</code> — verify • <code>quay.io/skopeo/stable:v1.16.1</code> — verify • <code>hashicorp/vault:1.20.3</code> (Day 6).</p>
+</blockquote>
+<hr />
+<h2>📑 Table of Contents</h2>
+<ol>
+<li><a href="#topic-1">Promotion Model &amp; Registry Mechanics (Build Once, Promote Anywhere)</a></li>
+<li><a href="#topic-2">Multi-Environment CI/CD Gates in GitLab CE — Dev → Stage → Prod</a></li>
+<li><a href="#topic-3">Same Digest → Three kind Clusters: Deploy Jobs, Manifests &amp; Isolation (Phase 1)</a></li>
+<li><a href="#gotchas">Top 5 Interview Gotchas for Day 7</a></li>
+<li><a href="#lab">Lab (30-45 min): Promotion DAG → 3 Clusters → Break-It Drill → Audit</a></li>
+</ol>
+<hr />
+<p><a id="topic-1"></a></p>
+<h1>TOPIC 1: Promotion Model &amp; Registry Mechanics (Build Once, Promote Anywhere)</h1>
+<hr />
+<h2>1.1 Digest vs Tag — Formally</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Tag</strong></th>
+<th><strong>Digest</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kya hai</td>
+<td><strong>Mutable pointer</strong> (<code>main-latest</code>, <code>v1.2.0</code>)</td>
+<td><strong>Content hash</strong> (<code>sha256:abc123…</code>)</td>
+</tr>
+<tr>
+<td>Kise point karta hai</td>
+<td>Koi bhi manifest — kabhi bhi badal sakta hai</td>
+<td>Ek specific manifest, jo us content ke bina change <strong>nahi ho sakta</strong></td>
+</tr>
+<tr>
+<td>Mutability</td>
+<td>✅ koi bhi push karke overwrite kar sakta hai</td>
+<td>❌ <strong>immutable</strong> — content change = naya digest</td>
+</tr>
+<tr>
+<td>Trust</td>
+<td>Zero (sirf convention)</td>
+<td><strong>Full</strong> — &quot;ye bytes wahi hain jo build hue the&quot;</td>
+</tr>
+<tr>
+<td>Deploy target</td>
+<td>Kabhi nahi (sirf dev convenience)</td>
+<td><strong>Stage/prod ka ONLY accepted reference</strong> — ye plainly yaad rakho</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Digest is the ONLY thing stage/prod may accept.</strong> Tag-based promotion me trust chain tag ke mutability pe tiki hoti hai — digest promotion me trust chain <strong>content</strong> pe. Yehi &quot;Build Once, Promote Anywhere&quot; ka technical backbone hai.</p>
+<h3>KANIKO_DIGEST handoff via dotenv (Day 2 + Day 5 connect)</h3>
+<p>Day 5 me Kaniko <code>--digest-file</code> se digest capture hota tha. Day 7 me wo digest <strong>cross-job handoff</strong> hota hai — dotenv artifact se (Day 2 reports recall):</p>
+<pre><code class="language-yaml"># kaniko job (templates v1.3.0 me digest-file already hai) — dotenv export add:
+kaniko_build:
+  script:
+    - .../kaniko/executor ... --digest-file /kaniko/digest.txt ...
+    - mkdir -p reports
+    - echo &quot;KANIKO_DIGEST=$(cat /kaniko/digest.txt | tr -d '\n')&quot; &gt;&gt; reports/image-digest.txt
+    - echo &quot;KANIKO_IMAGE=gitlab:3050/$CI_PROJECT_PATH/python-order-service&quot; &gt;&gt; reports/image-digest.txt
+  artifacts:
+    reports:
+      dotenv: reports/image-digest.txt     # ★ dotenv report — downstream jobs me VARIABLES ban jaate hain
+
+# downstream (deploy_dev):
+deploy_dev:
+  needs:
+    - job: kaniko_build
+      artifacts: true                       # ★ dotenv bhi isi artifacts transfer me aata hai
+  script:
+    - echo &quot;Promoting digest: $KANIKO_DIGEST&quot;   # dotenv var inject ho chuka
+    # digest job log me PRINT hota hai — stale-pipeline mismatch detect karne ka primary tool (Topic 2.9)
+</code></pre>
+<p><strong>Kyun dotenv?</strong> Artifacts via files bhi ho sakte the, lekin dotenv report GitLab ka <strong>first-class variable mechanism</strong> hai — downstream job me <code>KANIKO_DIGEST</code> seedha env var, no file parsing, no path juggling. (<code>reports:dotenv</code> CE me supported hai — exact behaviour GitLab 19.x docs me verify karo.)</p>
+<h3>Build-Once invariants &amp; exceptions (reproducibility ka honest picture)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Invariant (dono me same hona chahiye)</th>
+<th>Kyun digest pe effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same base image (pinned, e.g. <code>python:3.12-slim</code> digest)</td>
+<td>Base layers content = final digest ka hissa</td>
+</tr>
+<tr>
+<td>Same lockfile (requirements.txt/pom/go.sum pinned)</td>
+<td>Dependency content same</td>
+</tr>
+<tr>
+<td>Same source commit</td>
+<td>Application content same</td>
+</tr>
+<tr>
+<td>Same Dockerfile instructions</td>
+<td>Instruction order = layer boundaries</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Exceptions — reproducibility drift kyun phir bhi hota hai (interview gold):</strong></p>
+<ul>
+<li><strong>Timestamps/randomness in build:</strong> <code>RUN date &gt; build.txt</code>, Go build info (VCS timestamps), Maven <code>SNAPSHOT</code> timestamps — <strong>same input, alag output</strong> → alag digest. (Kaniko <code>--reproducible</code> flag timestamps normalize karta hai — <strong>verify on docs</strong> for pinned version.)</li>
+<li><strong><code>apt</code>/<code>apk</code> unpinned installs:</strong> <code>apt-get install -y curl</code> = &quot;latest available at build time&quot; — kal aur aaj me layer different. Fix: <strong>base image me pre-installed tools</strong> ya pinned package versions.</li>
+<li><strong>Floating base tags:</strong> <code>python:3.12-slim</code> tag bhi mutable hai — real Build-Once ke liye base ko <strong>digest se pin</strong> karna hota hai (renovate-style tooling = backlog).</li>
+<li><strong>Conclusion (honest):</strong> Tumhara model <strong>&quot;same digest promoted across envs&quot;</strong> hai — reproducible <strong>rebuilds</strong> guarantee nahi maangta. Digest tumhe cross-env continuity deta hai bina rebuild-identity ke. Ye distinction interview me bolo.</li>
+</ul>
+<hr />
+<h2>1.2 Retag vs Pin — Do Valid Promotion Styles</h2>
+<pre><code>STYLE A — DIGEST PIN (no registry writes):         STYLE B — REGISTRY-SIDE RETAG:
+
+k8s manifests me har env:                          crane/skopeo se naya TAG usi digest pe:
+  image: gitlab:3050/ns/proj/python-order-service   gitlab:3050/...:main-latest@sha256:abc
+          @sha256:abc123...                             ──copy──▶ gitlab:3050/...:prod-v7
+
+  ● No registry writes at promotion time            ● Registry me convenience tag banta hai
+  ● Kubelet digest se PULL karta hai                ● Kubelet tag se bhi pull kar sakta hai
+    (tag resolve nahi hota — direct)                  (tag mutable — digest pin better)
+  ● Cleanest, audit-friendly                        ● Human-friendly UI tags
+  ● Rollback = purana digest re-apply               ● Rollback = purana digest re-apply (same!)
+</code></pre>
+<pre><code class="language-bash"># STYLE B — registry-internal copy (NO layer pull/push — sirf manifest copy hota hai!)
+
+# CRANE (Go tool, single static binary):
+crane copy \
+  gitlab:3050/devsecops-platform/project-alpha/python-order-service@sha256:abc123... \
+  gitlab://gitlab:3050/devsecops-platform/project-alpha/python-order-service:stage-v7 \
+  --insecure        # ★ HTTP registry — flag family verify on docs (crane: --insecure)
+# ★ crane auth: --insecure ke saath creds — crane auth login gitlab:3050 (ya flag — verify)
+
+# SKOPEO (alag binary, containers/image project):
+skopeo copy \
+  --all \
+  --src-tls-verify=false --dest-tls-verify=false \
+  --src-creds &quot;gitlab-ci-token:$CI_JOB_TOKEN&quot; \
+  --dest-creds &quot;gitlab-ci-token:$CI_JOB_TOKEN&quot; \
+  docker://gitlab:3050/ns/proj/python-order-service@sha256:abc123... \
+  docker://gitlab:3050/ns/proj/python-order-service:prod-v7
+# ★ skopeo flags per-transport + per-side hote hain — EXACT names current docs me verify
+</code></pre>
+<p><strong>Trade-off table:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>A: Digest pin everywhere</th>
+<th>B: Retag + tag reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Registry writes at promotion</td>
+<td>❌ none</td>
+<td>✅ one manifest copy</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>Purana digest re-apply</td>
+<td>Purana digest re-apply (tag mutable — digest hi lo)</td>
+</tr>
+<tr>
+<td>Audit clarity</td>
+<td>Digest hi evidence</td>
+<td>Tag → digest mapping bhi sambhalna</td>
+</tr>
+<tr>
+<td>Human readability</td>
+<td>Hashes (kharab)</td>
+<td><code>prod-v7</code> (accha)</td>
+</tr>
+<tr>
+<td><strong>Tumhara decision</strong></td>
+<td><strong>dev/stage/prod sab me digest-pin</strong></td>
+<td>Retag = <strong>optional convenience layer</strong> (UI browsing)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>HTTP registry + auth reality</h3>
+<ul>
+<li><strong>TLS vs plain-HTTP:</strong> <code>gitlab:3050</code> plain HTTP hai. Crane/skopeo default <strong>HTTPS try</strong> karenge → &quot;server gave HTTP response to HTTPS client&quot; type error. Fix = <strong>tool-side insecure flags</strong> (upar) — daemon-side mirror config CI job containers ke liye option nahi (job me dockerd nahi hai — Kaniko Day 5 ka <code>--insecure</code> family isi pattern ka proof tha).</li>
+<li><strong>Auth decision matrix:</strong></li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Auth</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Same project ke registry operations</td>
+<td><code>gitlab-ci-token</code> + <code>$CI_JOB_TOKEN</code></td>
+<td>✅ default, zero static secrets (Day 5 recall)</td>
+</tr>
+<tr>
+<td>Same group/project-family registry reads</td>
+<td>CI_JOB_TOKEN (scope/group pe depend — verify)</td>
+<td>✅ prefer</td>
+</tr>
+<tr>
+<td><strong>Cross-project promotion</strong> (image doosre project ka)</td>
+<td>CI_JOB_TOKEN <strong>allowlist</strong> (Day 2 Topic 2.6) ya deploy token</td>
+<td>⚠️ PAT = last resort = smell</td>
+</tr>
+<tr>
+<td>Tumhara recommendation</td>
+<td><strong>Same group ke andar raho</strong> — cross-project edge cases hi avoid</td>
+<td>Registry layout isi liye namespace-per-team</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>No static creds in variables</strong> — promotion jobs bhi Vault handshake se hi kubeconfig lete hain; registry ke liye CI_JOB_TOKEN short-lived hai.</p>
+<hr />
+<h2>1.3 Registry Path &amp; Cleanup Discipline</h2>
+<pre><code>gitlab:3050/devsecops-platform/project-alpha/python-order-service
+                                              ├── &lt;commit-sha&gt;          ← dev auto (build tag)
+                                              ├── main-latest           ← convenience (mutable!)
+                                              ├── stage-v7, prod-v7     ← promotion retags (optional)
+                                              └── kaniko-cache/         ← Day 5 cache repo
+                                                  ★ PROMOTION SE EXCLUDED — kabhi
+                                                    deploy target nahi, cleanup aggressive
+</code></pre>
+<ul>
+<li><strong>CE project-level cleanup policies:</strong> pattern-based tag rules (e.g. keep last 10 of <code>^dev-</code>, <code>kaniko-cache-*</code> aggressive, <code>prod-v*</code> <strong>keep forever-ish</strong>). <strong>Aggressive cleanup ka hidden danger:</strong> GC promoted digest ko bhi delete kar sakta hai agar us tag ka refhatam — <strong>rollback to a GC'd digest = the 3 a.m. failure</strong> (Topic 2.9). Policy: <strong>promoted digests wale tags ko cleanup se exempt rakho</strong> (pattern exclusion) — verify CE cleanup policy pattern semantics on docs.</li>
+<li><strong>Registry storage math (62GB server):</strong> Python service image ~150-300MB, Java ~300-500MB (JRE layers), Go ~10-20MB (scratch). 3 apps × per-commit tags × cleanup N = controllable. Kaniko-cache ko alag repo + aggressive TTL (Day 5 <code>--cache-ttl=168h</code>) — ye sabse bada grower hota hai.</li>
+</ul>
+<hr />
+<h2>1.4 Supply-Chain Continuity &amp; Immutability Enforcement</h2>
+<p><strong>The continuity claim (digest ki power):</strong> &quot;Jo image prod me chala, wahi image hai jispe Trivy ne 12 HIGH dekhe the aur fix hua tha, jispe Kubescape NSA scan pass hua tha&quot; — <strong>digest hi ye proof carry karta hai.</strong> Tag se ye claim nahi ho sakta (tag kal kuch aur point kar sakta hai).</p>
+<ul>
+<li><strong>Cosign / signing:</strong> digest pe signature (keyless ya key-based) = &quot;ye image humne build kiya thi&quot; ka cryptographic proof. <strong>Post-Day-10 backlog — aaj bolt-on mat karo</strong> (turning complexity before pipeline stability). Attestation (SBOM/scan reports image se attach) usi family ka adjacency hai.</li>
+<li><strong>Immutability enforcement options (CE me jo possible hai):</strong></li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Kya rok-ta hai</th>
+<th>CE reality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Protected tag patterns</strong> (<code>prod-v*</code>, <code>v*</code>)</td>
+<td>Kisi bhi developer ka prod tag overwrite</td>
+<td>✅ CE me available (Day 1 recall — maintainers only push/delete)</td>
+</tr>
+<tr>
+<td><strong>Who can run promote jobs</strong></td>
+<td>Wrong person ka manual deploy click</td>
+<td>CE: <strong>GitLab roles</strong> (Maintainer click kar sakta hai — 2.3 honest callout); role minimal rakho</td>
+</tr>
+<tr>
+<td>Immutable tags feature</td>
+<td>Registry-level tag immutability</td>
+<td>GitLab paid-tier feature area — <strong>verify on docs</strong>; CE me digest-pin hi immutability hai</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>&quot;Promote button sirf builder ke liye&quot; principle:</strong> jo image build nahi kar sakta, wo promote bhi na kare — CE me ise achieve karte ho: deploy jobs protected refs pe (ref_protected claim Vault me — Day 6), manual jobs Maintainer-gated, audit events me click recorded.</p>
+<hr />
+<h3>✅ Topic 1 — Key Takeaways</h3>
+<ul>
+<li>Tag = mutable pointer, digest = immutable content hash. <strong>Stage/prod sirf digest accept karte hain</strong> — plainly.</li>
+<li><code>KANIKO_DIGEST</code> dotenv report se cross-job handoff — job log me digest print = staleness detector.</li>
+<li>Build-Once invariants (base/lockfile/commit/Dockerfile) + drift exceptions (timestamps, unpinned apt, floating tags). Digest promotion ≠ rebuild reproducibility — ye alag concepts hain.</li>
+<li><strong>Style A (digest pin) tumhara primary</strong>; retag (crane/skopeo, registry-internal copy, no layer transfer) optional convenience. HTTP registry = tool-side insecure flags (verify exact).</li>
+<li>CI_JOB_TOKEN same-project default; cross-project = allowlist/deploy token; PAT = smell.</li>
+<li>Cleanup policies me promoted-digest exemption — <strong>GC'd digest rollback = 3 a.m. incident</strong>.</li>
+<li>Digest = Trivy/Kubescape proof ka carrier; Cosign = post-Day-10 backlog; CE me immutability = protected tags + digest-pin + role discipline.</li>
+</ul>
+<h3>❓ Topic 1 — Interview Questions</h3>
+<ol>
+<li>Digest aur tag me formally kya farak hai? Promotion ke liye kyun digest ONLY hai?</li>
+<li>dotenv artifact se digest handoff kaise wire karte ho? Bina dotenv ke kya problem hoti?</li>
+<li>Build-Once invariants aur reproducibility drift ke exceptions — tumhare Dockerfiles me kaunse risks hain?</li>
+<li>Crane copy vs skopeo copy — HTTP registry pe kaunse flags? Layer transfer hota hai retag me?</li>
+<li>CI_JOB_TOKEN vs deploy token vs PAT — promotion me decision matrix?</li>
+<li>Registry cleanup policy jo promoted digest delete kar de — wo incident kaise hota hai?</li>
+<li>Digest supply-chain proof kaise deta hai? Cosign kab add karoge aur kyu abhi nahi?</li>
+</ol>
+<hr />
+<p><a id="topic-2"></a></p>
+<h1>TOPIC 2: Multi-Environment CI/CD Gates in GitLab CE — Dev → Stage → Prod</h1>
+<hr />
+<h2>2.1 The Canonical DAG (tumhare apps ke liye)</h2>
+<pre><code>                 ┌────────────────────────────────────────────────────┐
+                 │  ONE pipeline on main (trunk-based — Day 1 recall) │
+                 └────────────────────────────────────────────────────┘
+
+stage .pre    gitleaks_gate ──────────── needs: [] ──── HARD GATE (Day 4)
+stage build   kaniko_build ───────────── needs: [] ──── digest + dotenv artifact
+stage test    trivy_image ────── needs: [kaniko_build, artifacts:true]  (digest scan — Day 5)
+              kubescape_scan ── needs: []                (parallel — Day 5)
+              (sonar_scan main-only — Day 4, needs: [unit_tests])
+stage deploy  deploy_dev ──────── needs: [kaniko_build, trivy_image, kubescape_scan]
+                                 auto chalta hai — SAB GATES green hone ke baad
+              deploy_stage ────── needs: [deploy_dev]     ★ when: manual
+              deploy_prod ────── needs: [deploy_stage]    ★ when: manual + resource_group
+stage verify  smoke_dev / smoke_stage / smoke_prod  (2.8 — per-env, failed smoke = red + rollback)
+</code></pre>
+<p><strong>No implicit ordering without <code>needs</code> (Day 3 rule):</strong> deploy jobs me explicit <code>needs:</code> list = &quot;ye gates green hone tak ye start hi nahi hoga&quot;. Bina needs ke stage-ordering default chalta — subtle, error-prone. <strong>Deploy jobs after ALL gates</strong> kyunki dev-auto bhi &quot;sab kuch pass hone ke baad hi&quot; hona chahiye — warna dev me unscanned image chalega.</p>
+<pre><code class="language-yaml">deploy_dev:
+  stage: deploy
+  needs:
+    - job: kaniko_build
+      artifacts: true                     # dotenv → KANIKO_DIGEST
+    - job: trivy_image
+      artifacts: false
+    - job: kubescape_scan
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'   # ★ MR pipelines me NEVER (context rule)
+</code></pre>
+<hr />
+<h2>2.2 <code>environment:</code> Keyword Deep Dive</h2>
+<pre><code class="language-yaml">deploy_dev:
+  environment:
+    name: dev                       # ★ static (dynamic names branch-per-env me — TBD me static hi sahi)
+    url: http://gitlab:3000         # optional kind lab me (NodePort/ingress hone pe real URL — Day 8+)
+    # action: start                 # default; 'prepare' (setup tasks), 'stop' (teardown jobs)
+    kubernetes:                     # NOTE: cluster integration object — CE scope verify on docs
+      namespace: dev                # (optional — kind lab me manual kubeconfig hi primary hai)
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Role</th>
+<th>CE reality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>Environment identity + <strong>deployment history UI</strong> (View deployments)</td>
+<td>✅ CE me environments/history available</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>Environment page pe link</td>
+<td>Optional — kind lab me NodePort aane tak skip</td>
+</tr>
+<tr>
+<td><code>action: start/prepare/stop</code></td>
+<td>Lifecycle semantics (stop = env teardown tracking)</td>
+<td>✅ verify exact keys on CE 19.x docs</td>
+</tr>
+<tr>
+<td><strong>Protected environments / approval rules</strong></td>
+<td>Env-level approvals</td>
+<td>❌ <strong>Premium</strong> — CE me NAHI (2.3 honest callout)</td>
+</tr>
+<tr>
+<td>Environment-scoped variables</td>
+<td>Var sirf specific env pe</td>
+<td>✅ CE me available (non-secrets only — 2.5)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Deployment history = tumhara runbook index:</strong> har environment page pe &quot;kaunsa commit, kaunsa user, kab, kaunsi pipeline&quot; — rollback ka primary UI (2.7).</p>
+<hr />
+<h2>2.3 Manual Gates as CE's Approval Model — The Honest Callout</h2>
+<pre><code class="language-yaml">deploy_stage:
+  stage: deploy
+  needs: [{job: deploy_dev, artifacts: false}]
+  environment:
+    name: stage
+  when: manual              # ★ CE ka approval surrogate
+  allow_failure: false      # ★ manual job FAIL = pipeline RED (merge-block chain intact)
+  resource_group: stage     # (2.4)
+
+deploy_prod:
+  stage: deploy
+  needs: [{job: deploy_stage, artifacts: false}]
+  environment:
+    name: prod
+  when: manual
+  allow_failure: false
+  resource_group: prod
+</code></pre>
+<p><strong>Honest security callout (interview me ye bolo):</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Reality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;<code>when: manual</code> ek security boundary hai&quot;</td>
+<td>❌ <strong>NAHI.</strong> Manual job wo click kar sakta hai jiske paas <strong>role Maintainer+</strong> hai — kuch bhi extra verify nahi hota. Ye ek <strong>process gate</strong> hai, <strong>control gate nahi</strong></td>
+</tr>
+<tr>
+<td>Real environment separation</td>
+<td><strong>Protected environments + approval rules = Premium</strong> — CE me nahi hai (verify 19.x scope on docs)</td>
+</tr>
+<tr>
+<td><strong>CE ka functional answer</strong></td>
+<td>Protected <code>main</code> + &quot;Pipelines must succeed&quot; + <strong>least-privilege GitLab roles</strong> (deploy click sirf wahi kare jise chahiye — role matrix) + <strong>audit events</strong> (2.8) + protected tags (Day 1)</td>
+</tr>
+<tr>
+<td>Defense-in-depth jo CE me hai</td>
+<td>Vault <code>bound_claims</code> (ref_protected=true — Day 6) = Vault-side gate jo manual click se independent hai</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>2.4 <code>resource_group</code> — Deploy Serialization</h2>
+<pre><code class="language-yaml">deploy_prod:
+  resource_group: prod       # ★ isi group ke do jobs KABHI parallel nahi
+</code></pre>
+<ul>
+<li><strong>Race prevention:</strong> do pipelines (do MRs merge hue) → dono ke <code>deploy_prod</code> same time pe nahi chal sakte — ek chalta hai, doosra <strong>pending</strong> me wait.</li>
+<li><strong><code>cancel-in-progress</code> semantics:</strong> resource group option se older pending deployment <strong>cancel</strong> ho sakta hai (naya wins) — exact option name/values <strong>verify on CE docs</strong>. Tumhare Phase-1 push model me race = <strong>same namespace pe do deployments overlap</strong> = helm-less k8s me state corruption risk — isliye ye flag Day 7 se hi.</li>
+<li><strong>Protected vs unprotected resource groups:</strong> protected variant me sirf protected jobs/roles use kar sakte — verify CE availability on docs. (Unprotected abhi kaafi hai; protected = Premium adjacency.)</li>
+<li><strong>Deadlock pitfall:</strong> cancelled job resource group <strong>release</strong> karta hai normally, lekin stuck/pending states me group block ho sakta hai — debug: environment page + pipeline graph, and stuck job ko manually cancel. (Known operational annoyance — runbook note.)</li>
+</ul>
+<hr />
+<h2>2.5 Environment-Scoped CI/CD Variables — Non-Secret Only</h2>
+<pre><code class="language-yaml"># CI/CD variables (GitLab UI) — environment scope &quot;dev&quot;:
+DEPLOY_NAMESPACE: dev          # non-secret config
+KUBE_CONTEXT: dev              # kubeconfig context name (Vault se aane wale file me)
+SMOKE_URL: http://gitlab:3000  # ya NodePort jab aaye
+# scope &quot;stage&quot;: DEPLOY_NAMESPACE=stage, KUBE_CONTEXT=stage, SMOKE_URL=...
+# scope &quot;prod&quot;:  ... prod
+</code></pre>
+<ul>
+<li><strong>Non-secrets yahan theek hain</strong> — ye routing/config identifiers hain. <strong>Kubeconfigs/tokens YAHAN KABHI NAHI</strong> — Vault only (Day 6 decision; variable DB = at-rest surface).</li>
+<li><strong>masked vs protected recall (Day 2):</strong> masked = log-hygiene (charset rules), protected = protected-refs-only inject. Env-scoped <strong>non-secret</strong> vars ke liye dono ki zaroorat nahi — plain unprotected-environment-scope theek.</li>
+</ul>
+<hr />
+<h2>2.6 Tag-Driven vs Branch-Driven Promotion (TBD me)</h2>
+<pre><code>TUMHARA MODEL (trunk-based):
+
+main pe push ──▶ ONE pipeline ──▶ build-once digest
+                    │
+                    ├── deploy_dev    AUTO
+                    ├── deploy_stage  MANUAL CLICK
+                    └── deploy_prod   MANUAL CLICK  ← same pipeline, same digest
+
+RELEASE TAGS (v*): protected tags (Day 1) — prod releases formal karne ke liye
+  tag pipeline ──▶ deploy_prod (tag-triggered rules: $CI_COMMIT_TAG =~ /^v/)
+  ★ TBD me tags = &quot;release ka record&quot;, &quot;naya build&quot; NAHI
+</code></pre>
+<ul>
+<li><strong>Branch-driven promotion (GitFlow-style, env-per-branch)</strong> tumhara model NAHI hai — TBD me ek pipeline hi carrier hai; tags record-keeping + prod-formality ke liye.</li>
+<li><strong>Pre-release prod checklist (before clicking deploy_prod):</strong> Trivy/Kubescape/Sonar green is pipeline pe? Digest log me verify hua? Stage smoke pass hua? Changelog/notes ready? Rollback digest pata hai (previous successful prod pipeline)? — ye checklist job description me bhi likh do (UI pe dikhta hai).</li>
+</ul>
+<hr />
+<h2>2.7 Rollback Strategy — Dono Implement Karo, Dono Document Karo</h2>
+<pre><code>ROLLBACK RASTE (digest immutability ka payoff):
+
+RASTA 1 — HISTORY RE-RUN (fastest):
+  Environment page (deploy_prod) → PURANI successful pipeline → &quot;Re-run deploy_prod&quot; job
+  → wo job uski pipeline ke KANIKO_DIGEST use karta hai (dotenv us pipeline ka) →
+  wahi purana digest re-apply. ★ &quot;History IS the runbook&quot; — koi naya tool nahi.
+
+RASTA 2 — EXPLICIT ROLLBACK JOB (auditable, deliberate):
+deploy_prod_rollback:
+  stage: deploy
+  when: manual
+  environment: { name: prod }
+  resource_group: prod                     # ★ normal deploy ke saath serialize!
+  script:
+    - DIGEST_TO_RESTORE=&quot;$KUBE_IMAGE_DIGEST&quot;      # run pe manually diya hua var
+    - test -n &quot;$DIGEST_TO_RESTORE&quot; || exit 1      # khali digest = refuse
+    - ./deploy.sh &quot;$DIGEST_TO_RESTORE&quot;            # wahi deploy path, explicit digest
+</code></pre>
+<ul>
+<li><strong>Dono ka farak:</strong> Re-run = speed (1 click, zero typing, koi naya code nahi); Rollback job = <strong>explicit, auditable, deterministic</strong> (digest variable job log me). Prod incident me pehla move Re-run hota hai; post-incident me Rollback job record banata hai.</li>
+<li><strong>Rollback bhi digest-based hai</strong> — tag-based rollback &quot;wahi tag ab kuch aur point kar raha hai&quot; trap se bachaata hai (1.1).</li>
+</ul>
+<hr />
+<h2>2.8 Smoke Tests &amp; Auto-Rollback (the 3 a.m. gate)</h2>
+<pre><code class="language-yaml">smoke_prod:
+  stage: verify
+  needs: [{job: deploy_prod, artifacts: false}]
+  environment: { name: prod }
+  script:
+    - |
+      # rollout pehle — pods READY hain kya (timeout ke saath):
+      kubectl --kubeconfig kc-prod.yaml -n prod rollout status \
+        deployment/python-order-service --timeout=120s || { ./rollback.sh; exit 1; }
+      # health probe — python-order-service pe /health endpoint: VERIFY (na ho to /)
+      for i in 1 2 3 4 5; do
+        curl -fsS --max-time 5 &quot;$SMOKE_URL/health&quot; &amp;&amp; break
+        echo &quot;attempt $i failed, retrying...&quot;; sleep 5
+      done
+      curl -fsS &quot;$SMOKE_URL/health&quot; || { ./rollback.sh; exit 1; }
+  # prod me output minimal + masked (health body print NAHI — keys/stacktraces leak ho sakte)
+  # dev me verbose output theek (debugging environment)
+</code></pre>
+<p><strong>Auto-rollback flow:</strong></p>
+<pre><code>deploy_prod (digest abc) → smoke FAILS (health 500 / rollout stuck)
+        │
+        ▼
+rollback.sh: LAST GOOD DIGEST kahan se? (2 options)
+   • Job artifact me digest history file (deploy jobs me append: digest + timestamp)
+   • Ya kubectl rollout undo (previous ReplicaSet — k8s-native, manifest drift risk!)
+        │
+        ▼
+previous digest re-apply → smoke re-run → green = pipeline GREEN with warning note
+                                         fail = pipeline RED (humans pukare)
+</code></pre>
+<p><strong><code>kubectl rollout undo</code> vs digest re-apply:</strong> undo previous ReplicaSet pe jaata hai — <strong>agar manifest template badla ho (k8s config change), undo purani template pe wapas ja sakta hai jo ab valid nahi</strong>. <strong>Digest re-apply (same deploy path) safer hai</strong> — tumhara deploy script deterministic hai. Undo ko &quot;quick fix&quot;, digest re-apply ko &quot;the fix&quot; maano.</p>
+<ul>
+<li><strong><code>/health</code> verify:</strong> python-order-service me <code>/health</code> hai ya nahi — <strong>code check karo</strong>; na ho to <code>/</code> (ya <code>/docs</code> FastAPI me) — Smoke probe app contract hai, gate usi pe.</li>
+</ul>
+<hr />
+<h2>2.9 Auditability + Failure Modes in the Wild</h2>
+<p><strong>Three audit screens (compliance story):</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Kya dikhata hai</th>
+<th>Kahan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab environment deployment history</td>
+<td>Who clicked deploy_prod, which pipeline/commit/MR, when</td>
+<td>Environment page (CE me available)</td>
+</tr>
+<tr>
+<td>GitLab audit events</td>
+<td>Role changes, variable changes, project events</td>
+<td>Admin/Group audit (retention settings — <strong>verify CE scope on docs</strong>)</td>
+</tr>
+<tr>
+<td><strong>Vault audit log</strong></td>
+<td>Kis job ne kis waqt kaunsa kubeconfig read kiya (Day 6 — accessor + job_id claim mapping)</td>
+<td><code>/vault/logs/audit.log</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Failure modes (har ek ka production incident hota hai):</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Kya hota hai</th>
+<th>Detection/Prevention</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>dotenv not consumed</strong></td>
+<td>Deploy job <code>KANIKO_DIGEST</code> undefined → script <code>latest</code> tag use kar baitha</td>
+<td><code>test -n &quot;$KANIKO_DIGEST&quot; || exit 1</code> guard FIRST line me; <code>needs: artifacts: true</code> verify</td>
+</tr>
+<tr>
+<td><strong>Stale pipeline manual click</strong></td>
+<td>Purani pipeline ka deploy_prod click → purana digest deploy (ya galat)</td>
+<td>Job log me digest print (1.1) + environment page pe current digest badge; pre-release checklist</td>
+</tr>
+<tr>
+<td><strong>Registry 3050 auth storm</strong></td>
+<td>CI_JOB_TOKEN har job me naya login — registry rate/contention</td>
+<td>Registry ko same-group ops; login reuse; monitoring on registry container</td>
+</tr>
+<tr>
+<td><strong><code>resource_group</code> deadlock</strong></td>
+<td>Cancelled/stuck job ne group hold kiya</td>
+<td>Manual cancel + group inspect; runbook step</td>
+</tr>
+<tr>
+<td><strong>&quot;Skipped&quot; stage/prod jobs</strong></td>
+<td>Rules me na-match → job skip → environment history me ghost entries / confusion</td>
+<td>Rules explicit rakho; skipped ≠ failed distinction team ko sikhaao</td>
+</tr>
+<tr>
+<td><strong>Rollback to GC'd digest</strong></td>
+<td>Cleanup policy ne promoted digest delete kar diya → rollback impossible</td>
+<td><strong>Cleanup exemption for promoted tags</strong> (1.3) + digest existence check rollback script me (<code>crane manifest</code> — verify)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>✅ Topic 2 — Key Takeaways</h3>
+<ul>
+<li>Canonical DAG: gitleaks → kaniko → trivy/kubescape → deploy_dev (auto) → deploy_stage/prod (manual) — <code>needs:</code> explicit, deploy <strong>after all gates</strong>.</li>
+<li><code>environment:</code> = identity + history UI; protected environments/approvals = <strong>Premium</strong>; CE answer = manual jobs + protected refs + pipelines-must-succeed + roles + audit.</li>
+<li><strong><code>when: manual</code> security boundary NAHI hai</strong> — honest callout, interview me yehi bolo.</li>
+<li><code>resource_group</code> = deploy serialization (race prevention); deadlock runbook ready rakho.</li>
+<li>Env-scoped variables = non-secrets only (namespace/context/URL); kubeconfigs Vault-only.</li>
+<li>TBD me ek pipeline carrier; protected <code>v*</code> tags = release records, naye builds nahi.</li>
+<li>Rollback: history re-run (fast) + explicit digest rollback job (auditable) — <strong>digest-based dono</strong>; smoke test + rollout status + retry-backoff + auto-rollback = the 3 a.m. gate; <code>rollout undo</code> vs digest re-apply ka difference.</li>
+<li>Audit = GitLab env history + audit events + Vault audit log. Failure modes me dotenv-guard aur GC'd-digest sabse practical hain.</li>
+</ul>
+<h3>❓ Topic 2 — Interview Questions</h3>
+<ol>
+<li>Tumhare pipeline ka canonical DAG batao — deploy jobs kyun after-all-gates hain?</li>
+<li><code>when: manual</code> kyun security boundary nahi? CE me approval model kaise implement hota hai?</li>
+<li><code>resource_group</code> race problem kaise solve karta hai? Deadlock kaise debug karoge?</li>
+<li>Environment-scoped variables me kya rakh sakte ho, kya nahi — boundary kya hai?</li>
+<li>Rollback ke do raste — kab kaunsa? <code>kubectl rollout undo</code> kyu &quot;quick fix&quot; hai?</li>
+<li>Smoke test + auto-rollback ka flow batao — prod me 3 baje kya hoga?</li>
+<li>Auditability ke 3 screens kya hain? &quot;Kaun deploy kiya&quot; CE me kaise trace hota hai?</li>
+<li>Dotenv not consumed failure se kaise bachte ho? GC'd digest rollback incident kaise prevent?</li>
+</ol>
+<hr />
+<p><a id="topic-3"></a></p>
+<h1>TOPIC 3: Same Digest → Three kind Clusters: Deploy Jobs, Manifests &amp; Isolation (Phase 1)</h1>
+<hr />
+<h2>3.1 Per-Env Deploy Job Template — Consumer-Level Aaj, Template Kal</h2>
+<p><strong>Decision (justify karna aana chahiye):</strong> Aaj <strong>consumer-level</strong> <code>.gitlab-ci.yml</code> me deploy jobs wire karo (python-order-service only); 3 apps stable ho jaane pe <code>templates/deploy.yml</code> (<code>.deploy-base</code> + <code>deploy_dev/stage/prod</code>) <strong>v1.4.0</strong> me promote karo. Kyun: deploy jobs me Vault handshake + kubeconfig + env-specific rules hote hain — pehle 1 app pe debug karo, phir generalize (Day 3 migration playbook wahi).</p>
+<pre><code class="language-yaml"># python-order-service/.gitlab-ci.yml (promotion section — v1.3.0 templates ke saath)
+deploy_dev:
+  stage: deploy
+  image: alpine/k8s:1.31.4                    # ★ kubectl+coreutils — verify tag on Docker Hub
+  needs:
+    - job: kaniko_build
+      artifacts: true                          # dotenv → KANIKO_DIGEST
+    - job: trivy_image
+      artifacts: false
+    - job: kubescape_scan
+      artifacts: false
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.internal              # Day 6 handshake
+  environment:
+    name: dev
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - ./ci/vault-fetch-kubeconfig.sh dev       # preamble (neeche) — reusable script
+    - kubectl --kubeconfig kc-dev.yaml --context dev auth can-i create deployments -n dev  # pre-flight
+    - ./ci/deploy.sh dev &quot;$KANIKO_DIGEST&quot;      # digest-interpolated apply
+    - rm -f kc-dev.yaml                        # ★ destroy — artifact exclusion neeche
+
+deploy_stage:
+  stage: deploy
+  image: alpine/k8s:1.31.4
+  needs: [{job: deploy_dev, artifacts: false}, {job: kaniko_build, artifacts: true}]
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.internal
+  environment:
+    name: stage
+  when: manual                                 # CE gate (2.3)
+  allow_failure: false
+  resource_group: stage
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - ./ci/vault-fetch-kubeconfig.sh stage
+    - ./ci/deploy.sh stage &quot;$KANIKO_DIGEST&quot;    # SAME digest (Build Once!)
+    - rm -f kc-stage.yaml
+
+# deploy_prod: same shape, name: prod, resource_group: prod, port 6445 context prod
+</code></pre>
+<pre><code class="language-bash"># ci/vault-fetch-kubeconfig.sh — Vault handshake preamble (Day 6, reused per env)
+#!/bin/sh
+set -eu
+ENV=&quot;$1&quot;
+export VAULT_ADDR=&quot;http://vault:8200&quot;
+export VAULT_TOKEN=&quot;$(vault write -field=token auth/jwt/login role=ci-gitlab jwt=$VAULT_ID_TOKEN)&quot;
+vault kv get -field=file &quot;secret/ci/kubeconfig/$ENV&quot; &gt; &quot;kc-$ENV.yaml&quot;
+chmod 600 &quot;kc-$ENV.yaml&quot;
+echo &quot;kubeconfig fetched for env=$ENV (token TTL 15m, file 0600)&quot;
+# NOTE: kubeconfig KABHI artifact me nahi (artifacts:exclude explicit rakho), log me cat kabhi nahi
+</code></pre>
+<pre><code class="language-bash"># ci/deploy.sh — digest interpolation (envsubst pattern, 3.2 me Kustomize upgrade)
+#!/bin/sh
+set -eu
+ENV=&quot;$1&quot;; DIGEST=&quot;$2&quot;
+test -n &quot;$DIGEST&quot; || { echo &quot;FATAL: empty digest (dotenv not consumed?)&quot;; exit 1; }  # ★ guard (2.9)
+export IMAGE_DIGEST=&quot;$DIGEST&quot;
+envsubst &lt; &quot;k8s/deployment.yaml&quot; | kubectl --kubeconfig &quot;kc-$ENV.yaml&quot; --context &quot;$ENV&quot; \
+  -n &quot;$ENV&quot; apply -f -
+kubectl --kubeconfig &quot;kc-$ENV.yaml&quot; --context &quot;$ENV&quot; -n &quot;$ENV&quot; rollout status \
+  deployment/python-order-service --timeout=120s
+</code></pre>
+<hr />
+<h2>3.2 Manifest Strategy — envsubst vs Kustomize</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Plain YAML + envsubst</th>
+<th><strong>Kustomize overlays</strong> (recommended)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Structure</td>
+<td>Ek file, CI me sed/envsubst</td>
+<td><code>k8s/base/</code> + <code>k8s/overlays/{dev,stage,prod}/</code></td>
+</tr>
+<tr>
+<td>Digest per env</td>
+<td>CI har deploy me inject</td>
+<td><strong>Stage/prod overlays DIGEST PIN</strong> (kustomize edit set image), dev overlay <strong>track tag</strong> (<code>main-latest</code>)</td>
+</tr>
+<tr>
+<td>Config differences (replicas, env)</td>
+<td>Script me if/else</td>
+<td>Overlay patches — declarative, reviewable</td>
+</tr>
+<tr>
+<td><strong>ArgoCD (Day 10) fit</strong></td>
+<td>❌ Template rendering CI-side</td>
+<td>✅ <strong>ArgoCD Kustomize natively consume karta hai — digest-everything wiring isi me hota hai</strong></td>
+</tr>
+<tr>
+<td>Learning curve</td>
+<td>Low</td>
+<td>Medium (kustomization.yaml semantics)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Tumhara call: Kustomize win</strong> — 3 envs + Day 10 ArgoCD ke liye. Day 7 me envsubst se shuru karo (working fast), Kustomize migration v1.4.0/Day 8 me. <strong>Phase-2 bridge:</strong> aaj ka digest-everything (dotenv → overlay → cluster) <strong>exactly wahi cheez hai jo ArgoCD consume karega</strong> — CI push se Git-push-slash-PR-bump me sirf trigger badlega.</p>
+<pre><code class="language-yaml"># k8s/overlays/prod/deployment-patch.yaml — digest pin pattern (STYLE A, Topic 1.2)
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: python-order-service }
+spec:
+  template:
+    spec:
+      containers:
+        - name: python-order-service
+          # ★ digest-pin: prod sirf immutable reference accept karta hai
+          # (retag style bhi possible: image: ...:prod-v7 — but digest = truth)
+</code></pre>
+<ul>
+<li><strong>ConfigMap/Secret separation:</strong> app config (env vars, feature flags) = ConfigMaps in <code>k8s/</code>; <strong>secrets kabhi manifests me nahi</strong> — app runtime me Vault se (K8s auth/agent — Day 9/10 adjacency). Aaj ke deploys me app secrets simple env vars (non-secret) + Vault-pending design note.</li>
+<li><strong>Day 6 RBAC recap:</strong> same <code>gitlab-deployer</code> SA per cluster; <code>--context dev/stage/prod</code>; pre-flight <code>auth can-i create deployments</code>; kubeconfig <code>rm -f</code> + <strong><code>artifacts:exclude</code> explicit</strong> + <code>cat</code> kabhi nahi (Day 6 hygiene).</li>
+</ul>
+<hr />
+<h2>3.3 kind Realities — Setup, Ports, Mirror, Budget (with ERRATA fixes)</h2>
+<pre><code class="language-bash"># lab/scripts/setup-kind.sh — CORRECTED (errata #1 fix: 5050 → 3050)
+#!/bin/sh
+set -eu
+for ENV in dev stage prod; do
+  case &quot;$ENV&quot; in dev) PORT=6443;; stage) PORT=6444;; prod) PORT=6445;; esac
+  cat &gt; kind-$ENV.yaml &lt;&lt;EOF
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: $ENV
+networking:
+  apiServerAddress: &quot;0.0.0.0&quot;
+  apiServerPort: $PORT
+containerdConfigPatches:
+- |-
+  [plugins.&quot;io.containerd.grpc.v1.cri&quot;.registry.mirrors.&quot;gitlab:3050&quot;]
+    endpoint = [&quot;http://gitlab:3050&quot;]      # ★ errata fix: 3050 (5050 NAHI)
+nodes:
+- role: control-plane                       # 1 node per cluster (lab reality)
+EOF
+  kind create cluster --config kind-$ENV.yaml --image kindest/node:v1.31.4  # ★ pinned, verified
+done
+</code></pre>
+<p><strong>Reality checks (honest, guardrail-compliant):</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Reality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>kind API server protocol</strong></td>
+<td><strong>HTTPS, self-signed CA</strong> — kubeconfig me <code>--embed-certs</code> (Day 6) <strong>zaroori</strong>. <strong>HTTP registry ≠ HTTP API — dono alag</strong> (conflate mat karo)</td>
+</tr>
+<tr>
+<td><strong>Resource math (62GB / 16 cores — errata #2 correction)</strong></td>
+<td>kind 1-node cluster ≈ <strong>1.5-2GB RAM</strong> + headroom. 3 clusters ≈ 5-6GB — <strong>GitLab (~3GB) + Sonar (~2GB) + Vault (~0.5GB) ke saath comfortably fit</strong>. Purana &quot;16GB tight&quot; framing obsolete</td>
+</tr>
+<tr>
+<td>Job containers → API</td>
+<td><code>apiServerAddress: 0.0.0.0</code> + job <code>extra_hosts: gitlab:host-gateway</code> (Day 1) → API reachable at <code>https://gitlab:6443/6444/6445</code></td>
+</tr>
+<tr>
+<td>Runner concurrency during deploy</td>
+<td>Deploy jobs heavy hote hain (kubectl + image pull on node) — <strong>Runner global <code>concurrent=2</code></strong> rakho, heavy build jobs deploy windows me overlap na karo</td>
+</tr>
+<tr>
+<td>ImagePullSecrets</td>
+<td><strong>NOT needed</strong> — containerd mirror per-node config <code>gitlab:3050</code> ko HTTP endpoint se serve karta hai; anonymous/CI-pushed images pull hote hain. Mirror per-node hai — sandbox-to-sandbox consistent (har kind node same patch)</td>
+</tr>
+<tr>
+<td>kubeconfig reachability nuance</td>
+<td>Kubeconfig <code>server:</code> host-reachable address hona chahiye (<code>https://gitlab:6443</code>) — kind default <code>0.0.0.0</code> se generate hota; job me server address patch karna pad sakta hai (verify behaviour on your setup)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>3.4 Smoke, Isolation &amp; Observability (Phase-1 wrap)</h2>
+<p><strong>Smoke per env (2.8 se):</strong> dev = verbose health output; stage/prod = minimal + masked. <code>kubectl rollout status --timeout=120s</code> har deploy ke baad. Failed smoke = red + auto-rollback (2.8 flow).</p>
+<p><strong>Isolation &amp; blast radius (Day 6 union-model echo):</strong></p>
+<pre><code>kubeconfig LEAK scenario:
+  kc-dev.yaml leak    ──▶ SIRF dev cluster (namespace dev, limited verbs)
+  kc-prod.yaml leak   ──▶ SIRF prod cluster — par prod = prod! (isliye TTL'd tokens + Vault)
+  ★ 3 clusters = leak ka blast radius EK env. 1 cluster/3-ns me leak = SAB envs. (Day 6 recall)
+  ★ RBAC me deny-rule nahi hota — restriction by omission. gitlab-deployer ke Role me
+    secrets/escalate/bind KABHI diye hi nahi — union model hi security hai.
+</code></pre>
+<ul>
+<li><strong>Prod admission hardening</strong> (OPA/Gatekeeper, Kubescape Operator runtime) = <strong>Day 9 pointer</strong> — aaj Phase-1 deploy only.</li>
+<li><strong>NetworkPolicy</strong> (namespace-level isolation, default-deny) = Day 9 adjacency.</li>
+</ul>
+<p><strong>Observability adjacency — 3 a.m. ke teen screens:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Screen</th>
+<th>Kahan</th>
+<th>Kya dekhoge</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab environment history</td>
+<td>Project → Operate → Environments</td>
+<td>Kis digest/user/commit ka deploy; rollback baseline</td>
+</tr>
+<tr>
+<td><strong>Vault audit log</strong></td>
+<td><code>/vault/logs/audit.log</code></td>
+<td>Kis job ne kaunsa kubeconfig read kiya (accessor + job_id)</td>
+</tr>
+<tr>
+<td>Pod events/logs</td>
+<td><code>kubectl logs/events</code> (kind ephemeral — logs node restart pe gone)</td>
+<td>Crash loops, image pull errors, probe failures</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Pod logs kind me <strong>ephemeral</strong> hain — persistent logging = Day 9+ (Loki adjacency). Aaj ki duniya me: <code>kubectl logs --previous</code>, events, aur describe se debug.</li>
+<li><strong>ZAP live endpoint pe (dev/stage)</strong> = <strong>Day 8 pointer</strong> — smoke URL wahi DAST target banega.</li>
+</ul>
+<hr />
+<h3>✅ Topic 3 — Key Takeaways</h3>
+<ul>
+<li>Deploy jobs aaj consumer-level (1 app debug first), v1.4.0 me template promote (Day 3 playbook).</li>
+<li><code>.deploy-base</code> shape: pinned k8s image + <code>environment</code> + <code>resource_group</code> + Vault preamble script + digest guard + pre-flight <code>can-i</code> + <code>rm -f</code> kubeconfig.</li>
+<li><strong>Kustomize overlays win</strong> (digest pin stage/prod, dev tracks tag) — ArgoCD Day 10 isi wiring ko consume karta hai. Secrets kabhi manifests me nahi.</li>
+<li>kind: 3 clusters 6443/6444/6445, <code>0.0.0.0</code>, mirror <strong>3050 (errata fix)</strong>, <code>kindest/node:v1.31.4</code> pinned, embed-certs (API HTTPS — registry HTTP se conflate mat karo), <strong>62GB pe 3×1-node comfortably fit (errata #2)</strong>, ImagePullSecrets NOT needed (mirror).</li>
+<li>Isolation: leak = one cluster; union-model/no-deny repeat; prod hardening Day 9.</li>
+<li>3 a.m. screens: GitLab env history + Vault audit + kubectl events (ephemeral kind note). ZAP = Day 8.</li>
+</ul>
+<h3>❓ Topic 3 — Interview Questions</h3>
+<ol>
+<li>Deploy template abhi consumer-level kyun, kab promote karoge — decision framework?</li>
+<li>Deploy job ka security preamble walk-through (Vault → kubeconfig → pre-flight → destroy)?</li>
+<li>envsubst vs Kustomize — 3 envs + ArgoCD ke liye kaun aur kyun?</li>
+<li>Digest pin dev me track, stage/prod me pin — kyu ye split?</li>
+<li>kind mirror config kya karta hai? ImagePullSecrets kyu nahi chahiye?</li>
+<li>kind API HTTPS vs registry HTTP — kubeconfig me kaunsa concern kahan?</li>
+<li>Kubeconfig leak ka blast radius 3-cluster design me kya hai? Union model se kaise connected?</li>
+<li>3 a.m. incident me kaunse 3 screens khologe, kis order me?</li>
+</ol>
+<hr />
+<p><a id="gotchas"></a></p>
+<h1>🔥 Top 5 Interview Gotchas for Day 7</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Gotcha</th>
+<th>Ek line ka interview answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>Tag-mutability trap</strong></td>
+<td>&quot;Tags mutable pointers hain — <code>prod-v7</code> bhi overwrite ho sakta hai; stage/prod sirf <code>@sha256:</code> digest accept karte hain, tags sirf convenience/UI layer.&quot;</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong><code>resource_group</code> race/deadlock</strong></td>
+<td>&quot;Do parallel promotions same namespace pe race karte — resource_group serialize karta hai; lekin cancelled/stuck job group hold kar sakta hai — runbook: inspect + manual cancel.&quot;</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>Retag without digest pin</strong></td>
+<td>&quot;Retag convenience hai, deploy reference nahi — <code>prod-v7</code> ko k8s me daal diya to kal wahi tag naya digest point karega; digest pin + retag dono, but truth = digest.&quot;</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>Rollback when registry GC'd the digest</strong></td>
+<td>&quot;Cleanup policy promoted-digest tags ko delete kar sakti hai — rollback impossible; exemption pattern + <code>crane manifest</code> existence check rollback script me.&quot;</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>Manual job ≠ approval control in CE</strong></td>
+<td>&quot;<code>when: manual</code> koi bhi Maintainer click kar sakta hai — process gate hai, security nahi; real approvals = Premium protected environments; CE ka answer = protected refs + pipelines-must-succeed + least-privilege roles + audit + Vault ref_protected claim.&quot;</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<p><a id="lab"></a></p>
+<h1>🧪 Lab (30-45 min): Promotion DAG → 3 Clusters → Break-It Drill → Audit</h1>
+<blockquote>
+<p><strong>Prerequisite check (2 min):</strong> <code>kind get clusters</code> — dev/stage/prod dikhe? <code>vault status</code> — unsealed? <code>kubectl --kubeconfig &lt;kc&gt; auth can-i</code> Day-6 se pass? <strong>Agar koi NO hai → Part B pehle complete karo (Day-6 lab steps wahan cover hote hain).</strong> Guide dono paths pe valid hai.</p>
+</blockquote>
+<h3>Part A — Promotion DAG wiring (10 min)</h3>
+<ol>
+<li><code>python-order-service/.gitlab-ci.yml</code> me dotenv handoff verify: <code>kaniko_build</code> me <code>reports/image-digest.txt</code> (1.1) + <code>artifacts:reports:dotenv</code>.</li>
+<li><code>deploy_dev</code> (auto), <code>deploy_stage</code> + <code>deploy_prod</code> (manual, <code>allow_failure: false</code>, <code>resource_group</code>) add karo (3.1) — Vault preamble script + deploy script banao.</li>
+<li>Push to main → pipeline graph me DAG dekho: <strong>deploy jobs gates ke baad, stage/prod manual-locked</strong>.</li>
+<li>Deploy job log me <code>KANIKO_DIGEST=sha256:...</code> line <strong>verify</strong> karo (dotenv consumed).</li>
+</ol>
+<h3>Part B — kind clusters + RBAC (Day-6 lab path, agar pending) (10 min)</h3>
+<ol start="5">
+<li><code>setup-kind.sh</code> fix karo (3.3 — <strong>errata: mirror <code>gitlab:3050</code></strong>, ports 6443/6444/6445, 1 node each) → <code>kind create cluster</code> × 3.</li>
+<li>Namespaces (<code>dev/stage/prod</code>) + <code>gitlab-deployer</code> SA/Role/RoleBinding har cluster me (Day 6 YAML).</li>
+<li><strong>62GB budget verify:</strong> <code>docker stats</code> — 3 clusters ≈ 5-6GB, sab comfortable (errata #2 reality).</li>
+</ol>
+<h3>Part C — Vault KV me 3 kubeconfigs (5 min)</h3>
+<ol start="8">
+<li>Har cluster ka kubeconfig generate (Day 6 commands, <code>--embed-certs</code>) → server address host-reachable patch karo (<code>https://gitlab:&lt;port&gt;</code>) → <code>vault kv put secret/ci/kubeconfig/{dev,stage,prod} file=@kc-&lt;env&gt;.yaml</code>.</li>
+<li>Verify: <code>vault kv get -field=file secret/ci/kubeconfig/stage | kubectl --kubeconfig /dev/stdin auth can-i create deployments -n stage</code> → <code>yes</code>.</li>
+</ol>
+<h3>Part D — Full promotion run (10 min)</h3>
+<ol start="10">
+<li>Pipeline run: <strong>dev auto-deploy by digest</strong> → <code>rollout status</code> green → smoke green.</li>
+<li><strong>Stage manual click</strong> → deploy by SAME digest (log verify) → smoke.</li>
+<li><strong>Prod manual click</strong> → deploy → smoke → <strong>Environment pages (dev/stage/prod) pe history dekho</strong> — same digest, different timestamps, tumhara user.</li>
+</ol>
+<h3>Part E — Break-It drill (8 min)</h3>
+<ol start="13">
+<li>Deliberately broken deployment push karo (e.g. bad image entry ya liveness probe fail hoga) → <strong>dev auto-deploy → smoke FAILS → auto-rollback + RED pipeline</strong> observe karo (2.8 flow).</li>
+<li><strong>Restore:</strong> previous successful pipeline → <code>Re-run deploy_dev</code> (history IS the runbook) → green. (Rollback digest existence check bhi dekho — GC'd digest case.)</li>
+<li>Bonus: <code>deploy_prod_rollback</code> job se explicit digest restore (2.7 Rasta 2) — audit trail compare karo dono raston ki.</li>
+</ol>
+<h3>Part F — Audit verification (5 min)</h3>
+<ol start="16">
+<li><strong>GitLab:</strong> Operate → Environments → teeno envs ki deployment history (user, commit, digest).</li>
+<li><strong>Vault:</strong> <code>grep &quot;secret/ci/kubeconfig&quot; /vault/logs/audit.log | tail</code> — 3 reads (dev/stage/prod), <strong>token accessor + job_id</strong> (Day 6 claim mapping) — compliance trail complete.</li>
+</ol>
+<p><strong>Lab se seekhne wali 3 cheezein:</strong> (1) digest dotenv handoff ka end-to-end proof (build-once → 3 envs, same sha256); (2) manual gates + rollback ka real behaviour (history re-run vs explicit job); (3) audit = GitLab env history + Vault audit — &quot;who deployed what where&quot; bina kisi static secret ke.</p>
+<hr />
+<p><strong>Commute tip:</strong> Pehla pass — digest vs tag + dotenv handoff + retag commands; doosra pass — CE gates honest callout + resource_group + rollback raste; teesra pass — deploy job template + kind erratas + isolation; last 15 min — Top 5 Gotchas + lab walkthrough. Day 8 pointer: ZAP DAST live endpoints pe. All the best! 🎧</p>
+<hr />
+<h3>📌 Errata (added 2026-12-15, body verbatim)</h3>
+<ul>
+<li><strong>crane pin in header (<code>crane:v0.20.2</code>) is WRONG — that tag does not exist.</strong> Verified today against <code>gcr.io/v2/go-containerregistry/crane/tags/list</code>: <code>v0.22.1</code> (latest) and <code>v0.20.3</code> (closest v0.20.x) both return manifest <strong>200</strong>; <code>v0.20.2</code> and <code>v0.20.6</code> return <strong>404</strong>. Use <code>gcr.io/go-containerregistry/crane:v0.22.1</code> (or v0.20.3) and verify the <code>--insecure</code> flag family on current crane docs before relying on it.</li>
+<li><code>quay.io/skopeo/stable:v1.16.1</code> — <strong>EXISTS (verified 2026-12-15)</strong> via quay.io API (v1.16.0, v1.16.1, v1.17.0 all present).</li>
+<li>Guide internally inconsistent: header says <code>hashicorp/vault:1.20.3</code>, Day-6 guide pairs used <code>hashicorp/vault:2.2.2</code> (both tags exist; keep whatever the Day-6 lab actually ran).</li>
+<li>Note: this v2 guide's Section &quot;3.4&quot; is labeled &quot;Smoke, Isolation &amp; Observability&quot; while Topic-3 intro/errata references point to it as the kind-realities section — the kind-realities content lives in <strong>3.3</strong> in this file (guide numbering drift, cosmetic only).</li>
+</ul>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-7-Reading-v2.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>

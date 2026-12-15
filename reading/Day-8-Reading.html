@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevSecOps Deep-Dive Study Guide — DAY 8</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 8 Guide </div>
+  <h1>DevSecOps Deep-Dive Study Guide — DAY 8</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>DevSecOps Deep-Dive Study Guide — DAY 8</h1>
+<h3>DAST (ZAP) in a Digest-Tied, CE-Honest Promotion Flow — Dev → Stage → Prod</h3>
+<p>Bhai, Day 8 ka focus hai: <strong>DAST (ZAP) ko production-safe, CE-honest, digest-tied promotion flow mein fit karna</strong> — bina GitLab paid DAST dashboard ka illusion, bina prod pe active scanning ke, aur bina “scan red = app broken” ke blind assumption ke.</p>
+<p>Day 1–7 repeat nahi kar raha. Bas jahan connection banta hai, wahan reference dunga:</p>
+<ul>
+<li>Day 5: Kaniko digest capture, Trivy/Kubescape scans</li>
+<li>Day 6: Vault JWT handshake, per-cluster kubeconfig, RBAC</li>
+<li>Day 7: Build Once, Promote Anywhere; <code>KANIKO_DIGEST</code> dotenv handoff; dev auto → stage manual → prod manual</li>
+<li>Errata: server ab <strong>62 GB / 16 cores</strong> hai; 3 single-node kind clusters realistic hain</li>
+<li>kind API = <strong>HTTPS + self-signed CA</strong>; registry = <strong>HTTP <code>gitlab:3050</code></strong> — don’t conflate</li>
+<li>GitLab CE = no native protected environments / environment approval rules assumed; verify 19.x docs</li>
+</ul>
+<hr />
+<h1>📘 TOPIC 1 — DAST Placement in CE Promotion Flow: ZAP after Deploy, not after Git Push</h1>
+<h2>1.1 GitLab DAST tier trap — honestly kya hai CE reality?</h2>
+<p>GitLab ka native “DAST” feature / security dashboard / DAST report UI paid-tier oriented hai. CE pe tum:</p>
+<pre><code class="language-text">✅ ZAP ko normal CI job ki tarah chala sakte ho
+✅ JSON/HTML report artifact store kar sakte ho
+✅ pipeline status se gate kar sakte ho
+❌ native DAST dashboard expect mat karo
+❌ protected environment approvals expect mat karo
+❌ one-click “DAST configuration” CE magic mat maano
+</code></pre>
+<p>Exact GitLab 19.x CE feature set <strong>verify on docs</strong>. Architectural rule:</p>
+<blockquote>
+<p>Day 8 design GitLab CE native DAST UI pe depend nahi karta.<br />
+ZAP report ek CI artifact hai, aur gate pipeline status + manual promotion discipline se hota hai.</p>
+</blockquote>
+<h3>Comparison: GitLab native DAST vs custom ZAP CI job</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>GitLab native DAST</th>
+<th>Custom ZAP CI job in CE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tier</td>
+<td>Usually paid-side features</td>
+<td>Works as ordinary CI job</td>
+</tr>
+<tr>
+<td>Dashboard</td>
+<td>Native security dashboard</td>
+<td>No CE dashboard assumption</td>
+</tr>
+<tr>
+<td>Report storage</td>
+<td>GitLab DAST reports</td>
+<td>JSON/HTML artifact</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td>Platform features</td>
+<td><code>allow_failure</code>, manual jobs, protected refs</td>
+</tr>
+<tr>
+<td>Flexibility</td>
+<td>Product-defined</td>
+<td>Full control over scan mode/target</td>
+</tr>
+<tr>
+<td>CE honesty</td>
+<td>Don’t assume</td>
+<td>✅ Preferred pattern</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>1.2 DAST must be tied to digest-deploy, not git-push</h2>
+<p>Day 7 ka core invariant:</p>
+<pre><code class="language-text">Build Once → one digest → deploy dev → scan deployed digest → promote same digest
+</code></pre>
+<p>ZAP ko git push pe mat chalao, kyunki:</p>
+<pre><code class="language-text">git push
+  │
+  ▼
+no running app
+  │
+  ▼
+ZAP target unavailable / stale / not the deployed digest
+</code></pre>
+<p>Correct trigger:</p>
+<pre><code class="language-text">deploy_dev success
+  │
+  ▼
+zap_dev scans the actually deployed digest via NodePort/Service URL
+</code></pre>
+<p>ASCII DAG — Day 8 canonical flow:</p>
+<pre><code class="language-text">Push to main / tag
+        │
+        ▼
+┌──────────────────┐
+│ gitleaks_gate    │ .pre, needs []
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ unit_tests       │
+└────────┬─────────┘
+         │
+         ▼
+┌──────────────────┐
+│ kaniko_build     │ emits KANIKO_DIGEST dotenv
+└────────┬─────────┘
+         │
+         ├──────────────────────┐
+         ▼                      ▼
+┌──────────────────┐    ┌──────────────────┐
+│ trivy_image      │    │ kubescape_scan   │
+│ scans digest     │    │ scans manifests  │
+└────────┬─────────┘    └────────┬─────────┘
+         │                       │
+         └───────────┬───────────┘
+                     ▼
+           ┌──────────────────┐
+           │ deploy_dev       │ auto, uses digest
+           └────────┬─────────┘
+                    ▼
+           ┌──────────────────┐
+           │ zap_dev          │ DAST on deployed digest
+           │ report-only      │
+           └────────┬─────────┘
+                    ▼
+           ┌──────────────────┐
+           │ deploy_stage     │ manual click
+           └────────┬─────────┘
+                    ▼
+           ┌──────────────────┐
+           │ zap_stage        │ optional stage DAST
+           │ before prod click│
+           └────────┬─────────┘
+                    ▼
+           ┌──────────────────┐
+           │ deploy_prod      │ manual click
+           │ smoke only       │ no active ZAP on prod
+           └────────┬─────────┘
+                    ▼
+           ┌──────────────────┐
+           │ Falco runtime    │ Day 9 pointer
+           └──────────────────┘
+</code></pre>
+<h3>“stage scans pre-manual-click” meaning</h3>
+<p>Tumhara policy:</p>
+<pre><code class="language-text">prod manual click se pehle stage environment ka DAST/report review hona chahiye.
+prod pe active ZAP nahi chalega.
+prod = smoke test + runtime observation (Day 9 Falco).
+</code></pre>
+<p>Meaning:</p>
+<pre><code class="language-text">deploy_stage → zap_stage → human reviews stage ZAP → deploy_prod manual click
+</code></pre>
+<p>Ya simplified lab:</p>
+<pre><code class="language-text">deploy_dev → zap_dev → deploy_stage manual → deploy_prod manual
+</code></pre>
+<p>But conceptual rule:</p>
+<blockquote>
+<p>DAST evidence must be attached to a deployed digest in a non-prod environment before prod promotion.</p>
+</blockquote>
+<hr />
+<h2>1.3 Day 9 / Day 10 coordination — say it once, keep contract stable</h2>
+<ul>
+<li><strong>ZAP</strong>: proves attack surface of the deployed digest in dev/stage.</li>
+<li><strong>Falco (Day 9)</strong>: watches the same pod/runtime behavior after deploy.</li>
+<li><strong>ArgoCD (Day 10)</strong>: will re-deploy digests automatically via Git sync.</li>
+</ul>
+<p>Important contract:</p>
+<pre><code class="language-text">DAST job must be triggered by “digest deployed to env”, not by “git push happened”.
+</code></pre>
+<p>Phase 2 flow:</p>
+<pre><code class="language-text">ArgoCD syncs digest
+   │
+   ▼
+smoke test
+   │
+   ▼
+ZAP report-only against deployed digest
+</code></pre>
+<p>Ye contract Day 7 ke digest-deploy wiring se hi survive karega. Day 10 pe tum <code>kubectl set image</code> ko ArgoCD Git commit se replace karoge, lekin “scan the deployed digest” rule same rahega.</p>
+<hr />
+<h2>1.4 Where ZAP fits relative to Trivy/Kubescape/Sonar</h2>
+<p>Triangulation map:</p>
+<pre><code class="language-text">Source layer:
+  Gitleaks       → secrets in repo/history
+  SonarQube CE   → code defects/vulns (SAST, main branch reality)
+
+Dependency/image layer:
+  Trivy fs       → declared deps / vendored wheels
+  Trivy image    → OS + language packages in built digest
+
+Policy/IaC layer:
+  Kubescape      → K8s manifests against frameworks
+  Trivy config   → Dockerfile/YAML misconfig supplementary
+
+Runtime attack surface:
+  ZAP            → DAST on deployed dev/stage app
+
+Runtime behavior:
+  Falco          → Day 9, live pod/syscall/runtime alerts
+</code></pre>
+<p>ASCII triangulation:</p>
+<pre><code class="language-text">        ┌───────────────┐
+        │ Source commit │
+        └──────┬────────┘
+               │
+       ┌───────▼────────┐
+       │ Gitleaks/Sonar │
+       └───────┬────────┘
+               │
+        ┌──────▼───────┐
+        │ Kaniko build │
+        │ digest X     │
+        └──────┬───────┘
+               │
+     ┌─────────▼──────────┐
+     │ Trivy image scan X │
+     └─────────┬──────────┘
+               │
+     ┌─────────▼──────────┐
+     │ Kubescape manifests│
+     └─────────┬──────────┘
+               │
+     ┌─────────▼──────────┐
+     │ deploy_dev digest X│
+     └─────────┬──────────┘
+               │
+     ┌─────────▼──────────┐
+     │ ZAP DAST digest X  │
+     └─────────┬──────────┘
+               │
+     ┌─────────▼──────────┐
+     │ Falco runtime X    │ Day 9
+     └────────────────────┘
+</code></pre>
+<p>Key interview line:</p>
+<blockquote>
+<p>SAST/SCA/IaC/DAST alag-alag layers hain. ZAP ka value tab hai jab wo usi digest ko scan kare jo actually cluster mein chal raha hai.</p>
+</blockquote>
+<hr />
+<h2>✅ Topic 1 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>GitLab CE pe native DAST dashboard/approvals assume mat karo; ZAP ko CI job ki tarah chalaao.</li>
+<li>DAST must run after deploy, against deployed digest, not on git push.</li>
+<li>Stage scans should happen before prod manual click; prod active ZAP nahi.</li>
+<li>ZAP + Trivy + Kubescape + Sonar + Gitleaks = layered evidence, not one tool.</li>
+<li>Day 10 ArgoCD cutover ke baad bhi trigger “digest deployed” rahega.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1: GitLab CE mein DAST kaise implement karoge?</strong><br />
+Custom ZAP CI job, report artifacts, pipeline gate/manual promotion discipline. Native DAST dashboard paid-side; verify docs.</p>
+<p><strong>Q2: ZAP ko MR pipeline mein kyun nahi chalate?</strong><br />
+MR pipeline usually deployed digest/environment nahi hota. DAST needs running app.</p>
+<p><strong>Q3: Prod pe ZAP active scan kyun nahi?</strong><br />
+Active scanning disruptive hai; prod runtime security Day 9 Falco/separate controls se. Prod pe smoke only.</p>
+<p><strong>Q4: ZAP kis cheez ka proof hai?</strong><br />
+Deployed digest ka external attack surface/runtime behavior, not source code quality.</p>
+<hr />
+<h1>📘 TOPIC 2 — ZAP Scan Design: Baseline, API Scan, Target Path, Reports, Exit Codes</h1>
+<h2>2.1 ZAP scan modes — decision table</h2>
+<p>ZAP ke multiple modes hain. Exact behavior/version details <strong>verify on ZAP docs</strong> for pinned image.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>What it does</th>
+<th>Intrusiveness</th>
+<th>When use</th>
+<th>Day 8 verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Passive scan</td>
+<td>Observes traffic, does not actively attack</td>
+<td>Low</td>
+<td>Always safe baseline</td>
+<td>✅ Good starting point</td>
+</tr>
+<tr>
+<td>Baseline scan</td>
+<td>Fast scan, often passive/light active depending script/version</td>
+<td>Low-medium</td>
+<td>CI after dev deploy</td>
+<td>✅ Primary Day 8</td>
+</tr>
+<tr>
+<td>Full active scan</td>
+<td>Actively attacks endpoints</td>
+<td>High</td>
+<td>Controlled stage/security lab</td>
+<td>⚠️ Not default CI</td>
+</tr>
+<tr>
+<td>API scan</td>
+<td>Uses OpenAPI/Swagger spec to drive requests</td>
+<td>Medium</td>
+<td>FastAPI <code>/openapi.json</code> available</td>
+<td>✅ After baseline stabilizes</td>
+</tr>
+<tr>
+<td>Ajax scan</td>
+<td>Handles SPA/browser flows</td>
+<td>Higher</td>
+<td>JS-heavy apps</td>
+<td>Later</td>
+</tr>
+</tbody>
+</table></div>
+<p>For your FastAPI app:</p>
+<pre><code class="language-text">Phase 1: zap-baseline against http://&lt;target&gt;:&lt;nodeport&gt;
+Phase 2: zap-api-scan using /openapi.json
+Never: full active scan against prod
+</code></pre>
+<h3>Pin ZAP image</h3>
+<p>Example pin:</p>
+<pre><code class="language-yaml">image: ghcr.io/zaproxy/zaproxy:2.15.0
+</code></pre>
+<p>Before adopting:</p>
+<pre><code class="language-text">verify tag exists, verify current stable, mirror internally to gitlab:3050/...
+never use :latest
+</code></pre>
+<p>Recommended internal mirror:</p>
+<pre><code class="language-text">gitlab:3050/devsecops-platform/security-images/zap:2.15.0
+</code></pre>
+<hr />
+<h2>2.2 Target reachability: job container → host-gateway → NodePort → pod</h2>
+<p>Tumhara Runner job container <code>devsecops-net</code> pe hai. kind cluster API HTTPS hai, but ZAP target app HTTP ho sakta hai.</p>
+<p>Path:</p>
+<pre><code class="language-text">GitLab Runner job container
+        │
+        │ Docker network devsecops-net
+        ▼
+host VM / gitlab:host-gateway
+        │
+        │ kind extraPortMappings / NodePort
+        ▼
+kind control-plane node port 30080
+        │
+        │ kube-proxy / Service NodePort
+        ▼
+pod python-order-service:8080
+</code></pre>
+<p>ASCII:</p>
+<pre><code class="language-text">┌──────────────────────┐
+│ Runner job container │
+│ ZAP / curl / python  │
+└──────────┬───────────┘
+           │
+           │ http://&lt;VM_IP&gt;:30080
+           ▼
+┌──────────────────────┐
+│ kind dev node        │
+│ NodePort 30080       │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ Service NodePort     │
+│ python-order-service │
+└──────────┬───────────┘
+           │
+           ▼
+┌──────────────────────┐
+│ Pod :8080            │
+│ FastAPI /health      │
+│ /openapi.json        │
+└──────────────────────┘
+</code></pre>
+<h3>kind config errata for NodePort</h3>
+<p>Stale <code>setup-kind.sh</code> sirf registry mirror karta tha. DAST/Smoke ke liye <code>extraPortMappings</code> chahiye.</p>
+<p>Example dev cluster config:</p>
+<pre><code class="language-yaml">kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: dev
+networking:
+  apiServerAddress: &quot;0.0.0.0&quot;
+  apiServerPort: 6443
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
+containerdConfigPatches:
+  - |-
+    [plugins.&quot;io.containerd.grpc.v1.cri&quot;.registry.mirrors.&quot;gitlab:3050&quot;]
+      endpoint = [&quot;http://gitlab:3050&quot;]
+</code></pre>
+<p>Verify exact kind schema for pinned kind CLI. NodePort <code>30080</code> default Kubernetes NodePort range ke andar hai, but verify cluster config.</p>
+<h3>Service manifest for scan target</h3>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: python-order-service-nodeport
+  namespace: dev
+spec:
+  type: NodePort
+  selector:
+    app: python-order-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080
+</code></pre>
+<p>Rule:</p>
+<pre><code class="language-text">ZAP target = http://&lt;VM_IP&gt;:30080
+not cluster DNS from job container unless network truly supports it
+</code></pre>
+<hr />
+<h2>2.3 FastAPI endpoints: smoke vs DAST target</h2>
+<p>Day 8 lab ke liye endpoints:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Purpose</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/health</code></td>
+<td>Smoke test</td>
+<td>200 OK, simple JSON</td>
+</tr>
+<tr>
+<td><code>/openapi.json</code></td>
+<td>API scan input</td>
+<td>FastAPI-generated OpenAPI</td>
+</tr>
+<tr>
+<td><code>/docs</code></td>
+<td>Human debug</td>
+<td>Swagger UI, optional</td>
+</tr>
+<tr>
+<td><code>/lab/echo</code></td>
+<td>Deliberate vulnerable route for lab</td>
+<td>Temporary dev-only</td>
+</tr>
+</tbody>
+</table></div>
+<p>Verify FastAPI actually exposes <code>/openapi.json</code> in your app. If disabled, enable in dev only or use baseline scan.</p>
+<h3>Health endpoint example</h3>
+<pre><code class="language-python">from fastapi import FastAPI
+
+app = FastAPI()
+
+@app.get(&quot;/health&quot;)
+def health():
+    return {&quot;status&quot;: &quot;ok&quot;}
+</code></pre>
+<h3>Smoke check from job</h3>
+<p>ZAP image may not have <code>curl</code>. Use Python:</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+import os, sys, time, urllib.request, urllib.error
+
+target = os.environ[&quot;ZAP_TARGET&quot;].rstrip(&quot;/&quot;)
+url = f&quot;{target}/health&quot;
+
+for attempt in range(1, 11):
+    try:
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            if resp.status == 200:
+                print(f&quot;Health OK: {url}&quot;)
+                sys.exit(0)
+    except Exception as e:
+        print(f&quot;Health attempt {attempt} failed: {e}&quot;)
+    time.sleep(5)
+
+print(&quot;Health check failed&quot;)
+sys.exit(1)
+PY
+</code></pre>
+<p>Verify Python availability in pinned ZAP image.</p>
+<hr />
+<h2>2.4 Baseline job design — production-grade template candidate</h2>
+<p>File:</p>
+<pre><code class="language-text">DevSecOps-Platform/central-ci-templates/templates/zap-dast.yml
+</code></pre>
+<p>For first proof, consumer repo mein bhi chal sakta hai; phir templates repo <code>v1.4.0-candidate</code> mein move karo.</p>
+<pre><code class="language-yaml">.zap-base:
+  stage: dast
+  tags:
+    - docker
+    - devsecops-net
+  image: ghcr.io/zaproxy/zaproxy:2.15.0  # verify/mirror internally
+  interruptible: false
+  timeout: 20m
+  variables:
+    ZAP_TARGET: &quot;&quot;
+    ZAP_REPORT_JSON: &quot;zap-report.json&quot;
+    ZAP_REPORT_HTML: &quot;zap-report.html&quot;
+    ZAP_LOG: &quot;zap-baseline.log&quot;
+    ZAP_IGNORE_FILE: &quot;.zapignore&quot;
+    ZAP_FAIL_ON_HIGH: &quot;false&quot;
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  artifacts:
+    when: always
+    paths:
+      - $ZAP_REPORT_JSON
+      - $ZAP_REPORT_HTML
+      - $ZAP_LOG
+      - zap-report.sha256
+    expire_in: 30 days
+
+zap_dev:
+  extends: .zap-base
+  needs:
+    - job: deploy_dev
+      artifacts: false
+  variables:
+    ZAP_TARGET: &quot;http://192.168.x.x:30080&quot;  # replace with VM_IP or environment-scoped variable
+  allow_failure: true
+  script:
+    - |
+      set -eu
+
+      : &quot;${ZAP_TARGET:?ZAP_TARGET is required}&quot;
+      : &quot;${KANIKO_DIGEST:?KANIKO_DIGEST is required}&quot;
+
+      echo &quot;ZAP target: ${ZAP_TARGET}&quot;
+      echo &quot;Deployed digest: ${KANIKO_DIGEST}&quot;
+      echo &quot;Pipeline: ${CI_PIPELINE_URL}&quot;
+      echo &quot;Job: ${CI_JOB_URL}&quot;
+
+      python3 - &lt;&lt;'PY'
+      import os, sys, time, urllib.request
+
+      target = os.environ[&quot;ZAP_TARGET&quot;].rstrip(&quot;/&quot;)
+      url = f&quot;{target}/health&quot;
+
+      for attempt in range(1, 13):
+          try:
+              with urllib.request.urlopen(url, timeout=5) as resp:
+                  if resp.status == 200:
+                      print(f&quot;Health OK: {url}&quot;)
+                      sys.exit(0)
+          except Exception as e:
+              print(f&quot;Health attempt {attempt} failed: {e}&quot;)
+          time.sleep(5)
+
+      print(&quot;Health check failed before ZAP scan&quot;)
+      sys.exit(1)
+      PY
+
+      # Verify exact zap-baseline.py flags on ZAP docs for pinned version.
+      zap-baseline.py \
+        -t &quot;${ZAP_TARGET}&quot; \
+        -r &quot;${ZAP_REPORT_HTML}&quot; \
+        -J &quot;${ZAP_REPORT_JSON}&quot; \
+        -l &quot;${ZAP_LOG}&quot;
+
+      sha256sum &quot;${ZAP_REPORT_JSON}&quot; | awk '{print $1}' &gt; zap-report.sha256
+
+      python3 - &lt;&lt;'PY'
+      import json, os, sys, datetime
+
+      report_path = os.environ[&quot;ZAP_REPORT_JSON&quot;]
+      ignore_path = os.environ.get(&quot;ZAP_IGNORE_FILE&quot;, &quot;.zapignore&quot;)
+      fail_on_high = os.environ.get(&quot;ZAP_FAIL_ON_HIGH&quot;, &quot;false&quot;).lower() == &quot;true&quot;
+
+      with open(report_path, &quot;r&quot;, encoding=&quot;utf-8&quot;) as f:
+          report = json.load(f)
+
+      site = report.get(&quot;site&quot;, [])
+      alerts = []
+
+      # ZAP JSON schema can vary by version. Verify against pinned docs.
+      for s in site:
+          for a in s.get(&quot;alerts&quot;, []):
+              alerts.append(a)
+
+      def risk(alert):
+          return str(alert.get(&quot;risk&quot;, alert.get(&quot;riskcode&quot;, &quot;&quot;))).lower()
+
+      def confidence(alert):
+          return str(alert.get(&quot;confidence&quot;, alert.get(&quot;confidencerank&quot;, &quot;&quot;))).lower()
+
+      high = [a for a in alerts if &quot;high&quot; in risk(a)]
+      medium = [a for a in alerts if &quot;medium&quot; in risk(a)]
+      low = [a for a in alerts if &quot;low&quot; in risk(a)]
+
+      ignored = []
+      actionable_high = []
+
+      # Load ignore file if present. This is pipeline-side discipline, not necessarily native ZAP suppression.
+      ignore_entries = []
+      if ignore_path and os.path.exists(ignore_path):
+          try:
+              import yaml
+              with open(ignore_path, &quot;r&quot;, encoding=&quot;utf-8&quot;) as f:
+                  data = yaml.safe_load(f) or {}
+              ignore_entries = data.get(&quot;entries&quot;, [])
+          except Exception as e:
+              print(f&quot;WARNING: could not parse ignore file: {e}&quot;)
+
+      def is_ignored(alert):
+          name = str(alert.get(&quot;alert&quot;, alert.get(&quot;name&quot;, &quot;&quot;)))
+          url = str(alert.get(&quot;url&quot;, &quot;&quot;))
+          param = str(alert.get(&quot;param&quot;, &quot;&quot;))
+          today = datetime.date.today().isoformat()
+
+          for entry in ignore_entries:
+              expires = entry.get(&quot;expires&quot;, &quot;&quot;)
+              if expires and expires &lt; today:
+                  continue
+              if entry.get(&quot;alert&quot;) and entry[&quot;alert&quot;] not in name:
+                  continue
+              if entry.get(&quot;url_pattern&quot;) and entry[&quot;url_pattern&quot;] not in url:
+                  continue
+              if entry.get(&quot;param&quot;) and entry[&quot;param&quot;] != param:
+                  continue
+              return True
+          return False
+
+      for a in high:
+          if is_ignored(a):
+              ignored.append(a)
+          else:
+              actionable_high.append(a)
+
+      summary = {
+          &quot;target&quot;: os.environ.get(&quot;ZAP_TARGET&quot;, &quot;&quot;),
+          &quot;digest&quot;: os.environ.get(&quot;KANIKO_DIGEST&quot;, &quot;&quot;),
+          &quot;pipeline_iid&quot;: os.environ.get(&quot;CI_PIPELINE_IID&quot;, &quot;&quot;),
+          &quot;job_id&quot;: os.environ.get(&quot;CI_JOB_ID&quot;, &quot;&quot;),
+          &quot;total_alerts&quot;: len(alerts),
+          &quot;high&quot;: len(high),
+          &quot;medium&quot;: len(medium),
+          &quot;low&quot;: len(low),
+          &quot;ignored_high&quot;: len(ignored),
+          &quot;actionable_high&quot;: len(actionable_high),
+      }
+
+      print(&quot;ZAP_SUMMARY &quot; + json.dumps(summary, separators=(&quot;,&quot;, &quot;:&quot;)))
+
+      if fail_on_high and actionable_high:
+          print(&quot;ERROR: actionable HIGH findings exist and ZAP_FAIL_ON_HIGH=true&quot;)
+          sys.exit(1)
+
+      sys.exit(0)
+      PY
+</code></pre>
+<p>Caveats:</p>
+<ul>
+<li><code>zap-baseline.py</code> flags verify on docs.</li>
+<li>ZAP JSON schema version-dependent hai; parser ko pinned report format ke against test karo.</li>
+<li><code>.zapignore</code> YAML parsing ke liye <code>pyyaml</code> chahiye. Agar ZAP image mein nahi hai, internal toolbox use karo ya JSON ignore file rakho.</li>
+<li>Native ZAP suppression mechanisms verify on docs; pipeline-side ignore file accountability ke liye hai.</li>
+</ul>
+<hr />
+<h2>2.5 API scan with FastAPI OpenAPI</h2>
+<p>After baseline stabilizes:</p>
+<pre><code class="language-text">ZAP target = http://&lt;VM_IP&gt;:30080
+OpenAPI spec = http://&lt;VM_IP&gt;:30080/openapi.json
+</code></pre>
+<p>Conceptual:</p>
+<pre><code class="language-bash">zap-api-scan.py \
+  -t &quot;${ZAP_TARGET}/openapi.json&quot; \
+  -f openapi \
+  -r &quot;${ZAP_REPORT_HTML}&quot; \
+  -J &quot;${ZAP_REPORT_JSON}&quot; \
+  -l &quot;${ZAP_API_LOG}&quot;
+</code></pre>
+<p>Verify exact flags on ZAP docs. API scan can generate more active requests than baseline. Use only dev/stage.</p>
+<h3>Baseline vs API scan table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Baseline</th>
+<th>API scan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input</td>
+<td>URL target</td>
+<td>OpenAPI/Swagger spec</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Discovered pages/endpoints</td>
+<td>Spec-defined endpoints</td>
+</tr>
+<tr>
+<td>Speed</td>
+<td>Faster</td>
+<td>Depends spec size</td>
+</tr>
+<tr>
+<td>Intrusiveness</td>
+<td>Lower</td>
+<td>Medium/high</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Initial CI gate</td>
+<td>REST API apps like FastAPI</td>
+</tr>
+<tr>
+<td>Risk</td>
+<td>Misses hidden endpoints</td>
+<td>Spec may expose internal endpoints</td>
+</tr>
+<tr>
+<td>Day 8 order</td>
+<td>Start here</td>
+<td>Later</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p>API scan sirf tab jab <code>/openapi.json</code> dev/stage pe intentionally exposed ho aur spec mein sensitive internal admin endpoints na hon.</p>
+</blockquote>
+<hr />
+<h2>2.6 Exit code semantics trap</h2>
+<p>Junior assumption:</p>
+<pre><code class="language-text">ZAP job exit 0 = no HIGH findings
+</code></pre>
+<p>Reality:</p>
+<pre><code class="language-text">ZAP script exit code may indicate scan completion/errors, not necessarily alert threshold.
+Exact behavior version/script-dependent. Verify on docs.
+</code></pre>
+<p>Robust pattern:</p>
+<pre><code class="language-text">1. Run ZAP, produce JSON report.
+2. Parse JSON.
+3. Apply ignore policy.
+4. Decide exit code yourself.
+5. Use allow_failure for rollout maturity.
+</code></pre>
+<h3>Gate matrix</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>State</th>
+<th style="text-align:right"><code>allow_failure</code></th>
+<th style="text-align:right">Parser exit</th>
+<th>Pipeline effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Report-only onboarding</td>
+<td style="text-align:right"><code>true</code></td>
+<td style="text-align:right">0/1</td>
+<td>Pipeline green, report visible</td>
+</tr>
+<tr>
+<td>Advisory gate</td>
+<td style="text-align:right"><code>true</code></td>
+<td style="text-align:right">1</td>
+<td>Job red, pipeline may continue depending config</td>
+</tr>
+<tr>
+<td>Hard gate</td>
+<td style="text-align:right"><code>false</code></td>
+<td style="text-align:right">1</td>
+<td>Pipeline red, promotion blocked</td>
+</tr>
+<tr>
+<td>Hard gate with ignored findings</td>
+<td style="text-align:right"><code>false</code></td>
+<td style="text-align:right">0 if all HIGH ignored validly</td>
+<td>Promotion allowed, audit trail exists</td>
+</tr>
+</tbody>
+</table></div>
+<p>Day 8 recommendation:</p>
+<pre><code class="language-text">zap_dev = allow_failure: true initially
+flip to false only after:
+  - zero actionable HIGH
+  - ignore file has tickets/expiry/owner
+  - scan is stable/non-flaky
+  - team triage workflow exists
+</code></pre>
+<hr />
+<h2>2.7 False positives and suppression discipline</h2>
+<p>ZAP findings can be noisy:</p>
+<ul>
+<li>missing security headers</li>
+<li>information disclosure</li>
+<li>cookie flags</li>
+<li>CSP absent</li>
+<li>reflected content in lab route</li>
+<li>OpenAPI/docs exposure</li>
+<li>404/500 behavior</li>
+<li>scan artifacts</li>
+</ul>
+<p>Suppression rule:</p>
+<pre><code class="language-text">Never bare ignore.
+Every ignore = alert + scope + reason + ticket + owner + expiry.
+</code></pre>
+<p>Example <code>.zapignore</code>:</p>
+<pre><code class="language-yaml">version: 1
+entries:
+  - alert: &quot;XSS: Reflected&quot;
+    url_pattern: &quot;/lab/echo&quot;
+    param: &quot;q&quot;
+    reason: &quot;Temporary Day 8 lab route, dev-only, scheduled removal&quot;
+    ticket: DAY8-LAB-001
+    owner: platform-sec
+    expires: 2026-12-31
+
+  - alert: &quot;Content Security Policy (CSP) Header Not Set&quot;
+    url_pattern: &quot;/openapi.json&quot;
+    reason: &quot;Machine-readable spec, low exploitability in current context&quot;
+    ticket: DAY8-LAB-002
+    owner: app-team
+    expires: 2026-12-31
+</code></pre>
+<p>Better than ignore: fix.</p>
+<p>For header findings:</p>
+<pre><code class="language-text">add security headers middleware
+</code></pre>
+<p>For XSS:</p>
+<pre><code class="language-text">escape output, disable HTML response for untrusted input, or remove lab route
+</code></pre>
+<hr />
+<h2>2.8 Report artifact flow</h2>
+<p>ASCII:</p>
+<pre><code class="language-text">ZAP scan
+   │
+   ├── zap-baseline.log
+   ├── zap-report.html
+   ├── zap-report.json
+   └── zap-report.sha256
+          │
+          ▼
+GitLab job artifacts
+          │
+          ├── downloaded by engineer
+          ├── parsed by CI summary
+          └── referenced in MR/release notes
+</code></pre>
+<p>Evidence chain:</p>
+<pre><code class="language-text">Pipeline IID + Job ID
+  + KANIKO_DIGEST
+  + ZAP_TARGET
+  + zap-report.json SHA256
+  + Trivy report artifact
+  + Kubescape report artifact
+  + GitLab environment deployment history
+  + Vault audit log
+</code></pre>
+<p>Compliance narrative:</p>
+<blockquote>
+<p>“Prod mein jo digest chala, wahi digest dev/stage pe ZAP se scan hua, report ka SHA pipeline artifact mein hai, aur environment history batati hai kis user ne promote kiya.”</p>
+</blockquote>
+<p>CE reality:</p>
+<pre><code class="language-text">No native DAST dashboard required.
+Artifacts + logs + audit are enough for lab/Phase 1.
+</code></pre>
+<hr />
+<h2>✅ Topic 2 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>ZAP image pinned and ideally internally mirrored.</li>
+<li>Target must be deployed digest reachable via NodePort/host-gateway path.</li>
+<li>Baseline first, API scan later, active full scan not default.</li>
+<li>Do not trust ZAP script exit code alone; parse report and enforce policy.</li>
+<li>Ignore file must carry ticket, owner, expiry.</li>
+<li>Report artifacts + SHA form evidence chain with Trivy/Kubescape/env history.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1: ZAP exit code 0 ka matlab HIGH findings nahi?</strong><br />
+Script exit code scan completion/error reflect kar sakta hai. Gate ke liye JSON parse karo.</p>
+<p><strong>Q2: FastAPI API scan ke liye kya chahiye?</strong><br />
+<code>/openapi.json</code> reachable ho, spec safe ho, ZAP API scan flags verified hon.</p>
+<p><strong>Q3: NodePort kyun use kar rahe ho?</strong><br />
+Runner job container se kind pod tak controlled path; cluster DNS directly reachable na ho sakta hai.</p>
+<p><strong>Q4: False positive ko kaise handle karoge?</strong><br />
+Fix preferred. Ignore only with ticket, owner, expiry, narrow scope.</p>
+<p><strong>Q5: ZAP report kyun artifact banana chahiye?</strong><br />
+Evidence chain: digest + pipeline + scan report SHA + environment history.</p>
+<hr />
+<h1>📘 TOPIC 3 — Metrics, Runbook, and Promotion Evidence (DAST Debt Burndown)</h1>
+<h2>3.1 Per-pipeline ZAP summary line</h2>
+<p>Har ZAP job ek machine-readable summary line print kare:</p>
+<pre><code class="language-text">ZAP_SUMMARY {&quot;target&quot;:&quot;http://192.168.x.x:30080&quot;,&quot;digest&quot;:&quot;sha256:...&quot;,&quot;pipeline_iid&quot;:&quot;123&quot;,&quot;job_id&quot;:&quot;456&quot;,&quot;total_alerts&quot;:18,&quot;high&quot;:2,&quot;medium&quot;:5,&quot;low&quot;:11,&quot;ignored_high&quot;:1,&quot;actionable_high&quot;:1}
+</code></pre>
+<p>Track over time:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>actionable_high</code></td>
+<td>Real HIGH after valid ignores</td>
+</tr>
+<tr>
+<td><code>ignored_high</code></td>
+<td>Accepted risk count</td>
+</tr>
+<tr>
+<td><code>medium</code></td>
+<td>Trend matters</td>
+</tr>
+<tr>
+<td><code>scan_duration</code></td>
+<td>Flakiness/performance</td>
+</tr>
+<tr>
+<td><code>report_sha256</code></td>
+<td>Evidence immutability</td>
+</tr>
+<tr>
+<td><code>digest</code></td>
+<td>Links scan to exact image</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>Environment URL</td>
+</tr>
+<tr>
+<td><code>pipeline_iid</code></td>
+<td>Audit correlation</td>
+</tr>
+</tbody>
+</table></div>
+<p>DAST debt burndown:</p>
+<pre><code class="language-text">Week 1: actionable_high = 12
+Week 2: actionable_high = 5
+Week 3: actionable_high = 1
+Week 4: actionable_high = 0, allow_failure=false
+</code></pre>
+<p>Vanity metric avoid:</p>
+<pre><code class="language-text">Total alerts ever = meaningless
+New/actionable HIGH per digest = meaningful
+</code></pre>
+<hr />
+<h2>3.2 Compliance/evidence chain — 360° story</h2>
+<p>Three screens for audit:</p>
+<pre><code class="language-text">1. GitLab environment history
+   - who promoted which digest to dev/stage/prod
+   - which pipeline/job
+   - when
+
+2. Pipeline artifacts
+   - Trivy image report on digest
+   - Kubescape manifest report
+   - ZAP JSON/HTML report + SHA
+   - dotenv KANIKO_DIGEST
+
+3. Vault audit log
+   - which CI job authenticated via JWT
+   - which kubeconfig KV path read
+   - when
+</code></pre>
+<p>ASCII evidence chain:</p>
+<pre><code class="language-text">GitLab Pipeline #123
+  │
+  ├── kaniko_build
+  │     └── KANIKO_DIGEST=sha256:X
+  │
+  ├── trivy_image
+  │     └── trivy-image.json (digest X)
+  │
+  ├── kubescape_scan
+  │     └── kubescape-report.json
+  │
+  ├── deploy_dev
+  │     └── environment dev deployment history
+  │
+  ├── zap_dev
+  │     ├── zap-report.json
+  │     └── zap-report.sha256
+  │
+  └── deploy_stage/prod manual
+        └── user click + same digest X
+</code></pre>
+<p>One-liner:</p>
+<blockquote>
+<p>Digest is the spine; every scan/report/deployment hangs off the same spine.</p>
+</blockquote>
+<hr />
+<h2>3.3 Operational runbook — 3 a.m. style</h2>
+<h3>ZAP job red: first question</h3>
+<pre><code class="language-text">Is it the app or the scanner?
+</code></pre>
+<p>Decision tree:</p>
+<pre><code class="language-text">ZAP red
+  │
+  ├── Target unreachable?
+  │     ├── deploy_dev failed?
+  │     ├── NodePort not mapped?
+  │     ├── Service selector wrong?
+  │     ├── host-gateway/VM IP wrong?
+  │     └── app health endpoint failing?
+  │
+  ├── Scanner warmup issue?
+  │     ├── ZAP couldn't connect?
+  │     ├── scan timeout?
+  │     ├── OpenAPI spec missing/invalid?
+  │     ├── auth required but not configured?
+  │     └── scope too broad?
+  │
+  ├── Real finding?
+  │     ├── HIGH actionable?
+  │     ├── MEDIUM trend?
+  │     └── false positive?
+  │
+  └── Policy issue?
+        ├── ignore expired?
+        ├── ticket missing?
+        └── allow_failure flipped too early?
+</code></pre>
+<h3>Runbook commands</h3>
+<p>From admin shell:</p>
+<pre><code class="language-bash">kubectl config use-context dev
+kubectl get pods -n dev -l app=python-order-service
+kubectl get svc -n dev
+kubectl describe svc python-order-service-nodeport -n dev
+curl -fsS http://&lt;VM_IP&gt;:30080/health
+curl -fsS http://&lt;VM_IP&gt;:30080/openapi.json | head -20
+</code></pre>
+<p>From job logs:</p>
+<pre><code class="language-text">look for:
+  Health check failed before ZAP scan
+  zap-baseline.py connection errors
+  report JSON empty
+  parser schema error
+</code></pre>
+<h3>Baseline flaky ops notes</h3>
+<p>ZAP scans can be non-deterministic due:</p>
+<ul>
+<li>app startup latency</li>
+<li>endpoint timing</li>
+<li>scan policy</li>
+<li>rate limits</li>
+<li>async routes</li>
+<li>OpenAPI discovery</li>
+<li>network path through NodePort</li>
+</ul>
+<p>Mitigations:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Issue</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>App not ready</td>
+<td>health wait loop before ZAP</td>
+</tr>
+<tr>
+<td>Scan timeout</td>
+<td>increase job timeout, reduce scope</td>
+</tr>
+<tr>
+<td>Too many endpoints</td>
+<td>baseline first, API scan selective</td>
+</tr>
+<tr>
+<td>Flaky HIGH due timing</td>
+<td>re-run once, then triage; don’t auto-ignore</td>
+</tr>
+<tr>
+<td>NodePort unreachable</td>
+<td>verify kind extraPortMappings and VM firewall</td>
+</tr>
+<tr>
+<td>OpenAPI missing</td>
+<td>disable API scan until spec stable</td>
+</tr>
+</tbody>
+</table></div>
+<p>Retry policy:</p>
+<pre><code class="language-text">One automatic retry only for transient target/connection failures.
+Do not retry to “hope” finding disappears.
+</code></pre>
+<h3>When to escalate to stage scan</h3>
+<p>Escalate when:</p>
+<pre><code class="language-text">dev finding depends on stage config/data
+dev route not representative
+auth/role behavior needs stage secrets
+performance/rate limiting differs
+third-party integration only in stage
+</code></pre>
+<p>But:</p>
+<pre><code class="language-text">stage scan bhi pre-prod manual click ke pehle hona chahiye.
+prod active scan nahi.
+</code></pre>
+<hr />
+<h2>3.4 Gate rollout maturity for ZAP</h2>
+<p>Same DNA as Trivy/Sonar:</p>
+<pre><code class="language-text">Phase 1: report-only
+  allow_failure: true
+  summary printed
+  artifacts stored
+  team triages
+
+Phase 2: baseline
+  ignore file curated
+  actionable_high = 0 for main branch
+  scan stable
+
+Phase 3: advisory hard gate
+  allow_failure: false
+  fail only actionable HIGH
+  expired ignores fail
+
+Phase 4: promotion gate
+  stage ZAP required before prod manual click
+  evidence linked to digest
+</code></pre>
+<p>Flip criteria:</p>
+<pre><code class="language-text">allow_failure: false ONLY if:
+  - zero actionable HIGH
+  - all ignores have ticket/owner/expiry
+  - scan not flaky for 10+ pipelines
+  - target path stable
+  - rollback/runbook exists
+</code></pre>
+<p>Otherwise keep report-only and document why:</p>
+<pre><code class="language-text">ZAP remains report-only because scan flakiness / open HIGH triage / target instability.
+</code></pre>
+<hr />
+<h2>3.5 Metrics table for weekly review</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+<th>Action if bad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>actionable HIGH per digest</td>
+<td>0 before hard gate</td>
+<td>triage/fix</td>
+</tr>
+<tr>
+<td>ignored HIGH count</td>
+<td>decreasing</td>
+<td>expire/review tickets</td>
+</tr>
+<tr>
+<td>medium trend</td>
+<td>stable/decreasing</td>
+<td>rule tuning</td>
+</tr>
+<tr>
+<td>scan duration</td>
+<td>predictable</td>
+<td>scope reduction</td>
+</tr>
+<tr>
+<td>target unreachable failures</td>
+<td>near 0</td>
+<td>fix NodePort/health</td>
+</tr>
+<tr>
+<td>report artifact missing</td>
+<td>0</td>
+<td>fix artifacts</td>
+</tr>
+<tr>
+<td>expired ignore used</td>
+<td>0</td>
+<td>fail pipeline</td>
+</tr>
+<tr>
+<td>ZAP vs Trivy overlap</td>
+<td>low</td>
+<td>clarify layers</td>
+</tr>
+</tbody>
+</table></div>
+<p>Weekly review agenda:</p>
+<pre><code class="language-text">1. Last week’s actionable HIGH
+2. Expired ignores
+3. Flaky scans
+4. New endpoints in OpenAPI
+5. Header/CSP debt
+6. Stage/prod promotion exceptions
+</code></pre>
+<hr />
+<h2>✅ Topic 3 — Key Takeaways / Interview Questions</h2>
+<h3>Key takeaways</h3>
+<ol>
+<li>ZAP summary line should be machine-readable and tied to digest/pipeline/job.</li>
+<li>DAST debt burndown tracks actionable HIGH, not total alerts.</li>
+<li>Evidence chain = GitLab env history + pipeline artifacts + Vault audit.</li>
+<li>Scan red first debug: target/app vs scanner vs policy.</li>
+<li>Hard gate only after stable scan, curated ignores, zero actionable HIGH.</li>
+<li>Stage scan before prod manual click; prod active ZAP not allowed.</li>
+</ol>
+<h3>Interview questions</h3>
+<p><strong>Q1: DAST metric kaunsa track karoge?</strong><br />
+Actionable HIGH per deployed digest, ignored HIGH with expiry, scan stability.</p>
+<p><strong>Q2: ZAP red ho toh pehle kya check karoge?</strong><br />
+Target reachable? deploy health? NodePort? scanner warmup? report generated?</p>
+<p><strong>Q3: Hard gate kab flip karoge?</strong><br />
+Jab scan stable ho, zero actionable HIGH ho, ignore file ticketed ho.</p>
+<p><strong>Q4: Compliance evidence kaise doge?</strong><br />
+Pipeline ID, digest, ZAP report SHA, Trivy/Kubescape artifacts, environment history, Vault audit.</p>
+<hr />
+<h1>🎯 Top 5 Interview Gotchas for Day 8</h1>
+<h2>Gotcha 1: GitLab DAST tier trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">GitLab CE has native DAST dashboard / protected environment approvals
+</code></pre>
+<p>Right:</p>
+<pre><code class="language-text">CE can run ZAP as CI job and store artifacts.
+Native DAST/security dashboard/environment approvals are paid-side or version-dependent.
+Verify GitLab 19.x docs.
+</code></pre>
+<p>Interview line:</p>
+<blockquote>
+<p>I don’t design CE pipelines around paid DAST UI. I use ZAP as a CI job, parse reports, and gate via pipeline status/manual promotion discipline.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 2: ZAP-in-MR trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">Run ZAP on merge request pipeline
+</code></pre>
+<p>Right:</p>
+<pre><code class="language-text">DAST needs deployed digest.
+MR pipeline may not have stable environment/deployed app.
+Run after deploy_dev/deploy_stage.
+</code></pre>
+<p>Interview line:</p>
+<blockquote>
+<p>ZAP is not a static MR check. It scans a running deployment, so it must be tied to digest-deploy events.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 3: Active-scan-vs-prod trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">Scan prod with ZAP active scan for “latest evidence”
+</code></pre>
+<p>Right:</p>
+<pre><code class="language-text">Prod = smoke test only.
+Active DAST on dev/stage.
+Runtime security on prod = Falco/monitoring/admission controls (Day 9).
+</code></pre>
+<p>Interview line:</p>
+<blockquote>
+<p>Active scanning production can disrupt service and raise legal/operational risk. I scan deployed non-prod digests and use runtime controls for prod.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 4: Exit-code semantics trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">zap-baseline.py exit 0 means no HIGH findings
+</code></pre>
+<p>Right:</p>
+<pre><code class="language-text">Script exit code may reflect scan execution, not alert policy.
+Parse JSON report, apply ignore policy, then decide exit code.
+</code></pre>
+<p>Interview line:</p>
+<blockquote>
+<p>I treat ZAP report as data. The CI job enforces the gate by parsing the report and validating suppressions.</p>
+</blockquote>
+<hr />
+<h2>Gotcha 5: False-positive without ticket trap</h2>
+<p>Wrong:</p>
+<pre><code class="language-text">Add alert to ignore file and move on
+</code></pre>
+<p>Right:</p>
+<pre><code class="language-text">Every ignore needs:
+  alert scope
+  reason
+  ticket
+  owner
+  expiry
+Expired ignore = pipeline fail.
+</code></pre>
+<p>Interview line:</p>
+<blockquote>
+<p>Suppression is risk acceptance, not noise removal. It must be auditable and time-bound.</p>
+</blockquote>
+<hr />
+<h1>🧪 30–45 Minute Lab Exercise: ZAP on python-order-service dev digest</h1>
+<h2>Choice + rationale</h2>
+<p>Target choice:</p>
+<pre><code class="language-text">Deliberately vulnerable dev build of python-order-service
+</code></pre>
+<p>Rationale:</p>
+<ul>
+<li>hum fix kar sakte hain, sirf ignore nahi</li>
+<li>FastAPI app owned hai</li>
+<li>dev-only route se prod risk nahi</li>
+<li>ZAP baseline + header/XSS findings realistically dikhte hain</li>
+<li>Juice Shop optional alternative hai, lekin usme “fix” hamara app nahi hota</li>
+</ul>
+<p>Optional fallback:</p>
+<pre><code class="language-text">Juice Shop in security namespace with pinned verified tag
+</code></pre>
+<p>Use juice-shop only if you don’t want to modify app code. But for Day 8 lab, vulnerable dev route better hai.</p>
+<hr />
+<h2>Part 1 — Verify FastAPI endpoints and NodePort (7 min)</h2>
+<h3>Step 1: Ensure <code>/health</code> and <code>/openapi.json</code> exist</h3>
+<p>Local/dev:</p>
+<pre><code class="language-bash">curl -fsS http://&lt;VM_IP&gt;:30080/health
+curl -fsS http://&lt;VM_IP&gt;:30080/openapi.json | head -20
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-json">{&quot;status&quot;:&quot;ok&quot;}
+</code></pre>
+<p>OpenAPI JSON start:</p>
+<pre><code class="language-json">{
+  &quot;openapi&quot;: &quot;3.0...&quot;,
+  &quot;info&quot;: {...}
+}
+</code></pre>
+<p>Agar <code>/openapi.json</code> disabled hai:</p>
+<pre><code class="language-text">Day 8 baseline scan chalao; API scan later enable karo dev-only.
+</code></pre>
+<h3>Step 2: Add NodePort service</h3>
+<p><code>k8s/base/service-nodeport.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: Service
+metadata:
+  name: python-order-service-nodeport
+  namespace: dev
+spec:
+  type: NodePort
+  selector:
+    app: python-order-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080
+</code></pre>
+<p>Apply via dev context:</p>
+<pre><code class="language-bash">kubectl config use-context dev
+kubectl apply -f k8s/base/service-nodeport.yaml
+</code></pre>
+<p>Verify:</p>
+<pre><code class="language-bash">kubectl get svc -n dev
+curl -fsS http://&lt;VM_IP&gt;:30080/health
+</code></pre>
+<h3>Step 3: kind extraPortMappings errata</h3>
+<p>Agar <code>setup-kind.sh</code> purana hai, add:</p>
+<pre><code class="language-yaml">nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
+</code></pre>
+<p>Cluster recreate karna pad sakta hai. Verify kind docs.</p>
+<hr />
+<h2>Part 2 — Seed deliberately vulnerable dev route (8 min)</h2>
+<p>Add temporary route:</p>
+<pre><code class="language-python">from fastapi import FastAPI, Query
+from fastapi.responses import HTMLResponse
+
+app = FastAPI()
+
+@app.get(&quot;/health&quot;)
+def health():
+    return {&quot;status&quot;: &quot;ok&quot;}
+
+@app.get(&quot;/lab/echo&quot;, response_class=HTMLResponse)
+def echo(q: str = Query(&quot;&quot;)):
+    return f&quot;&lt;html&gt;&lt;body&gt;Echo: {q}&lt;/body&gt;&lt;/html&gt;&quot;
+</code></pre>
+<p>Push to <code>main</code>/dev branch that triggers deploy.</p>
+<p>Expected ZAP findings:</p>
+<pre><code class="language-text">Reflected XSS / unsafe HTML response
+Missing security headers
+Possible information disclosure
+</code></pre>
+<p>Do not deploy this to stage/prod without removal or strong guard.</p>
+<p>Better: gate by env var:</p>
+<pre><code class="language-python">import os
+from html import escape
+
+ENABLE_LAB_ROUTES = os.getenv(&quot;ENABLE_LAB_ROUTES&quot;, &quot;false&quot;) == &quot;true&quot;
+
+if ENABLE_LAB_ROUTES:
+    @app.get(&quot;/lab/echo&quot;, response_class=HTMLResponse)
+    def echo(q: str = Query(&quot;&quot;)):
+        return f&quot;&lt;html&gt;&lt;body&gt;Echo: {q}&lt;/body&gt;&lt;/html&gt;&quot;
+</code></pre>
+<p>Dev ConfigMap:</p>
+<pre><code class="language-yaml">ENABLE_LAB_ROUTES: &quot;true&quot;
+</code></pre>
+<p>Stage/prod:</p>
+<pre><code class="language-yaml">ENABLE_LAB_ROUTES: &quot;false&quot;
+</code></pre>
+<hr />
+<h2>Part 3 — Wire <code>zap_dev</code> job (10 min)</h2>
+<p>First proof consumer <code>.gitlab-ci.yml</code> mein; phir templates repo <code>v1.4.0-candidate</code> mein move karo.</p>
+<pre><code class="language-yaml">stages:
+  - .pre
+  - build
+  - scan
+  - deploy-dev
+  - dast
+  - deploy-stage
+  - deploy-prod
+
+variables:
+  APP_NAME: python-order-service
+  IMAGE_REPO: $CI_REGISTRY_IMAGE
+  ZAP_TARGET: &quot;http://192.168.x.x:30080&quot;  # replace with actual VM IP
+
+include:
+  - project: DevSecOps-Platform/central-ci-templates
+    ref: v1.3.0
+    file:
+      - templates/gitleaks.yml
+      - templates/kaniko-push.yml
+      - templates/trivy.yml
+      - templates/kubescape.yml
+      - templates/deploy-kubectl.yml
+
+zap_dev:
+  stage: dast
+  tags: [docker, devsecops-net]
+  image: ghcr.io/zaproxy/zaproxy:2.15.0  # verify/mirror internally
+  needs:
+    - job: deploy_dev
+      artifacts: false
+  variables:
+    ZAP_REPORT_JSON: zap-report.json
+    ZAP_REPORT_HTML: zap-report.html
+    ZAP_LOG: zap-baseline.log
+    ZAP_IGNORE_FILE: .zapignore
+    ZAP_FAIL_ON_HIGH: &quot;false&quot;
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  allow_failure: true
+  artifacts:
+    when: always
+    paths:
+      - zap-report.json
+      - zap-report.html
+      - zap-baseline.log
+      - zap-report.sha256
+    expire_in: 30 days
+  script:
+    - |
+      set -eu
+
+      : &quot;${ZAP_TARGET:?ZAP_TARGET required}&quot;
+      : &quot;${KANIKO_DIGEST:?KANIKO_DIGEST required from deploy_dev/kaniko dotenv}&quot;
+
+      echo &quot;ZAP target: ${ZAP_TARGET}&quot;
+      echo &quot;Digest: ${KANIKO_DIGEST}&quot;
+
+      python3 - &lt;&lt;'PY'
+      import os, sys, time, urllib.request
+
+      target = os.environ[&quot;ZAP_TARGET&quot;].rstrip(&quot;/&quot;)
+      url = f&quot;{target}/health&quot;
+
+      for attempt in range(1, 13):
+          try:
+              with urllib.request.urlopen(url, timeout=5) as resp:
+                  if resp.status == 200:
+                      print(f&quot;Health OK: {url}&quot;)
+                      sys.exit(0)
+          except Exception as e:
+              print(f&quot;Health attempt {attempt} failed: {e}&quot;)
+          time.sleep(5)
+
+      print(&quot;Health check failed&quot;)
+      sys.exit(1)
+      PY
+
+      zap-baseline.py \
+        -t &quot;${ZAP_TARGET}&quot; \
+        -r &quot;${ZAP_REPORT_HTML}&quot; \
+        -J &quot;${ZAP_REPORT_JSON}&quot; \
+        -l &quot;${ZAP_LOG}&quot;
+
+      sha256sum &quot;${ZAP_REPORT_JSON}&quot; | awk '{print $1}' &gt; zap-report.sha256
+
+      # Use parser from Topic 2 template or simplified inline JSON count.
+      python3 - &lt;&lt;'PY'
+      import json, os, sys
+
+      with open(os.environ[&quot;ZAP_REPORT_JSON&quot;], &quot;r&quot;, encoding=&quot;utf-8&quot;) as f:
+          report = json.load(f)
+
+      alerts = []
+      for site in report.get(&quot;site&quot;, []):
+          alerts.extend(site.get(&quot;alerts&quot;, []))
+
+      def risk(a):
+          return str(a.get(&quot;risk&quot;, a.get(&quot;riskcode&quot;, &quot;&quot;))).lower()
+
+      high = [a for a in alerts if &quot;high&quot; in risk(a)]
+      medium = [a for a in alerts if &quot;medium&quot; in risk(a)]
+      low = [a for a in alerts if &quot;low&quot; in risk(a)]
+
+      summary = {
+          &quot;target&quot;: os.environ.get(&quot;ZAP_TARGET&quot;),
+          &quot;digest&quot;: os.environ.get(&quot;KANIKO_DIGEST&quot;),
+          &quot;pipeline_iid&quot;: os.environ.get(&quot;CI_PIPELINE_IID&quot;),
+          &quot;job_id&quot;: os.environ.get(&quot;CI_JOB_ID&quot;),
+          &quot;total_alerts&quot;: len(alerts),
+          &quot;high&quot;: len(high),
+          &quot;medium&quot;: len(medium),
+          &quot;low&quot;: len(low),
+      }
+
+      print(&quot;ZAP_SUMMARY &quot; + json.dumps(summary))
+      PY
+</code></pre>
+<p>Add <code>.zapignore</code> initially empty or with lab route:</p>
+<pre><code class="language-yaml">version: 1
+entries: []
+</code></pre>
+<p>Push and run pipeline.</p>
+<p>Expected:</p>
+<pre><code class="language-text">deploy_dev green
+zap_dev runs
+report artifacts exist
+ZAP_SUMMARY printed
+allow_failure true → pipeline may stay green despite findings
+</code></pre>
+<hr />
+<h2>Part 4 — Triage 1–2 findings honestly (7 min)</h2>
+<p>Open <code>zap-report.html</code> or parse JSON.</p>
+<p>Pick two findings:</p>
+<h3>Finding A: Reflected XSS in <code>/lab/echo</code></h3>
+<p>Decision:</p>
+<pre><code class="language-text">Real, but temporary lab route.
+Option 1: fix by escaping output.
+Option 2: ignore with ticket DAY8-LAB-001 and expiry.
+</code></pre>
+<p>Preferred: fix.</p>
+<p>Fix code:</p>
+<pre><code class="language-python">from html import escape
+
+@app.get(&quot;/lab/echo&quot;, response_class=HTMLResponse)
+def echo(q: str = Query(&quot;&quot;)):
+    return f&quot;&lt;html&gt;&lt;body&gt;Echo: {escape(q)}&lt;/body&gt;&lt;/html&gt;&quot;
+</code></pre>
+<h3>Finding B: Missing security headers</h3>
+<p>Fix with middleware:</p>
+<pre><code class="language-python">from starlette.middleware.base import BaseHTTPMiddleware
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        response.headers[&quot;X-Content-Type-Options&quot;] = &quot;nosniff&quot;
+        response.headers[&quot;X-Frame-Options&quot;] = &quot;DENY&quot;
+        response.headers[&quot;Referrer-Policy&quot;] = &quot;no-referrer&quot;
+        response.headers[&quot;Content-Security-Policy&quot;] = &quot;default-src 'self'&quot;
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
+</code></pre>
+<p>Verify FastAPI/Starlette middleware behavior for pinned version.</p>
+<p>Re-run pipeline.</p>
+<p>Expected:</p>
+<pre><code class="language-text">XSS HIGH disappears
+header findings reduce/disappear
+</code></pre>
+<hr />
+<h2>Part 5 — Break-It drill: real HIGH → fix/ignore → re-scan clean (8 min)</h2>
+<h3>Step 1: Deliberately introduce weak response</h3>
+<p>Keep <code>/lab/echo</code> unescaped:</p>
+<pre><code class="language-python">return f&quot;&lt;html&gt;&lt;body&gt;Echo: {q}&lt;/body&gt;&lt;/html&gt;&quot;
+</code></pre>
+<p>Run pipeline.</p>
+<p>Observe:</p>
+<pre><code class="language-text">ZAP_SUMMARY high &gt;= 1
+zap_dev job red or warning depending allow_failure
+report artifact contains HIGH
+</code></pre>
+<h3>Step 2A: Fix properly</h3>
+<p>Escape output + add headers.</p>
+<p>Re-run:</p>
+<pre><code class="language-text">actionable_high = 0
+</code></pre>
+<h3>Step 2B: Ignore with ticket</h3>
+<p>If you choose not to fix immediately:</p>
+<pre><code class="language-yaml">version: 1
+entries:
+  - alert: &quot;XSS: Reflected&quot;
+    url_pattern: &quot;/lab/echo&quot;
+    param: &quot;q&quot;
+    reason: &quot;Temporary dev lab route, removal tracked&quot;
+    ticket: DAY8-LAB-001
+    owner: platform-sec
+    expires: 2026-12-31
+</code></pre>
+<p>Parser should mark it ignored.</p>
+<p>Re-run:</p>
+<pre><code class="language-text">actionable_high = 0
+ignored_high = 1
+</code></pre>
+<p>But hard gate still not advisable until ticket closed.</p>
+<hr />
+<h2>Part 6 — Flip <code>allow_failure</code> only if ready (3 min)</h2>
+<p>Criteria checklist:</p>
+<pre><code class="language-text">[ ] zero actionable HIGH
+[ ] ignore entries all have ticket/owner/expiry
+[ ] scan ran stable at least 3–5 pipelines
+[ ] target health wait works
+[ ] report artifacts generated every time
+[ ] team knows runbook
+</code></pre>
+<p>If yes:</p>
+<pre><code class="language-yaml">zap_dev:
+  allow_failure: false
+  variables:
+    ZAP_FAIL_ON_HIGH: &quot;true&quot;
+</code></pre>
+<p>If no:</p>
+<pre><code class="language-text">Keep allow_failure: true.
+Document reason in MR/lab doc:
+  “ZAP remains report-only due scan flakiness / open HIGH triage / target instability.”
+</code></pre>
+<p>CE honest note:</p>
+<pre><code class="language-text">allow_failure=false is pipeline gate, not environment approval.
+Prod manual click still requires human discipline.
+</code></pre>
+<hr />
+<h2>Part 7 — Capture evidence (5 min)</h2>
+<p>Lab doc mein ye paste karo:</p>
+<pre><code class="language-text">Pipeline IID:
+Job ID:
+KANIKO_DIGEST:
+ZAP_TARGET:
+ZAP report SHA256:
+Trivy report artifact link:
+Kubescape report artifact link:
+GitLab environment dev deployment URL:
+Triage notes:
+  - DAY8-LAB-001: XSS lab route, fixed/ignored
+  - DAY8-LAB-002: CSP/header debt, fixed
+Decision:
+  allow_failure true/false because...
+</code></pre>
+<p>Verify Vault audit:</p>
+<pre><code class="language-bash">docker exec vault tail -n 100 /vault/logs/audit.log | jq .
+</code></pre>
+<p>Look for kubeconfig read during <code>deploy_dev</code>.</p>
+<p>Verify GitLab environment history:</p>
+<pre><code class="language-text">Deployments → dev → digest matches KANIKO_DIGEST
+</code></pre>
+<p>Verify cluster image:</p>
+<pre><code class="language-bash">kubectl config use-context dev
+kubectl get deploy python-order-service -n dev -o jsonpath='{.spec.template.spec.containers[0].image}'
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">gitlab:3050/.../python-order-service@sha256:SAME_DIGEST
+</code></pre>
+<hr />
+<h1>🧠 Day 8 Final Mental Model</h1>
+<pre><code class="language-text">DAST =
+  deployed digest target
++ non-prod environment
++ pinned ZAP image
++ baseline/API scan
++ parsed report
++ ticketed suppressions
++ evidence artifact
++ manual promotion discipline
+</code></pre>
+<p>Promotion contract:</p>
+<pre><code class="language-text">dev deploy digest X
+  → ZAP scans X
+  → stage deploy X
+  → optional ZAP scans X
+  → prod manual click only after stage evidence
+  → prod smoke only
+  → Falco runtime Day 9
+</code></pre>
+<p>Evidence triangle:</p>
+<pre><code class="language-text">GitLab environment history
+        │
+        ├── pipeline artifacts: Trivy/Kubescape/ZAP
+        │
+        └── Vault audit: which job read which kubeconfig
+</code></pre>
+<p>Save-worthy one-liner:</p>
+<blockquote>
+<p>Day 8 makes DAST part of the digest chain of custody: ZAP scans the deployed non-prod image, the report is bound to the same digest and pipeline, suppressions are ticketed and expiring, and prod remains smoke-tested plus runtime-monitored — not actively scanned.</p>
+</blockquote>
+<hr />
+<h3>📌 Errata (added 2026-12-15, body verbatim; verified against live sources)</h3>
+<p>Body kept verbatim as pasted. Verified corrections to apply before running any of this:</p>
+<ol>
+<li><strong><code>zap-baseline.py -l</code> is NOT a log-file flag.</strong> Verified against zaproxy.org baseline-scan docs + CLI help (github issue #5527): <code>-l level</code> sets minimum alert level to show (<code>PASS, IGNORE, INFO, WARN, FAIL</code>) — passing <code>${ZAP_LOG}</code> there makes the script mis-parse its arguments (usage error → exit 3). <strong>Fix:</strong> write the log via stdout redirection, e.g. <code>zap-baseline.py -t &quot;$ZAP_TARGET&quot; -r &quot;$ZAP_REPORT_HTML&quot; -J &quot;$ZAP_REPORT_JSON&quot; 2&gt;&amp;1 | tee &quot;$ZAP_LOG&quot;</code>. (Same bug reproduced in the API-scan snippet's <code>-l &quot;${ZAP_API_LOG}&quot;</code>.) The guide's own &quot;verify exact flags on docs&quot; caveat was the right instinct — this is what it catches.</li>
+<li><strong>Baseline exit-code semantics are concrete, not just &quot;verify&quot;:</strong> documented exit codes are <strong>0 = success, 1 = ≥1 FAIL, 2 = ≥1 WARN and no FAILs, 3 = any other failure</strong>; everything defaults to WARN unless a <code>-c</code> config file overrides per-rule (<code>-I</code> makes it not fail on warnings). So the &quot;Exit code semantics trap&quot; is real but the correction is: you CAN gate on exit code via a <code>-c</code> config (FAIL on rules you care about) — JSON parsing + ignore policy is still the more auditable route. Also note the <strong>native</strong> suppression mechanism: <code>zap-baseline.py -g zap-config.conf</code> generates a default rules file (all WARN); set rules to IGNORE/FAIL — the guide's <code>.zapignore</code> YAML is a custom layer and needs <code>pyyaml</code> in the image (the guide itself flags this).</li>
+<li><strong><code>ghcr.io/zaproxy/zaproxy:2.15.0</code> EXISTS (verified 2026-12-15</strong>, anonymous manifest 200) — the guide's pin is valid. But it is <strong>not the current stable</strong> — Docker Hub <code>zaproxy/zap-stable</code> shows <code>2.17.1</code> (built 2026-11-29) as latest; pick one and mirror into <code>gitlab:3050</code> before the lab.</li>
+<li><strong><code>/health</code> exists in the app</strong> (<code>app/main.py</code> line 17) and <code>/openapi.json</code> is FastAPI-default-enabled — good. Confirmed before relying on the smoke step.</li>
+<li><strong>ZAP JSON schema shape:</strong> <code>site[] → alerts[]</code> is right, but <code>url</code> / <code>param</code> / <code>evidence</code> live on <strong><code>alerts[].instances[]</code></strong>, not on the alert object. The guide's <code>is_ignored()</code> reads them off the alert → <strong>every ignore would fail to match</strong> (silently). Fix in the parser: <code>any(inst for inst in a.get(&quot;instances&quot;, []) if ...)</code> against url/param/evidence per instance.</li>
+<li><strong><code>zap_dev.needs</code> missing <code>kaniko_build</code>:</strong> the guide's job does <code>: &quot;${KANIKO_DIGEST:?}&quot;</code> but <code>needs:</code> only lists <code>deploy_dev</code> with <code>artifacts: false</code>, and deploy_dev consumed the dotenv itself — <strong>KANIKO_DIGEST will be UNSET in zap_dev → guaranteed failure.</strong> Add:<pre><code class="language-yaml">needs:
+  - job: deploy_dev
+    artifacts: false
+  - job: kaniko_build
+    artifacts: true   # dotenv → KANIKO_DIGEST
+</code></pre>
+</li>
+<li><strong>NodePort <code>30080</code> vs the Day-7 plan's <code>:31081</code>:</strong> inconsistent — pick ONE and use it in both labs (either keep 31081 for Days 7+8, or re-map dev's extraPortMappings to 30080 and update the Day-7 smoke URL). The guide's kind config correctly notes that adding <code>extraPortMappings</code> requires <strong>cluster recreation</strong> and that it widens the Day-7 <code>setup-kind.sh</code> errata — sequence the kind rewrite once, with both NodePorts, before any lab run.</li>
+<li><strong><code>tags: [docker, devsecops-net]</code></strong> — no runner in this stack is documented to carry tags (jobs so far ran un-tagged); adding unknown tags makes the job <strong>pending forever</strong>. Verify with <code>gitlab-runner verify</code> / the Runner tags UI, or drop the tags line.</li>
+<li><strong>Custom <code>stages: [scan, dast, ...]</code> in consumer YAML</strong> must also exist in any included templates (included <code>.pre</code>/<code>build</code>/<code>test</code> names must not collide); the current consumer declares only <code>build, test</code> — adding stages means touching both files for a clean pipeline graph.</li>
+<li><strong><code>docker exec vault tail /vault/logs/audit.log</code></strong> — placeholder/verify: the Day-6 Vault on :3200 is not necessarily a container named <code>vault</code>, and the audit file path is whatever you configured. Verify before the lab; non-blocking for the reading.</li>
+<li><strong>Cosmetic:</strong> CSP <code>default-src 'self'</code> will break FastAPI's <code>/docs</code> Swagger UI assets (CDN-loaded) — relax for <code>/docs</code> or accept it; this guide added Title/subtitle heading lines (omittted in the paste) and minor typo fixes (“ZAP chalaao”).</li>
+<li><strong>Not an error, just drift risk:</strong> guide says <code>zap-api-scan.py</code> flags <code>-l</code> for log as well — same misuse as #1; verify flags on pinned docs before using.</li>
+</ol>
+<p>None of these invalidate the architecture (digest-tied DAST, non-prod only, parse-report-gate) — they are implementation-level corrections to fold into the Day-8 lab.</p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-8-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
