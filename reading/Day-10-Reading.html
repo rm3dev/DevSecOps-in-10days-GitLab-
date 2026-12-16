@@ -1,0 +1,1872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAY 10 READING — GitOps Cutover with ArgoCD: Same Digest, Same Evidence, Different Actor</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 10 Guide </div>
+  <h1>DAY 10 READING — GitOps Cutover with ArgoCD: Same Digest, Same Evidence, Different Actor</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>DAY 10 READING — GitOps Cutover with ArgoCD: Same Digest, Same Evidence, Different Actor</h1>
+<blockquote>
+<p><strong>Assumed done / reference-only:</strong> Day 1, Day 2, Day 3, Day 4, Day 5, Day 6, Day 7, Day 8, Day 9.<br />
+This guide does <strong>not</strong> re-teach them. It only names them where the Day-10 contract depends on them.</p>
+</blockquote>
+<hr />
+<h2>Pins / Verification Legend</h2>
+<p><strong>“verify on docs”</strong> matlab: execution se pehle official docs / release page / chart index / installed binary version check karo. Memory se flag, CRD field, chart value, image tag, ya release note mat likho.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Pinned lab target / rule</th>
+<th>Verification note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Argo CD</td>
+<td><strong>v3.6.6</strong> as of last check 2026-12-16</td>
+<td>verify <code>github.com/argoproj/argo-cd/releases</code> and <code>endoflife.date/argo-cd</code> before install</td>
+</tr>
+<tr>
+<td>Argo CD Helm chart</td>
+<td>community chart <code>argoproj/argo-helm</code>, chart <strong>10.20.12</strong>, appVersion <strong>v3.6.6</strong>, created 2026-12-14</td>
+<td>verify <code>https://argoproj.github.io/argo-helm/index.yaml</code>; do <strong>not</strong> trust stale cached pages (artifacthub can lag badly)</td>
+</tr>
+<tr>
+<td>Helm schema behaviour</td>
+<td>Argo CD v3.6.6 ships Helm 4.3.3; external <code>$ref</code> in <code>values.schema.json</code> is <strong>refused</strong>, not merely “may” be refused</td>
+<td>verify on docs; lab uses plain manifests + Kustomize to avoid this trap</td>
+</tr>
+<tr>
+<td><code>skipSchemaValidation</code></td>
+<td><code>spec.source.helm.skipSchemaValidation: true</code> is an escape hatch, not default</td>
+<td>verify semantics before use; it disables all schema validation, not only remote <code>$ref</code>s</td>
+</tr>
+<tr>
+<td>Kubernetes node image</td>
+<td><code>kindest/node:v1.31.4</code> unless lab host deliberately refreshed</td>
+<td>verify actual cluster version</td>
+</tr>
+<tr>
+<td>kind CLI</td>
+<td>pinned installed version; no floating install</td>
+<td>verify <code>kind version</code></td>
+</tr>
+<tr>
+<td>Argo CD CLI</td>
+<td>pinned client compatible with server v3.6.6</td>
+<td>verify <code>argocd version --client</code> / <code>argocd version</code></td>
+</tr>
+<tr>
+<td>Kustomize CLI</td>
+<td>pinned internal toolbox version</td>
+<td>verify <code>kustomize version</code></td>
+</tr>
+<tr>
+<td>Container registry</td>
+<td><code>&lt;registry-host&gt;:3050</code> / prior-day registry path</td>
+<td>verify mirror path from Day-5/6/7 setup; do not guess</td>
+</tr>
+<tr>
+<td>Smoke NodePorts</td>
+<td>dev/stage/prod = <strong>31081 / 31082 / 31083</strong></td>
+<td>verify actual Service NodePorts from Day-8</td>
+</tr>
+<tr>
+<td>Deploy repo</td>
+<td><code>&lt;deploy-repo-url&gt;</code> placeholder</td>
+<td>private repo auth must be handled as credential boundary; never commit secrets</td>
+</tr>
+<tr>
+<td>Host names</td>
+<td>kept out of this doc</td>
+<td>use placeholders in commands/evidence</td>
+</tr>
+<tr>
+<td>Committed evidence</td>
+<td>redact raw IPs, hostnames, tokens, kubeconfigs</td>
+<td><code>lab/day-10/Day-10-Lab.md</code> should be commit-safe</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>Table of Contents</h2>
+<ol>
+<li><strong>Pre-flight / CE Honesty</strong></li>
+<li><strong>Topic 1 — GitOps Model &amp; ArgoCD Architecture</strong>
+<ul>
+<li>Pull vs push</li>
+<li>Core ArgoCD objects</li>
+<li>Sync mechanics</li>
+<li>Cluster topology decision matrix</li>
+<li>RBAC and credential boundaries</li>
+<li>Key takeaways / interview questions</li>
+</ul>
+</li>
+<li><strong>Topic 2 — Promotion Flow as Git Commits + Digest Contract</strong>
+<ul>
+<li>End-to-end Phase-2 flow</li>
+<li>Deploy repo strategy</li>
+<li>CI job change: from <code>kubectl set image</code> to digest-bump commit</li>
+<li>Kustomize digest override</li>
+<li>Git UX per environment</li>
+<li>Drift, rollback, prune, self-heal</li>
+<li>Key takeaways / interview questions</li>
+</ul>
+</li>
+<li><strong>Topic 3 — Admission / Falco / ZAP Continuity + Day-10 Operational Model</strong>
+<ul>
+<li>ArgoCD sync and admission chain</li>
+<li>Falco continuity</li>
+<li>ZAP continuity</li>
+<li>Post-cutover verification checklist</li>
+<li>Operational model: app-of-apps, UI/CLI, SSO, notifications</li>
+<li>Key takeaways / interview questions</li>
+</ul>
+</li>
+<li><strong>Top 5 Interview Gotchas for Day 10</strong></li>
+<li><strong>30–45 Minute Lab</strong></li>
+<li><strong>Commute Tip + Closing Mental Model</strong></li>
+</ol>
+<hr />
+<h1>PRE-FLIGHT / CE HONESTY</h1>
+<p>Seedhi baat:</p>
+<blockquote>
+<p><strong>GitLab CE has no native ArgoCD management plane.</strong><br />
+There is no “click to enable GitOps”.<br />
+ArgoCD is self-managed software you install, configure, secure, and operate.</p>
+</blockquote>
+<p>Day 7 ka Phase-1 push model — <code>kubectl set image</code> from CI — ek stepping stone tha, end-state nahi. Phase 1 ne ye cheezein sikhayi:</p>
+<ul>
+<li>digest handoff</li>
+<li>Vault handshake</li>
+<li>per-cluster RBAC</li>
+<li>smoke tests</li>
+<li>runtime canary</li>
+<li>manual promotion discipline</li>
+</ul>
+<p>Day 10 usi discipline ko <strong>Git desired-state</strong> mein convert karta hai.</p>
+<h3>Day 10 kya NOT karta hai</h3>
+<p>Day 10 ye decisions reopen nahi karta:</p>
+<ul>
+<li>Day 6 Vault re-init / Shamir / KV v2 policy model</li>
+<li>Day 7 digest promotion contract</li>
+<li>Day 8 ZAP non-prod policy</li>
+<li>Day 9 Falco visibility limits</li>
+<li>Day 9 Kubescape Operator admission stance: disabled/audit first, enforce later</li>
+</ul>
+<p>Day 10 changes the <strong>actor that applies manifests</strong>:</p>
+<pre><code class="language-text">Phase 1: CI job → kubectl → API server
+Phase 2: CI commit → ArgoCD → API server
+</code></pre>
+<p>But digest identity contract same rahega:</p>
+<blockquote>
+<p><strong>What got Trivy/ZAP-scanned is what ArgoCD syncs, and what Falco watches.</strong></p>
+</blockquote>
+<h3>Runtime security expansion honesty</h3>
+<p>Day-9 plan ke hisaab se Falco + Kubescape Operator eventually all 3 clusters mein chahiye, lekin Day-9 decision tha: <strong>dev-first</strong>, expand only with triage cadence.</p>
+<p>Day 10 bhi wahi honesty follow karega:</p>
+<pre><code class="language-text">ArgoCD: dev-first install
+stage/prod: explicit expansion plan, not silent auto-promotion
+</code></pre>
+<p>Evidence docs are commit-safe only if redacted: no raw IPs, hostnames, tokens, kubeconfigs, or secret values in <code>lab/day-10/Day-10-Lab.md</code>.</p>
+<hr />
+<h1>TOPIC 1 — GitOps Model &amp; ArgoCD Architecture</h1>
+<h2>1.1 Pull model vs push model: Phase 1 necessary, Phase 2 sucks less</h2>
+<h3>Push model — Phase 1</h3>
+<pre><code class="language-text">GitLab CI job
+   │
+   │ kubectl apply / kubectl set image
+   ▼
+Kubernetes API server
+   │
+   ▼
+Pods
+</code></pre>
+<p>Push model ka faayda:</p>
+<ul>
+<li>simple</li>
+<li>CI ko cluster credential chahiye</li>
+<li>immediate feedback</li>
+<li>Day 6/7 RBAC aur Vault handshake seekhne ke liye achha tha</li>
+</ul>
+<p>Push model ka bura:</p>
+<ul>
+<li>cluster credential CI job ke paas aata hai</li>
+<li>desired state cluster mein hota hai, Git mein nahi</li>
+<li>rollback/audit pipeline-centric hota hai</li>
+<li>manual <code>kubectl</code> drift easily hide ho sakta hai</li>
+<li>stage/prod promotion ka evidence pipeline clicks pe depend karta hai</li>
+</ul>
+<h3>Pull model — Phase 2</h3>
+<pre><code class="language-text">Git deploy repo = desired state
+        │
+        │ ArgoCD polls/watches
+        ▼
+ArgoCD application-controller
+        │
+        ▼
+Kubernetes API server
+        │
+        ▼
+Pods
+</code></pre>
+<p>Pull model ka faayda:</p>
+<ul>
+<li>Git = source of truth</li>
+<li>promotion = commit/PR</li>
+<li>audit = Git history + ArgoCD history</li>
+<li>CI ko destination cluster kubeconfig nahi chahiye (in-cluster ArgoCD pattern)</li>
+<li>stage/prod ko PR-driven banane ka natural path milta hai</li>
+<li>ArgoCD sync bhi API server ke through jaata hai, so admission chain intact rehta hai</li>
+</ul>
+<p>Pull model ka bura:</p>
+<ul>
+<li>Ek aur control-plane component: ArgoCD</li>
+<li>ArgoCD khud credentials store karta hai</li>
+<li>sync policy galat ho to prune/self-heal blast radius badh sakta hai</li>
+<li>Helm/Kustomize/repo auth traps hain</li>
+<li>“GitOps = no kubectl” illusion dangerous hai; break-glass kubectl ab bhi chahiye</li>
+</ul>
+<h3>Comparison table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Phase 1 push</th>
+<th>Phase 2 pull</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Actor</td>
+<td>GitLab CI job</td>
+<td>ArgoCD controller</td>
+</tr>
+<tr>
+<td>Desired state</td>
+<td>Cluster + CI temp manifest</td>
+<td>Git deploy repo</td>
+</tr>
+<tr>
+<td>Promotion</td>
+<td>manual pipeline click</td>
+<td>commit/PR digest bump</td>
+</tr>
+<tr>
+<td>Audit trail</td>
+<td>pipeline + Vault audit + env history</td>
+<td>Git history + ArgoCD history + pipeline</td>
+</tr>
+<tr>
+<td>Cluster creds in CI</td>
+<td>yes</td>
+<td>ideally no for in-cluster ArgoCD</td>
+</tr>
+<tr>
+<td>Drift detection</td>
+<td>weak/manual</td>
+<td>native OutOfSync</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>re-run old job / explicit digest job</td>
+<td>revert Git commit / ArgoCD rollback (with caveats)</td>
+</tr>
+<tr>
+<td>Risk</td>
+<td>CI credential leak</td>
+<td>ArgoCD misconfig / prune / self-heal</td>
+</tr>
+</tbody>
+</table></div>
+<p>Architect line:</p>
+<blockquote>
+<p>Phase 1 seekhne ke liye theek tha. Phase 2 production-grade auditability ke liye better hai, but sirf tab jab sync policy, RBAC, aur digest contract disciplined ho.</p>
+</blockquote>
+<hr />
+<h2>1.2 Core ArgoCD objects — precise, with verify markers</h2>
+<h3>Namespace</h3>
+<pre><code class="language-text">argocd
+</code></pre>
+<p>ArgoCD control plane generally namespace <code>argocd</code> mein install hota hai. Verify chart defaults.</p>
+<h3>Components</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Role</th>
+<th>Day-10 note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API server</td>
+<td>UI/API/CLI backend</td>
+<td>authn/authz boundary</td>
+</tr>
+<tr>
+<td>repo-server</td>
+<td>fetches Git/Helm/Kustomize source</td>
+<td>network/repo credential boundary</td>
+</tr>
+<tr>
+<td>application-controller</td>
+<td>reconciles desired vs live state</td>
+<td>Kubernetes RBAC subject</td>
+</tr>
+<tr>
+<td>applicationset-controller</td>
+<td>generates Applications from templates</td>
+<td>optional; default chart may install it — not required for Day-10 flow</td>
+</tr>
+<tr>
+<td>notifications-controller</td>
+<td>notifications/webhooks</td>
+<td>optional; default chart may install it — verify before relying on it</td>
+</tr>
+<tr>
+<td>dex</td>
+<td>SSO/federated auth</td>
+<td>optional; default chart may install it — lab can use bootstrap admin</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>caching/queueing</td>
+<td>verify chart dependency</td>
+</tr>
+</tbody>
+</table></div>
+<p>Exact Deployment/StatefulSet names verify after install. Default chart resource cost is not trivial: capacity check before stage/prod expansion.</p>
+<h3><code>AppProject</code></h3>
+<p><code>AppProject</code> is a tenancy/boundary object.</p>
+<p>Important fields — verify exact schema:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sourceRepos</code></td>
+<td>which Git repos Applications in this project may use</td>
+</tr>
+<tr>
+<td><code>destinations</code></td>
+<td>which cluster/namespace Applications may target</td>
+</tr>
+<tr>
+<td><code>clusterResourceWhitelist</code></td>
+<td>cluster-scoped resources allowed</td>
+</tr>
+<tr>
+<td><code>namespaceResourceWhitelist</code></td>
+<td>namespace-scoped resources allowed</td>
+</tr>
+<tr>
+<td><code>namespaceResourceBlacklist</code></td>
+<td>namespace-scoped resources forbidden</td>
+</tr>
+<tr>
+<td><code>clusterResourceBlacklist</code></td>
+<td>cluster-scoped resources forbidden</td>
+</tr>
+</tbody>
+</table></div>
+<p>Semantics trap — verify on docs for your version: empty <code>sourceRepos</code> denies all repos; empty <code>destinations</code> denies all destinations; empty <code>clusterResourceWhitelist</code> denies all cluster-scoped kinds; but empty <code>namespaceResourceWhitelist</code> allows <strong>all</strong> namespaced kinds. For tight control list namespace kinds explicitly; for “allow all except RBAC”, use blacklist deliberately.</p>
+<p>Day-10 lab mein <code>AppProject</code> ko narrow rakho:</p>
+<pre><code class="language-text">sourceRepos: only deploy repo
+destinations: only local cluster + dev namespace
+clusterResourceWhitelist: empty unless needed
+namespaceResourceWhitelist: only required kinds
+</code></pre>
+<h3><code>Application</code></h3>
+<p><code>Application</code> = one desired-state sync unit.</p>
+<p>Important fields — verify exact schema:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>spec.source.repoURL</code></td>
+<td>deploy repo URL</td>
+</tr>
+<tr>
+<td><code>spec.source.targetRevision</code></td>
+<td>branch/tag/commit</td>
+</tr>
+<tr>
+<td><code>spec.source.path</code></td>
+<td>overlay path, e.g. <code>apps/python-order-service/overlays/dev</code></td>
+</tr>
+<tr>
+<td><code>spec.destination.server</code></td>
+<td>destination cluster API endpoint</td>
+</tr>
+<tr>
+<td><code>spec.destination.namespace</code></td>
+<td>target namespace</td>
+</tr>
+<tr>
+<td><code>spec.syncPolicy.automated</code></td>
+<td>auto-sync policy</td>
+</tr>
+<tr>
+<td><code>spec.syncPolicy.automated.prune</code></td>
+<td>delete resources removed from Git</td>
+</tr>
+<tr>
+<td><code>spec.syncPolicy.automated.selfHeal</code></td>
+<td>revert live drift</td>
+</tr>
+<tr>
+<td><code>spec.syncPolicy.syncOptions</code></td>
+<td>optional sync behaviours</td>
+</tr>
+</tbody>
+</table></div>
+<p>For in-cluster ArgoCD, destination server often:</p>
+<pre><code class="language-text">https://kubernetes.default.svc
+</code></pre>
+<p>Verify for your cluster/chart.</p>
+<h3>Repo credentials</h3>
+<p>Private deploy repo credentials must live as Kubernetes Secret / ArgoCD repo configuration, not in Git.</p>
+<p>Patterns:</p>
+<ul>
+<li><code>argocd repo add</code> CLI</li>
+<li>declarative repo Secret / repository-credentials pattern</li>
+</ul>
+<p>Exact Secret keys / CLI flags verify on docs. If the deploy repo uses a token, never paste it into commit messages, evidence docs, or shell history snapshots.</p>
+<p>Rule:</p>
+<blockquote>
+<p>Never commit repo tokens, PATs, kubeconfigs, or credential values.</p>
+</blockquote>
+<h3>ApplicationSet</h3>
+<p>Optional. Useful for many apps/envs. Day 10 lab ko required nahi karta. Mention only.</p>
+<hr />
+<h2>1.3 Sync mechanics: desired vs live, states, waves, hooks, prune, self-heal</h2>
+<h3>State model</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Synced</code></td>
+<td>live state matches desired Git state</td>
+</tr>
+<tr>
+<td><code>OutOfSync</code></td>
+<td>live state differs from Git</td>
+</tr>
+<tr>
+<td><code>Healthy</code></td>
+<td>resource is functioning as expected</td>
+</tr>
+<tr>
+<td><code>Degraded</code></td>
+<td>resource unhealthy / failing</td>
+</tr>
+<tr>
+<td><code>Progressing</code></td>
+<td>rollout/update happening</td>
+</tr>
+<tr>
+<td><code>Missing</code></td>
+<td>resource not found in cluster</td>
+</tr>
+</tbody>
+</table></div>
+<p>Exact health evaluation per resource kind verify on docs.</p>
+<h3>Sync waves</h3>
+<p>Annotation example — verify exact annotation:</p>
+<pre><code class="language-yaml">metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: &quot;-1&quot;
+</code></pre>
+<p>Use case:</p>
+<pre><code class="language-text">wave -1: ConfigMap
+wave 0: Deployment
+wave 1: PostSync smoke Job
+</code></pre>
+<p>Warning:</p>
+<blockquote>
+<p>Sync waves ordering helper hain, readiness substitute nahi. Deployment ready na ho to wave 1 bhi fail ho sakta hai.</p>
+</blockquote>
+<h3>Resource hooks</h3>
+<p>Hook phases include <code>PreSync</code>, <code>Sync</code>, <code>PostSync</code>, <code>SyncFail</code> — verify exact supported phases and hook deletion policy.</p>
+<p>Example: PostSync smoke Job.</p>
+<p>Warning:</p>
+<blockquote>
+<p>Hooks do not leak secrets by magic. Agar hook Job ke args/env mein secret daaloge, leak ho sakta hai. Hooks ko existing ServiceAccount / mounted secret pattern se chalao, aur output redact karo.</p>
+</blockquote>
+<h3>Prune vs self-heal vs ignoreDifferences</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>What it does</th>
+<th>Concrete example</th>
+<th>Warning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prune: true</code></td>
+<td>Git se hataye gaye resources ko cluster se delete karta hai</td>
+<td><code>Service</code> overlay se delete → ArgoCD deletes live Service</td>
+<td>prod pe blind prune dangerous</td>
+</tr>
+<tr>
+<td><code>selfHeal: true</code></td>
+<td>manual live drift ko Git state pe reset karta hai</td>
+<td>admin <code>kubectl scale</code> karta hai → ArgoCD resets replicas</td>
+<td>emergency manual changes revert ho sakte hain; HPA/controllers ke saath fight kar sakta hai</td>
+</tr>
+<tr>
+<td><code>ignoreDifferences</code></td>
+<td>specified JSONPath differences ko ignore karta hai</td>
+<td>HPA-managed replicas, mutating webhook injected fields</td>
+<td>overuse se real drift hide ho sakta hai</td>
+</tr>
+</tbody>
+</table></div>
+<p>Recommended Day-10 stance:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Env</th>
+<th style="text-align:right">automated sync</th>
+<th style="text-align:right">prune</th>
+<th style="text-align:right">selfHeal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev</td>
+<td style="text-align:right">yes</td>
+<td style="text-align:right">false</td>
+<td style="text-align:right">allowed only with documented scope; HPA interplay verified</td>
+</tr>
+<tr>
+<td>stage</td>
+<td style="text-align:right">no/manual or PR-gated</td>
+<td style="text-align:right">false</td>
+<td style="text-align:right">false initially</td>
+</tr>
+<tr>
+<td>prod</td>
+<td style="text-align:right">no/manual</td>
+<td style="text-align:right">false</td>
+<td style="text-align:right">false initially</td>
+</tr>
+</tbody>
+</table></div>
+<p>Line:</p>
+<blockquote>
+<p>Dev auto-sync acceptable hai. Stage/prod unguarded automated sync nahi.</p>
+</blockquote>
+<p>Rollback caveat — verify on docs: <strong><code>argocd app rollback</code> cannot be performed against an application with automated sync enabled.</strong> For dev auto-sync apps, Git revert is the rollback path.</p>
+<p>Note on HPA: if a Deployment is HPA-managed, dropping <code>replicas:</code> from Git and/or using <code>ignoreDifferences</code> for <code>/spec/replicas</code> is the normal fix — not &quot;turn off self-heal and hope&quot;.</p>
+<hr />
+<h2>1.4 Cluster topology decision matrix — no hand-waving</h2>
+<h3>Option A: management/control cluster pattern</h3>
+<p>Ek ArgoCD instance dev/stage/prod clusters ko registered clusters ke through manage karta hai.</p>
+<pre><code class="language-text">        ┌──────────────────┐
+        │ ArgoCD control   │
+        │ cluster          │
+        └───────┬──────────┘
+                │ registered cluster creds
+       ┌────────┼────────┐
+       ▼        ▼        ▼
+     dev      stage     prod
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>central UI/API</li>
+<li>single AppProject/Application pattern</li>
+<li>cross-env visibility easier</li>
+<li>mature multi-cluster GitOps common pattern</li>
+</ul>
+<p>Cons:</p>
+<ul>
+<li>control cluster ko stage/prod API reachability chahiye</li>
+<li>cluster credentials distribution/blast radius centralized</li>
+<li>kind-on-host network mapping complexity badh jaati hai</li>
+<li>rollback of ArgoCD control plane = multi-cluster impact</li>
+<li>Vault/bootstrap credential handling heavier</li>
+</ul>
+<h3>Option B: per-cluster ArgoCD</h3>
+<p>Har cluster apna ArgoCD install karta hai aur apne overlay path ko sync karta hai.</p>
+<pre><code class="language-text">dev cluster   → ArgoCD-dev   → overlays/dev
+stage cluster → ArgoCD-stage → overlays/stage
+prod cluster  → ArgoCD-prod  → overlays/prod
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>simplest for kind lab</li>
+<li>no cross-cluster API reachability needed</li>
+<li>credentials stay local to cluster</li>
+<li>blast radius isolated</li>
+<li>rollback/uninstall per cluster</li>
+<li>in-cluster ServiceAccount pattern clean</li>
+</ul>
+<p>Cons:</p>
+<ul>
+<li>multiple ArgoCD installs</li>
+<li>fragmented UI</li>
+<li>more resource overhead</li>
+<li>policy drift across ArgoCD installs possible</li>
+</ul>
+<h3>Recommended lab pattern</h3>
+<p><strong>Option B: per-cluster ArgoCD, dev-first.</strong></p>
+<p>Justification:</p>
+<ul>
+<li>kind clusters host pe local containers hain; cross-cluster API reachability aur credential distribution lab mein unnecessary complexity deta hai</li>
+<li>Day-6/7 ka core lesson blast-radius isolation tha; per-cluster ArgoCD usi ko reinforce karta hai</li>
+<li>dev-first expansion Day-9 Falco/Kubescape stance se aligned hai</li>
+<li>stage/prod baad mein same pattern replicate kar sakte hain</li>
+</ul>
+<p>Management cluster pattern ko honestly present karo: production mein valid hai, but Day-10 lab ka primary pattern nahi.</p>
+<hr />
+<h2>1.5 RBAC and credential boundaries</h2>
+<h3>ArgoCD SA is not Day-6/Day-9 SAs</h3>
+<p>Day 6:</p>
+<pre><code class="language-text">gitlab-deployer
+</code></pre>
+<p>Day 9:</p>
+<pre><code class="language-text">ci-runtime-reader
+</code></pre>
+<p>Day 10:</p>
+<pre><code class="language-text">ArgoCD has its own service accounts / controller identities
+</code></pre>
+<p>Exact SA names verify after install. Common pattern: application-controller uses an in-cluster SA.</p>
+<h3>Two different RBAC planes</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Plane</th>
+<th>Controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ArgoCD RBAC</td>
+<td>which ArgoCD users/API tokens can see/sync Applications</td>
+</tr>
+<tr>
+<td>Kubernetes RBAC</td>
+<td>what ArgoCD controller SA can apply to destination cluster</td>
+</tr>
+</tbody>
+</table></div>
+<p>Conflation trap:</p>
+<blockquote>
+<p>ArgoCD login success ≠ ArgoCD can apply every resource.<br />
+ArgoCD permission to sync ≠ Kubernetes API admission allow.</p>
+</blockquote>
+<h3>AppProject as boundary</h3>
+<p><code>AppProject</code> should restrict:</p>
+<ul>
+<li>source repos</li>
+<li>destination namespaces</li>
+<li>allowed/forbidden resource kinds</li>
+</ul>
+<p>This is not a substitute for Kubernetes RBAC, but reduces accidental blast radius.</p>
+<h3>CI SA after cutover</h3>
+<p>Day-7 <code>gitlab-deployer</code> kubectl-apply role gradually retire karo:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th><code>gitlab-deployer</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Day 7</td>
+<td>deploy actor</td>
+</tr>
+<tr>
+<td>Day 10 cutover</td>
+<td>break-glass / read-only / deprecated</td>
+</tr>
+<tr>
+<td>Post-cutover steady state</td>
+<td>CI keeps smoke/runtime-canary read rights only</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p>Do not keep two permanent deploy actors without a clear incident reason. Actor ambiguity = audit ambiguity.</p>
+</blockquote>
+<h3>Vault and ArgoCD credentials</h3>
+<p>ArgoCD stores cluster credentials itself if using external clusters. In per-cluster in-cluster pattern, destination is local, so fewer kubeconfigs needed.</p>
+<p>If bootstrap credentials are used:</p>
+<ul>
+<li>one-time registration</li>
+<li>store scratch material in Vault if required</li>
+<li>remove scratch material after verification</li>
+<li>never put kubeconfigs in Git</li>
+</ul>
+<p>Helm chart note — verify on docs for chart 10.20.12: default <code>createClusterRoles: true</code> means chart renders broad <code>ClusterRole</code>s unless disabled/scoped deliberately. In lab okay; in production scope by destination + AppProject + RBAC review.</p>
+<hr />
+<h2>✅ Topic 1 — Key Takeaways</h2>
+<ol>
+<li>GitOps pull model moves desired state to Git; ArgoCD becomes the apply actor.</li>
+<li>GitLab CE has no native ArgoCD plane; ArgoCD is self-managed.</li>
+<li>Core objects: <code>AppProject</code>, <code>Application</code>, repo credentials, optional <code>ApplicationSet</code>.</li>
+<li>Sync states: <code>Synced/OutOfSync</code>, <code>Healthy/Degraded/Progressing/Missing</code>.</li>
+<li><code>prune</code>, <code>selfHeal</code>, <code>ignoreDifferences</code> are powerful and dangerous; prod defaults conservative.</li>
+<li>For kind lab, per-cluster ArgoCD dev-first is simplest and lowest blast radius.</li>
+<li>ArgoCD RBAC and Kubernetes RBAC are separate planes; do not conflate.</li>
+<li><code>gitlab-deployer</code> should not remain a parallel permanent deploy actor after cutover.</li>
+</ol>
+<h2>Topic 1 — Interview Questions</h2>
+<p><strong>Q1. GitLab CE pe ArgoCD kaise integrate karoge?</strong><br />
+As self-managed control plane. GitLab CI builds/updates deploy repo; ArgoCD syncs clusters. No native CE GitOps toggle assumed.</p>
+<p><strong>Q2. Push vs pull deployment ka core difference?</strong><br />
+Push: CI applies to cluster. Pull: ArgoCD reconciles Git desired state to cluster.</p>
+<p><strong>Q3. <code>prune</code> aur <code>selfHeal</code> mein difference?</strong><br />
+<code>prune</code> deletes resources removed from Git. <code>selfHeal</code> reverts manual live drift back to Git.</p>
+<p><strong>Q4. ArgoCD RBAC aur Kubernetes RBAC same hain?</strong><br />
+Nahi. ArgoCD RBAC controls ArgoCD users/API. Kubernetes RBAC controls what ArgoCD controller SA can apply.</p>
+<p><strong>Q5. Kind lab mein kaunsa topology recommend karoge?</strong><br />
+Per-cluster ArgoCD, dev-first. Management cluster valid production pattern hai but cross-cluster credential/network complexity badhata hai.</p>
+<hr />
+<h1>TOPIC 2 — Promotion Flow as Git Commits + Digest Contract</h1>
+<h2>2.1 End-to-end Phase-2 flow</h2>
+<p>Day 7 ka digest contract Day 10 mein bhi same rahega. Bas apply actor badalta hai.</p>
+<pre><code class="language-text">git tag/merge
+   │
+   ▼
+CI builds
+   Kaniko digest sha256:X
+   │
+   ▼
+Artifact gates
+   Trivy digest X
+   Kubescape CLI manifests
+   │
+   ▼
+Dev promotion
+   CI bumps deploy repo dev overlay to digest X
+   ArgoCD dev syncs digest X
+   smoke / ZAP / runtime watch
+   │
+   ▼
+Stage promotion
+   PR bumps stage overlay to digest X
+   human review/merge
+   ArgoCD stage syncs digest X
+   smoke
+   │
+   ▼
+Prod promotion
+   PR bumps prod overlay to digest X
+   human review/merge
+   ArgoCD prod syncs digest X
+   smoke only
+</code></pre>
+<p>ASCII:</p>
+<pre><code class="language-text">App repo pipeline
+────────────────────────────
+gitleaks → tests → kaniko(digest X)
+             │
+             ├── trivy(X)
+             ├── kubescape CLI(manifests)
+             │
+             ▼
+      update deploy repo
+             │
+             ▼
+Deploy repo Git
+────────────────────────────
+apps/python-order-service/overlays/dev
+    image: repo@sha256:X
+             │
+             ▼
+ArgoCD dev sync
+             │
+             ▼
+API server admission chain
+             │
+             ▼
+Pod running digest X
+             │
+             ├── smoke
+             ├── ZAP dev/stage only
+             └── Falco watch
+</code></pre>
+<p>Contract:</p>
+<blockquote>
+<p>Promotion is not “pipeline clicks cluster”. Promotion is “Git commit changes digest, ArgoCD reconciles”.</p>
+</blockquote>
+<hr />
+<h2>2.2 Deploy repo strategy — choose one and justify</h2>
+<h3>Option A: single app repo with <code>k8s/base</code> + overlays</h3>
+<pre><code class="language-text">python-order-service/
+├── app code
+├── k8s/base
+└── k8s/overlays/{dev,stage,prod}
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>simpler repo count</li>
+<li>code and manifests close</li>
+<li>easy for small team</li>
+</ul>
+<p>Cons:</p>
+<ul>
+<li>app pipeline aur deploy pipeline coupled ho sakte hain</li>
+<li>deploy repo push permissions app repo write se mix ho jaate hain</li>
+<li>promotion audit less clean</li>
+<li>blast radius bigger: app repo compromise can mutate deploy state directly</li>
+</ul>
+<h3>Option B: separate <code>*-deploy</code> repo</h3>
+<pre><code class="language-text">devsecops-deploy/
+├── apps/python-order-service/
+│   ├── base
+│   └── overlays/dev|stage|prod
+├── apps/java-payment-service/
+└── apps/go-inventory-service/
+</code></pre>
+<p>Pros:</p>
+<ul>
+<li>clean promotion audit</li>
+<li>deploy repo can have different branch protection/review owners</li>
+<li>CI app repo ko deploy repo mein commit/PR push karta hai</li>
+<li>stage/prod PR flow natural</li>
+<li>less blast radius if app repo and deploy repo permissions separated</li>
+</ul>
+<p>Cons:</p>
+<ul>
+<li>extra repo</li>
+<li>CI needs deploy repo write credential boundary</li>
+<li>cross-repo traceability discipline needed</li>
+</ul>
+<h3>Recommended</h3>
+<p><strong>Separate deploy repo.</strong></p>
+<p>Justification:</p>
+<ul>
+<li>Day 7 manual promotion discipline ko Git PR review mein convert karna hai</li>
+<li>deploy repo Git history = promotion ledger</li>
+<li>stage/prod ko human-reviewed digest bumps se gate karna easier hai</li>
+<li>ArgoCD source boundary clean hota: only deploy repo</li>
+</ul>
+<hr />
+<h2>2.3 CI job change: from <code>kubectl set image</code> to digest-bump commit</h2>
+<p>Day 7 pattern conceptual:</p>
+<pre><code class="language-yaml">deploy_dev:
+  script:
+    - kubectl set image deployment/python-order-service \
+        python-order-service=&lt;registry-host&gt;:3050/.../python-order-service@${KANIKO_DIGEST}
+</code></pre>
+<p>Day 10 pattern conceptual:</p>
+<pre><code class="language-yaml">update_deploy_dev:
+  stage: promote
+  needs:
+    - job: kaniko_build
+      artifacts: true
+    - job: trivy_image
+      artifacts: false
+    - job: kubescape_scan
+      artifacts: false
+  image: &lt;pinned-toolbox-image&gt;
+  variables:
+    DEPLOY_REPO_URL: &quot;&lt;deploy-repo-url&gt;&quot;
+    DEPLOY_BRANCH: &quot;main&quot;
+    APP_NAME: python-order-service
+    OVERLAY_PATH: apps/python-order-service/overlays/dev
+  script:
+    - |
+      set -eu
+
+      : &quot;${KANIKO_DIGEST:?KANIKO_DIGEST required}&quot;
+      : &quot;${DEPLOY_REPO_URL:?DEPLOY_REPO_URL required}&quot;
+
+      git clone &quot;$DEPLOY_REPO_URL&quot; deploy-repo
+      cd deploy-repo
+      git checkout &quot;$DEPLOY_BRANCH&quot;
+
+      cd &quot;$OVERLAY_PATH&quot;
+      kustomize edit set image \
+        &quot;$APP_NAME=&lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/$APP_NAME@$KANIKO_DIGEST&quot;
+      # verify exact kustomize edit syntax for pinned version
+      # if tag@digest parse is ambiguous for your kustomize, set `digest:` in kustomization.yaml directly
+
+      cd - &gt;/dev/null
+      git diff --exit-code || {
+        git commit -am &quot;chore(gitops): bump $APP_NAME dev digest to ${KANIKO_DIGEST:0:19}&quot;
+        git push origin &quot;$DEPLOY_BRANCH&quot;
+      }
+</code></pre>
+<p>Important credential boundary:</p>
+<ul>
+<li>CI ko deploy repo push permission chahiye</li>
+<li>same project/group ho to job-token allowlist pattern verify on docs</li>
+<li>separate repo ho to narrowly scoped write credential / Vault-brokered short-lived token consider karo</li>
+<li>PAT value kabhi commit/print mat karo; token ko URL mein embed mat karo</li>
+<li>rule: <strong>zero static secrets in GitLab variables</strong> agar possible ho; verify GitLab CE docs for job token cross-project push support</li>
+</ul>
+<p>Stage/prod jobs similar, but target branch/path different and usually PR creation instead of direct push:</p>
+<pre><code class="language-text">dev: direct commit/push acceptable
+stage: PR bump, human merge
+prod: PR bump, human merge, stricter review
+</code></pre>
+<hr />
+<h2>2.4 Kustomize specifics — digest override</h2>
+<p>Base deployment should use a stable image name placeholder:</p>
+<pre><code class="language-yaml">containers:
+  - name: python-order-service
+    image: python-order-service:placeholder
+</code></pre>
+<p>Overlay <code>kustomization.yaml</code> should transform it to registry + digest.</p>
+<p>Conceptual shape — verify exact Kustomize schema:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dev
+
+resources:
+  - ../../base
+
+images:
+  - name: python-order-service
+    newName: &lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service
+    digest: sha256:&lt;digest&gt;
+    # digest field includes the sha256: prefix; do not prefix with @
+</code></pre>
+<p>CLI pattern — verify parse behaviour on your pinned Kustomize:</p>
+<pre><code class="language-bash">kustomize edit set image \
+  python-order-service=&lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service@sha256:&lt;digest&gt;
+</code></pre>
+<p>Rules:</p>
+<ul>
+<li>never <code>latest</code></li>
+<li>never mutable tag as promotion source</li>
+<li>never “retag same digest” as primary contract</li>
+<li>final live image reference must be <code>repo@sha256:&lt;digest&gt;</code></li>
+<li>rendered output verify: <code>kustomize build . | grep image:</code> must show <code>@sha256:</code></li>
+</ul>
+<hr />
+<h2>2.5 Git UX per environment</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Env</th>
+<th>Git flow</th>
+<th>ArgoCD sync</th>
+<th>Human control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev</td>
+<td>CI direct push to deploy repo main/dev branch</td>
+<td>automated</td>
+<td>low friction</td>
+</tr>
+<tr>
+<td>stage</td>
+<td>CI opens PR bumping stage overlay</td>
+<td>manual or automated-after-merge, but explicit</td>
+<td>reviewer approves digest</td>
+</tr>
+<tr>
+<td>prod</td>
+<td>CI opens PR bumping prod overlay</td>
+<td>manual sync preferred</td>
+<td>release owner approves digest</td>
+</tr>
+</tbody>
+</table></div>
+<p>Branch protection:</p>
+<ul>
+<li>deploy repo main protected</li>
+<li>stage/prod overlay paths require review</li>
+<li>required checks can include pipeline digest evidence if integrated</li>
+<li>merge commit SHA becomes promotion audit anchor</li>
+</ul>
+<p>Digest matching:</p>
+<pre><code class="language-text">PR body / commit message should include:
+  app repo pipeline URL
+  KANIKO_DIGEST
+  Trivy report reference
+  ZAP report reference if dev/stage
+</code></pre>
+<p>No secrets in commit messages. Digest and pipeline IDs are fine.</p>
+<hr />
+<h2>2.6 Drift &amp; rollback</h2>
+<h3>Drift</h3>
+<pre><code class="language-text">Git desired state ≠ cluster live state
+</code></pre>
+<p>ArgoCD shows <code>OutOfSync</code>.</p>
+<p>Sources of drift:</p>
+<ul>
+<li>manual <code>kubectl edit</code></li>
+<li>HPA changing replicas</li>
+<li>mutating webhooks injecting fields</li>
+<li>failed partial sync</li>
+<li>emergency hotfix</li>
+</ul>
+<h3>Rollback options</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+<th>When safe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>revert Git commit</td>
+<td>restores previous desired state in Git</td>
+<td>preferred for auditability</td>
+</tr>
+<tr>
+<td><code>argocd app rollback</code></td>
+<td>rolls back to previous ArgoCD sync history</td>
+<td>urgent only; cannot be performed against an application with automated sync enabled — verify on docs</td>
+</tr>
+<tr>
+<td>re-run old CI digest bump</td>
+<td>creates new commit with old digest</td>
+<td>clean if you want Git history to show rollback</td>
+</tr>
+</tbody>
+</table></div>
+<p>Rule:</p>
+<blockquote>
+<p><code>argocd app rollback</code> without Git revert creates drift — and with automated sync it may not be available at all. Use it for urgency, then reconcile Git immediately.</p>
+</blockquote>
+<h3>Prune danger</h3>
+<p>Blind prune prod:</p>
+<pre><code class="language-text">Git mein Service/ConfigMap delete → cluster mein delete
+</code></pre>
+<p>Agar Git galat overlay se sync ho raha ho, blast radius bada ho sakta hai.</p>
+<p>Prod default:</p>
+<pre><code class="language-yaml">prune: false
+</code></pre>
+<h3>Self-heal danger</h3>
+<p>Self-heal prod emergency change revert kar sakta hai:</p>
+<pre><code class="language-text">admin scales down to stop incident
+ArgoCD scales back up
+</code></pre>
+<p>Prod default:</p>
+<pre><code class="language-yaml">selfHeal: false
+</code></pre>
+<p>Dev mein self-heal acceptable ho sakta hai, but document karo. Agar Deployment HPA-managed hai, <code>replicas</code> field ko Git se drop karo ya <code>ignoreDifferences</code> se scope karo; &quot;self-heal on&quot; plus HPA-managed replicas flap karta hai.</p>
+<h3>ignoreDifferences danger</h3>
+<p>Use only for known controller-managed fields:</p>
+<pre><code class="language-text">HPA replicas
+mutating webhook injections
+last-applied annotations if relevant
+</code></pre>
+<p>Verify exact JSONPath config on docs.</p>
+<hr />
+<h2>✅ Topic 2 — Key Takeaways</h2>
+<ol>
+<li>Day 10 promotion = Git commit/PR bumping digest, not CI kubectl.</li>
+<li>Separate deploy repo gives cleaner audit and lower blast radius.</li>
+<li>CI job changes from <code>kubectl set image</code> to <code>kustomize edit set image</code> + commit/PR.</li>
+<li>Kustomize <code>images:</code> must render final image as <code>repo@sha256:&lt;digest&gt;</code> — use <code>digest:</code> field, not <code>newTag: &quot;@sha256:...&quot;</code>.</li>
+<li>dev auto-sync acceptable; stage/prod PR-driven/manual sync preferred.</li>
+<li>Rollback should reconcile Git; <code>argocd app rollback</code> alone creates drift — and cannot run against automated-sync apps.</li>
+<li>Prod prune/self-heal defaults conservative.</li>
+</ol>
+<h2>Topic 2 — Interview Questions</h2>
+<p><strong>Q1. GitOps mein promotion kaise hoti hai?</strong><br />
+Image build + scan pipeline digest produce karta hai; CI deploy repo overlay mein digest bump karta hai; ArgoCD sync karta hai.</p>
+<p><strong>Q2. Separate deploy repo kyun?</strong><br />
+Promotion audit clean, permission boundary better, stage/prod PR flow natural, blast radius reduced.</p>
+<p><strong>Q3. <code>argocd app rollback</code> aur Git revert mein difference?</strong><br />
+App rollback cluster state ko previous sync pe le jaata hai (and is unavailable on automated-sync apps — verify on docs); Git revert desired state ko restore karta hai. Production mein Git revert preferred; app rollback emergency + reconciliation.</p>
+<p><strong>Q4. Prod pe prune kyun default false?</strong><br />
+Prune delete operation hai; galat Git state se live resources delete ho sakte hain.</p>
+<p><strong>Q5. Digest contract GitOps mein kaise survive karta hai?</strong><br />
+Deploy repo overlay mein exact <code>sha256:</code> reference hota hai; ArgoCD wahi sync karta hai; Falco/ZAP/Trivy evidence usi digest se linked rehta hai.</p>
+<hr />
+<h1>TOPIC 3 — Admission / Falco / ZAP Continuity + Day-10 Operational Model</h1>
+<h2>3.1 ArgoCD sync goes through the same API server admission chain</h2>
+<p>Important myth:</p>
+<pre><code class="language-text">ArgoCD = special GitOps plane, admission skip kar dega
+</code></pre>
+<p>Galat.</p>
+<p>ArgoCD application-controller Kubernetes API server se baat karta hai. Validating webhook admission same chain pe apply hota hai.</p>
+<pre><code class="language-text">ArgoCD sync
+   │
+   ▼
+Kubernetes API server
+   │
+   ▼
+ValidatingWebhookConfiguration
+   │
+   ▼
+Kubescape admission-controller / other webhooks
+   │
+   ├── allow
+   └── deny
+</code></pre>
+<p>Implication:</p>
+<ul>
+<li>Day-9 admission policy still applies</li>
+<li>If admission webhook is down and <code>failurePolicy: Fail</code>, ArgoCD sync can fail</li>
+<li>GitOps does not bypass runtime policy</li>
+<li>ArgoCD can actually make admission denials more visible because sync status shows degraded/failed</li>
+</ul>
+<p>Honest line:</p>
+<blockquote>
+<p>ArgoCD changes who sends the API request. It does not change the API server’s admission chain.</p>
+</blockquote>
+<hr />
+<h2>3.2 Falco conversation does not change</h2>
+<p>Falco watches pods/syscalls/runtime behavior. It does not care whether pod was created by:</p>
+<ul>
+<li><code>kubectl apply</code></li>
+<li>ArgoCD sync</li>
+<li>Helm</li>
+<li>Kustomize</li>
+<li>manual YAML</li>
+</ul>
+<p>Day-9 contract remains:</p>
+<pre><code class="language-text">same digest running = same Falco watch
+</code></pre>
+<p>Cutover irrelevant to Falco.</p>
+<hr />
+<h2>3.3 ZAP conversation does not change</h2>
+<p>Day-8 policy remains:</p>
+<ul>
+<li>ZAP tied to deployed digest</li>
+<li>non-prod only</li>
+<li>dev/stage active/baseline scans</li>
+<li>prod smoke + runtime watch, not active ZAP</li>
+</ul>
+<p>ArgoCD sync hone ke baad bhi ZAP job ko target wahi deployed digest hona chahiye.</p>
+<p>Trigger contract:</p>
+<pre><code class="language-text">digest deployed to env → smoke → optional ZAP
+</code></pre>
+<p>Na ki:</p>
+<pre><code class="language-text">git push → ZAP
+</code></pre>
+<hr />
+<h2>3.4 Post-cutover verification checklist</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command / evidence</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ArgoCD app synced</td>
+<td><code>argocd app get &lt;app&gt;</code></td>
+<td><code>Synced</code></td>
+</tr>
+<tr>
+<td>App healthy</td>
+<td><code>argocd app get &lt;app&gt;</code></td>
+<td><code>Healthy</code></td>
+</tr>
+<tr>
+<td>Live digest matches Git</td>
+<td><code>kubectl get deploy ... -o jsonpath=...</code></td>
+<td><code>repo@sha256:&lt;digest&gt;</code></td>
+</tr>
+<tr>
+<td>Smoke green</td>
+<td>curl verified NodePort endpoint</td>
+<td><code>/health</code> 200</td>
+</tr>
+<tr>
+<td>Runtime canary</td>
+<td>CI/admin read-only runtime check</td>
+<td>Falco/operator pods healthy</td>
+</tr>
+<tr>
+<td>ZAP evidence</td>
+<td>pipeline artifact linked to digest</td>
+<td>report exists for dev/stage</td>
+</tr>
+<tr>
+<td>Admission status</td>
+<td>webhook config + logs</td>
+<td>no unintended blocking</td>
+</tr>
+</tbody>
+</table></div>
+<p>Commands conceptual:</p>
+<pre><code class="language-bash">argocd app get python-order-service-dev
+kubectl get deploy python-order-service -n dev \
+  -o jsonpath='{.spec.containers[0].image}'
+curl -fsS &lt;dev-smoke-endpoint&gt;/health
+</code></pre>
+<p>Verify exact <code>kubectl</code> jsonpath and ArgoCD CLI output format.</p>
+<hr />
+<h2>3.5 Day-10 operational model</h2>
+<h3>App-of-apps pattern</h3>
+<p>Optional pattern:</p>
+<pre><code class="language-text">root Application syncs a directory of child Application manifests
+</code></pre>
+<p>Useful when many apps/envs. Day-10 lab ko required nahi karta. Pehle single Application se prove karo.</p>
+<h3>ArgoCD UI/CLI exposure</h3>
+<p>Do not expose ArgoCD publicly.</p>
+<p>Lab pattern:</p>
+<ul>
+<li>intranet only</li>
+<li>port-forward for admin/CLI</li>
+<li>NodePort only if explicitly needed and documented</li>
+<li>TLS/auth honest: self-signed/local bootstrap admin is lab-only</li>
+</ul>
+<h3>Bootstrap admin password</h3>
+<p>Chart may create initial admin secret. Verify secret name and behavior for your chart version.</p>
+<p>Rules:</p>
+<ul>
+<li>retrieve into shell variable</li>
+<li>never print value</li>
+<li>change password immediately</li>
+<li>disable local admin later if SSO enabled</li>
+<li>no credential values in evidence docs</li>
+</ul>
+<h3>SSO via GitLab OIDC</h3>
+<p>Possible, but verify on docs for ArgoCD v3.6.6. Day-10 lab local bootstrap admin se chal sakta hai. SSO production pattern hai, lab prerequisite nahi.</p>
+<h3>Notifications / webhooks</h3>
+<p>Optional but common:</p>
+<ul>
+<li>ArgoCD notifications to Slack/Mattermost/email/webhook</li>
+<li>CI callback possible</li>
+<li>default chart may install notifications-controller — verify whether you actually use it, or disable it to reduce surface</li>
+</ul>
+<p>Do not hand-wave. If used, verify notification controller config and secret handling.</p>
+<h3>Resource honesty</h3>
+<p>ArgoCD adds components:</p>
+<pre><code class="language-text">api-server, repo-server, application-controller, redis
+(default chart also installs applicationset-controller, notifications-controller, dex unless disabled)
+</code></pre>
+<p>Per-cluster install means per-cluster resource cost. Capacity check before stage/prod expansion.</p>
+<hr />
+<h2>✅ Topic 3 — Key Takeaways</h2>
+<ol>
+<li>ArgoCD sync goes through Kubernetes API server and admission webhooks.</li>
+<li>Falco and ZAP contracts survive cutover unchanged.</li>
+<li>Post-cutover evidence = ArgoCD sync status + live digest + smoke + runtime canary + scan artifacts.</li>
+<li>App-of-apps optional; single Application first.</li>
+<li>ArgoCD UI/CLI exposure must be intranet/lab-controlled; bootstrap admin credentials handled hygienically.</li>
+<li>SSO/notifications optional, verify docs; default chart ships optional components — disable what you don't need.</li>
+<li>ArgoCD has resource cost; capacity check before expanding beyond dev.</li>
+</ol>
+<h2>Topic 3 — Interview Questions</h2>
+<p><strong>Q1. Kya ArgoCD admission webhooks bypass karta hai?</strong><br />
+Nahi. ArgoCD API server se request bhejta hai; validating webhooks same chain pe apply hote hain.</p>
+<p><strong>Q2. Falco ko GitOps cutover se kya change hota hai?</strong><br />
+Kuch nahi. Falco pods/syscalls watch karta hai, pipeline actor se independent hai.</p>
+<p><strong>Q3. ZAP trigger kya hona chahiye post-cutover?</strong><br />
+Deployed digest in non-prod env. Git push nahi.</p>
+<p><strong>Q4. Day-10 verification checklist kya hai?</strong><br />
+ArgoCD Synced/Healthy, live digest match, smoke green, runtime canary, scan evidence linked to digest.</p>
+<p><strong>Q5. ArgoCD UI publicly expose karoge?</strong><br />
+Nahi. Intranet/port-forward/lab-only. TLS/auth limitations document karo.</p>
+<hr />
+<h1>🎯 Top 5 Interview Gotchas for Day 10</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Gotcha</th>
+<th>Wrong assumption</th>
+<th>Correct answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>GitLab CE native GitOps trap</td>
+<td>“GitLab CE will manage ArgoCD natively”</td>
+<td>ArgoCD is self-managed; GitLab CI only builds/updates deploy repo</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Helm schema <code>$ref</code> trap</td>
+<td>“Any Helm chart Application will work”</td>
+<td>Argo CD v3.6.6 ships Helm 4.3.3; external schema <code>$ref</code> is refused; lab uses Kustomize; <code>skipSchemaValidation</code> only documented escape hatch</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Prod automated prune/self-heal trap</td>
+<td>“GitOps means auto prune + self-heal everywhere”</td>
+<td>Prod default manual/PR-driven, prune false, self-heal false initially; rollback on automated-sync apps must go through Git revert</td>
+</tr>
+<tr>
+<td>4</td>
+<td>RBAC conflation trap</td>
+<td>“ArgoCD login = Kubernetes apply permission”</td>
+<td>ArgoCD RBAC and Kubernetes RBAC are separate; AppProject + controller SA both matter</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Rollback without Git revert trap</td>
+<td>“<code>argocd app rollback</code> is enough”</td>
+<td>Emergency rollback must be followed by Git reconciliation, else drift persists — and it cannot run on automated-sync apps (verify on docs)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h1>🧪 30–45 Minute Lab — Dev-first ArgoCD GitOps Cutover</h1>
+<blockquote>
+<p><strong>Execution honesty:</strong> Ye lab reading se complete nahi hota. Lab host pe execute karo, evidence capture karo.<br />
+<strong>Scope:</strong> dev cluster only. Stage/prod walkthrough documentary.<br />
+<strong>Safety:</strong> no secrets, no kubeconfigs, no PATs, no raw IPs/hostnames in committed evidence. Use placeholders.</p>
+</blockquote>
+<hr />
+<h2>Part 0 — Create evidence file</h2>
+<pre><code class="language-bash">mkdir -p lab/day-10
+touch lab/day-10/Day-10-Lab.md
+</code></pre>
+<p>Evidence template:</p>
+<pre><code class="language-markdown"># Day 10 Lab Evidence
+
+Date:
+Cluster context: dev
+Argo CD server version:
+Argo CD chart version:
+Kustomize version:
+Deploy repo URL:
+App name: python-order-service
+Digest under test:
+Smoke endpoint placeholder (do not commit raw internal IPs/hostnames):
+Decisions:
+</code></pre>
+<hr />
+<h2>Part 1 — Preflight: Day-9 state green, context, digest exists</h2>
+<pre><code class="language-bash">kubectl config use-context dev
+kubectl get nodes -o wide
+</code></pre>
+<p>Do not commit raw node IPs/hostnames from this output; redact in evidence.</p>
+<p>Verify Day-9 runtime components healthy:</p>
+<pre><code class="language-bash">kubectl get pods -n falco
+kubectl get pods -n kubescape
+</code></pre>
+<p>Verify current deployed image/digest:</p>
+<pre><code class="language-bash">kubectl get deploy python-order-service -n dev \
+  -o jsonpath='{.spec.containers[0].image}'
+</code></pre>
+<p>Expected shape:</p>
+<pre><code class="language-text">&lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service@sha256:...
+</code></pre>
+<p>Verify digest exists in registry using a pinned tool — exact flags verify on docs; plain HTTP registry may need an explicit insecure/plain-HTTP flag:</p>
+<pre><code class="language-bash"># If you only know the tag:
+# crane digest &lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service:&lt;tag&gt;
+# Compare output with expected digest.
+# If you know the digest:
+# crane manifest &lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service@sha256:&lt;digest&gt; &gt;/dev/null
+# For plain HTTP registry: verify insecure/plain-HTTP flag for pinned crane/skopeo — do not guess.
+</code></pre>
+<p>Record (redacted):</p>
+<pre><code class="language-text">cluster version:
+ArgoCD CLI:
+Kustomize:
+current digest (or tag + digest match result):
+</code></pre>
+<hr />
+<h2>Part 2 — Install pinned ArgoCD chart in dev cluster</h2>
+<p>Add repo:</p>
+<pre><code class="language-bash">helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update
+</code></pre>
+<p>Verify chart before install:</p>
+<pre><code class="language-bash">helm show chart argo/argo-cd --version 10.20.12
+helm show values argo/argo-cd --version 10.20.12 &gt; lab/day-10/argocd-values-reference.yaml
+</code></pre>
+<p>Install with defaults first — simplest for lab, but note default chart installs optional components (applicationset-controller, notifications-controller, dex) unless disabled:</p>
+<pre><code class="language-bash">helm install argocd argo/argo-cd \
+  --namespace argocd \
+  --create-namespace \
+  --version 10.20.12 \
+  --wait \
+  --timeout 5m
+</code></pre>
+<p>If you want a leaner lab, disable unused optional components with verified values keys from <code>argocd-values-reference.yaml</code> — do not guess keys.</p>
+<p>Verify:</p>
+<pre><code class="language-bash">kubectl get pods -n argocd
+kubectl get svc -n argocd
+kubectl get deploy -n argocd
+kubectl get statefulset -n argocd
+</code></pre>
+<p>Check actual images:</p>
+<pre><code class="language-bash">kubectl get pods -n argocd \
+  -o jsonpath='{range .items[*]}{.metadata.name}{&quot;\t&quot;}{.spec.containers[*].image}{&quot;\n&quot;}{end}'
+</code></pre>
+<p>Expected appVersion should align with v3.6.6. Verify.</p>
+<hr />
+<h2>Part 3 — Bootstrap admin password retrieval without printing secret</h2>
+<p>Verify secret name exists for chart version (chart prints the exact command in NOTES.txt):</p>
+<pre><code class="language-bash">kubectl get secret -n argocd
+</code></pre>
+<p>If initial admin secret exists, retrieve into variable only:</p>
+<pre><code class="language-bash">ARGOCD_ADMIN_PASSWORD=&quot;$(
+  kubectl -n argocd get secret argocd-initial-admin-secret \
+    -o jsonpath='{.data.password}' | base64 -d
+)&quot;
+</code></pre>
+<p>Do <strong>not</strong> run <code>echo &quot;$ARGOCD_ADMIN_PASSWORD&quot;</code>.</p>
+<p>Port-forward API server:</p>
+<pre><code class="language-bash">kubectl port-forward -n argocd svc/argocd-server 8080:443 &amp;
+PF_PID=$!
+sleep 5
+</code></pre>
+<p>Login. If TLS validation fails in throwaway lab, use documented CLI insecure flag only for localhost and record as lab-only. Verify exact flag:</p>
+<pre><code class="language-bash">argocd login 127.0.0.1:8080 \
+  --username admin \
+  --password &quot;$ARGOCD_ADMIN_PASSWORD&quot; \
+  --insecure
+</code></pre>
+<p>Immediately change password via UI/CLI per docs. Verify exact command. Then:</p>
+<pre><code class="language-bash">unset ARGOCD_ADMIN_PASSWORD
+kill &quot;$PF_PID&quot; 2&gt;/dev/null || true
+</code></pre>
+<p>Evidence doc should say:</p>
+<pre><code class="language-text">bootstrap password retrieved into shell variable, changed, not printed
+</code></pre>
+<hr />
+<h2>Part 4 — Create AppProject with tight sourceRepos/destinations</h2>
+<p>File:</p>
+<pre><code class="language-bash">cat &gt; lab/day-10/appproject-dev.yaml &lt;&lt;'EOF'
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: devsecops-dev
+  namespace: argocd
+spec:
+  description: Day 10 dev-only GitOps project
+  sourceRepos:
+    - &quot;&lt;deploy-repo-url&gt;&quot;
+  destinations:
+    - namespace: dev
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: &quot;&quot;
+      kind: ConfigMap
+    - group: &quot;&quot;
+      kind: Service
+    - group: apps
+      kind: Deployment
+EOF
+</code></pre>
+<p>Semantics reminder — verify on docs: empty <code>clusterResourceWhitelist</code> denies all cluster-scoped kinds; explicit <code>namespaceResourceWhitelist</code> allows only listed namespaced kinds (empty list would allow all namespaced kinds). If your workload also needs <code>Secret</code>s/<code>Role</code>s/<code>RoleBinding</code>s in-namespace, add them explicitly.</p>
+<p>Apply:</p>
+<pre><code class="language-bash">kubectl apply -f lab/day-10/appproject-dev.yaml
+</code></pre>
+<p>Check:</p>
+<pre><code class="language-bash">kubectl get appproject -n argocd
+</code></pre>
+<hr />
+<h2>Part 5 — Register deploy repo credential if needed</h2>
+<p>If deploy repo is private:</p>
+<ul>
+<li>use ArgoCD repo credentials pattern</li>
+<li>store credential as Kubernetes Secret managed by ArgoCD</li>
+<li>never commit credential to Git</li>
+<li>verify exact Secret type/keys on docs</li>
+</ul>
+<p>Conceptual CLI:</p>
+<pre><code class="language-bash">argocd repo add &lt;deploy-repo-url&gt;
+</code></pre>
+<p>If auth required, use documented credential flags or declarative Secret. Do not paste token values in evidence.</p>
+<p>HTTP vs HTTPS honesty:</p>
+<ul>
+<li>if deploy repo is plain HTTP in lab, verify ArgoCD repo connectivity docs</li>
+<li>lab-only plain HTTP/insecure options must be documented</li>
+<li>never recommend as production pattern</li>
+</ul>
+<hr />
+<h2>Part 6 — Create Application for python-order-service dev overlay</h2>
+<p>File:</p>
+<pre><code class="language-bash">cat &gt; lab/day-10/app-python-order-service-dev.yaml &lt;&lt;'EOF'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: python-order-service-dev
+  namespace: argocd
+spec:
+  project: devsecops-dev
+  source:
+    repoURL: &quot;&lt;deploy-repo-url&gt;&quot;
+    targetRevision: main
+    path: apps/python-order-service/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dev
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+EOF
+</code></pre>
+<p>Verify exact path and fields. If Deployment is HPA-managed, drop replicas from Git or add scoped <code>ignoreDifferences</code> before enabling selfHeal.</p>
+<p>Apply:</p>
+<pre><code class="language-bash">kubectl apply -f lab/day-10/app-python-order-service-dev.yaml
+</code></pre>
+<p>Check:</p>
+<pre><code class="language-bash">argocd app get python-order-service-dev
+</code></pre>
+<p>Expected initially:</p>
+<pre><code class="language-text">OutOfSync or Synced depending current cluster state
+Healthy/Degraded depending deployment
+</code></pre>
+<hr />
+<h2>Part 7 — Sync and verify healthy + smoke</h2>
+<p>Force sync:</p>
+<pre><code class="language-bash">argocd app sync python-order-service-dev
+</code></pre>
+<p>Wait:</p>
+<pre><code class="language-bash">argocd app wait python-order-service-dev --health --timeout 180
+</code></pre>
+<p>Verify:</p>
+<pre><code class="language-bash">argocd app get python-order-service-dev
+kubectl get deploy python-order-service -n dev
+kubectl get pods -n dev -l app=python-order-service
+kubectl get deploy python-order-service -n dev \
+  -o jsonpath='{.spec.containers[0].image}'
+</code></pre>
+<p>Smoke:</p>
+<pre><code class="language-bash">curl -fsS &lt;dev-smoke-endpoint&gt;/health
+</code></pre>
+<p>Where <code>&lt;dev-smoke-endpoint&gt;</code> is the verified Day-8 dev NodePort endpoint, e.g. port <code>31081</code>. Do not hardcode host name in evidence; use placeholder.</p>
+<p>Record (redacted):</p>
+<pre><code class="language-text">sync status:
+health status:
+live digest (prefix):
+smoke result:
+</code></pre>
+<hr />
+<h2>Part 8 — Digest bump simulation: old digest → new digest</h2>
+<p>Clone deploy repo:</p>
+<pre><code class="language-bash">git clone &lt;deploy-repo-url&gt; lab/day-10/deploy-repo
+cd lab/day-10/deploy-repo
+</code></pre>
+<p>Ensure overlay path exists:</p>
+<pre><code class="language-bash">ls -R apps/python-order-service/overlays/dev
+</code></pre>
+<p>Set new digest. Verify exact <code>kustomize edit</code> syntax on pinned Kustomize; if parse ambiguity appears, edit <code>kustomization.yaml</code> <code>images:</code> block directly (<code>digest: sha256:&lt;digest&gt;</code>, no <code>@</code>):</p>
+<pre><code class="language-bash">cd apps/python-order-service/overlays/dev
+
+kustomize edit set image \
+  python-order-service=&lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service@sha256:&lt;new-digest&gt;
+
+kustomize build . | grep image:
+</code></pre>
+<p>Commit/push:</p>
+<pre><code class="language-bash">cd ../../../..
+git status
+git diff
+git commit -am &quot;chore(gitops): bump python-order-service dev digest to &lt;short-new-digest&gt;&quot;
+git push origin main
+</code></pre>
+<p>Observe ArgoCD auto-sync:</p>
+<pre><code class="language-bash">argocd app get python-order-service-dev
+argocd app wait python-order-service-dev --health --timeout 180
+</code></pre>
+<p>Verify live image:</p>
+<pre><code class="language-bash">kubectl get deploy python-order-service -n dev \
+  -o jsonpath='{.spec.containers[0].image}'
+</code></pre>
+<p>Smoke again:</p>
+<pre><code class="language-bash">curl -fsS &lt;dev-smoke-endpoint&gt;/health
+</code></pre>
+<p>Evidence:</p>
+<pre><code class="language-text">old digest (prefix):
+new digest (prefix):
+commit SHA:
+ArgoCD sync history:
+smoke result:
+</code></pre>
+<hr />
+<h2>Part 9 — Break-it drill: bad digest commit → degraded → revert → healthy</h2>
+<p>Use a well-formed but nonexistent digest:</p>
+<pre><code class="language-text">sha256:0000000000000000000000000000000000000000000000000000000000000000
+</code></pre>
+<p>In deploy repo:</p>
+<pre><code class="language-bash">cd apps/python-order-service/overlays/dev
+
+kustomize edit set image \
+  python-order-service=&lt;registry-host&gt;:3050/&lt;group&gt;/&lt;project&gt;/python-order-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+cd ../../../..
+git commit -am &quot;test(gitops): deliberately break dev digest for Day 10 drill&quot;
+git push origin main
+</code></pre>
+<p>Observe:</p>
+<pre><code class="language-bash">argocd app get python-order-service-dev
+kubectl get pods -n dev -l app=python-order-service
+kubectl describe pod -n dev -l app=python-order-service | tail -50
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">ArgoCD may show Progressing/Degraded
+pods ImagePullBackOff/ErrImagePull
+</code></pre>
+<p>Revert:</p>
+<pre><code class="language-bash">git revert --no-edit HEAD
+git push origin main
+</code></pre>
+<p>Wait healthy:</p>
+<pre><code class="language-bash">argocd app wait python-order-service-dev --health --timeout 180
+curl -fsS &lt;dev-smoke-endpoint&gt;/health
+</code></pre>
+<p>Evidence:</p>
+<pre><code class="language-text">bad commit SHA:
+degraded status output:
+pod failure reason:
+revert commit SHA:
+final healthy digest (prefix):
+</code></pre>
+<p>Important:</p>
+<blockquote>
+<p>Ye drill dev cluster mein hi karo. Stage/prod mein invalid digest push mat karo.</p>
+</blockquote>
+<hr />
+<h2>Part 10 — Manual drift / self-heal observation (optional but useful)</h2>
+<p>If self-heal is true:</p>
+<pre><code class="language-bash">kubectl scale deploy python-order-service -n dev --replicas=0
+kubectl get deploy python-order-service -n dev
+sleep 30
+kubectl get deploy python-order-service -n dev
+argocd app get python-order-service-dev
+</code></pre>
+<p>Expected:</p>
+<pre><code class="language-text">ArgoCD may revert replicas to Git desired state
+app remains Synced/Healthy
+</code></pre>
+<p>If self-heal false:</p>
+<pre><code class="language-text">app may show OutOfSync
+</code></pre>
+<p>Record which behavior you observed. Do not leave dev scaled down.</p>
+<hr />
+<h2>Part 11 — Stage path walkthrough (documentary, not executed unless stage ArgoCD exists)</h2>
+<p>Day-10 lab dev-first hai. Stage ArgoCD install expand step hai, silent cutover nahi.</p>
+<p>Conceptual stage Application:</p>
+<pre><code class="language-yaml">apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: python-order-service-stage
+  namespace: argocd
+spec:
+  project: devsecops-stage
+  source:
+    repoURL: &quot;&lt;deploy-repo-url&gt;&quot;
+    targetRevision: main
+    path: apps/python-order-service/overlays/stage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: stage
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: false
+</code></pre>
+<p>Stage flow:</p>
+<pre><code class="language-text">CI opens PR bumping stage overlay digest
+human reviews digest + scan evidence
+merge
+ArgoCD stage sync manual or controlled automated-after-merge
+smoke NodePort 31082
+</code></pre>
+<p>Do NOT silently flip stage/prod to automated sync.</p>
+<hr />
+<h2>Part 12 — Hold / revert decision</h2>
+<p>Possible decisions:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keep dev ArgoCD installed</td>
+<td>Day-10 success, continue stage expansion later</td>
+</tr>
+<tr>
+<td>Pause auto-sync</td>
+<td>If triage/branch protection not ready</td>
+</tr>
+<tr>
+<td>Uninstall ArgoCD</td>
+<td>If lab cleanup required; delete Applications first if documented</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pause conceptual:</p>
+<pre><code class="language-bash">argocd app set python-order-service-dev --sync-policy none
+</code></pre>
+<p>Verify exact CLI flag.</p>
+<p>Cleanup conceptual:</p>
+<pre><code class="language-bash">argocd app delete python-order-service-dev
+kubectl delete appproject devsecops-dev -n argocd
+helm uninstall argocd -n argocd
+kubectl delete namespace argocd
+</code></pre>
+<p>Verify cascade/resource deletion behavior on docs. Snapshot evidence before uninstall.</p>
+<p>Recommended Day-10 hold:</p>
+<pre><code class="language-text">dev ArgoCD remains installed
+stage/prod deferred until:
+  - deploy repo branch protection ready
+  - CI deploy-repo write credential boundary documented
+  - ArgoCD RBAC/AppProject reviewed
+  - capacity check done for stage/prod
+  - admission/Falco triage cadence exists
+</code></pre>
+<hr />
+<h2>Part 13 — Evidence checklist</h2>
+<p><code>lab/day-10/Day-10-Lab.md</code> should contain (redacted):</p>
+<pre><code class="language-markdown">## Preflight
+- kubectl context: dev
+- cluster version:
+- Day-9 pods status:
+- current digest (prefix):
+
+## Install
+- helm chart version: 10.20.12
+- argocd server version: v3.6.6 (verify)
+- argocd CLI version:
+- kustomize version:
+- pods running:
+
+## Bootstrap
+- initial admin password retrieved into variable: yes/no
+- password changed: yes/no
+- no secret values printed: yes/no
+
+## AppProject/Application
+- sourceRepos:
+- destinations:
+- namespaceResourceWhitelist:
+- syncPolicy dev:
+
+## Sync/smoke
+- app sync status:
+- app health status:
+- live image digest:
+- smoke endpoint result:
+
+## Digest bump
+- old digest (prefix):
+- new digest (prefix):
+- commit SHA:
+- auto-sync observed: yes/no
+
+## Break-it
+- bad digest commit SHA:
+- degraded output snippet:
+- revert commit SHA:
+- final healthy digest:
+
+## Stage/prod
+- stage application YAML drafted: yes/no
+- stage auto-sync enabled: no
+- prod auto-sync enabled: no
+
+## Decisions
+- dev ArgoCD hold:
+- stage/prod expansion criteria:
+</code></pre>
+<p>No secrets. No kubeconfigs. No tokens. No credential values. No raw IPs/hostnames.</p>
+<hr />
+<h1>🚗 Commute Tip</h1>
+<p>Day 10 ko is tarah samjho:</p>
+<pre><code class="language-text">Phase 1: CI = deployer
+Phase 2: Git = desired state, ArgoCD = deployer
+</code></pre>
+<p>Lekin digest contract, admission chain, Falco watch, ZAP policy — ye sab actor-independent hain.</p>
+<p>Agar koi bole:</p>
+<blockquote>
+<p>“GitOps se security gates bypass ho jate hain.”</p>
+</blockquote>
+<p>Tum bolo:</p>
+<blockquote>
+<p>“Nahi. ArgoCD bhi API server se jaata hai. Admission webhook same chain pe hai. Falco pods dekhta hai, pipeline nahi. ZAP deployed digest dekhta hai. GitOps bas promotion ko auditable Git commit banata hai.”</p>
+</blockquote>
+<hr />
+<h1>Final Closing Mental Model</h1>
+<blockquote>
+<p><strong>Day 10 replaces kubectl with a loop: Git desired-state → ArgoCD sync → admission gate → runtime watch — same digest, same evidence, different actor.</strong></p>
+</blockquote>
+<hr />
+<h2>Closing Note</h2>
+<p>Day-10 reading complete hone ka matlab Day-10 lab complete nahi.<br />
+Lab host pe execute karo, evidence capture karo, decisions document karo.<br />
+Reading ≠ execution evidence.</p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-10-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
