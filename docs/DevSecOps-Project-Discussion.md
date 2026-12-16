@@ -159,7 +159,9 @@ All services run self-hosted on a single VM via `docker-compose`, resource-optim
 | 6 | Image builds | **Multi-stage Dockerfile + Kaniko + `--cache`** (final) |
 | 7 | Languages | Python + Java (Maven) |
 | 8 | Timeline | 10-day target, weekends as buffer |
+| 9 | NodePort (kind host mapping for smoke/DAST) | **31081 dev / 31082 stage / 31083 prod** (decided 2026-12-15). Matches the Day-7 Lab plan authored against `:31081`; retires 30080 (Day-8 reading body — kept verbatim, errata flags it). One kind-cluster recreate sets all three `extraPortMappings` entries upfront — avoids a second recreate for stage/prod. 3000=GitLab, 3050=registry, 3100=SonarQube, 3200=Vault stay reserved for the Compose stack |
+| 10 | Vault image for Day-6 Lab + Compose refresh | **`hashicorp/vault:2.2.2`** (decided 2026-12-15; Hub verified 2026-12-15 — `2.2.2` built 2026-11-12 = current `2.2`/`latest`; `1.20.3` stale, built 2025-08-28 → NOT for new lab). If runner-side Hub pull fails: **mirror `2.2.2` into intranet `:3050`** (`docker pull hashicorp/vault:2.2.2 && docker tag …/2.2.2 <gw>:3050/hashicorp/vault:2.2.2 && docker push …`) — never "fall back" to 1.x. `compose refresh pending Day-6 Lab start: `lab/docker-compose.yml` currently pins **`hashicorp/vault:latest`** (verified 2026-12-15) — change to `:2.2.2` there, `docker compose pull vault && docker compose up -d vault`, then `vault version` must report 2.2.2 |
 
 ---
 
-*Last updated: 2026-12-08*
+*Last updated: 2026-12-15*
