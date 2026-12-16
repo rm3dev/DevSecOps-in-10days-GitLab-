@@ -30,6 +30,8 @@ CI artifacts/logs; `seccompProfile` untouched (DAY5-LAB-002 stays open by decisi
 | kind node image | `kindest/node:v1.31.4` | Docker Hub 200 (Day-7 errata) |
 | kind CLI | `v0.33.0` (runner host has it — verify in Part 0) | released |
 | kubectl-in-CI (if needed later) | `alpine/k8s:1.31.4` (bitnami dead) | 404 verified 2026-12-15 |
+| Vault from CI job (container DNS) | **`http://vault:8200`** — Compose publishes 3200→8200; container-to-container traffic uses the container port (8200), NOT the published 3200 | compose + runner config.toml (proven pattern: `sonarqube:9000`) |
+| Vault from host (host shell) | `localhost:3200` (published) | compose |
 | GitLab | v19.6.3 CE (`external_url` = `http://gitlab:3000` — confirm in `lab/config/gitlab.rb`) | ENVIRONMENT.md |
 | Registry mirror from kind nodes | `<HOST_IP>:3050` plain HTTP via containerd patch | local-registry pattern (docs) |
 | NodePorts (D9) | dev **31081** / stage **31082** / prod **31083** | today's decisions log |
@@ -114,6 +116,8 @@ Replace the whole current `vault:` service (image/command/env/ports/no volumes) 
 cd ~/DevSecOps-in-10days-GitLab   # or wherever the compose file lives on the host
 mkdir -p vault/config vault/data vault/logs
 sudo chown -R 100:100 vault/data vault/logs   # config stays root-owned, read-only mount
+# vault/ dir may hold data after init — it is .gitignore'd (see repo root .gitignore); NEVER commit it
+git status --porcelain | grep -E '^\?\? vault' && echo '"vault/" NOT ignored — fix .gitignore first' || echo 'vault/ ignored OK'
 ```
 
 **A3. `vault/config/vault.hcl`** (single node, raft, TLS off — lab boundary only; second trust boundary ⇒ TLS mandatory):
@@ -302,6 +306,11 @@ kubeconfigs in Vault only, host copies deleted, negative can-i = `no` everywhere
 
 ## Part D — GitLab → Vault JWT handshake (the Day-6 crux)
 
+> DNS reality (verified against `lab/README.md` + `config/runner/config.toml` + sonar template):
+> job containers resolve **`gitlab` → host-gateway** (extra_hosts wins), **`sonarqube`/`vault` → Docker DNS**.
+> Therefore from jobs: GitLab at `gitlab:3000`/`gitlab:3050`, Vault at **`vault:8200`** (published `3200` is host-only).
+> Host-side commands keep using `localhost:3200`. The `aud` value is a constant — it only needs to match the role's `bound_audiences`, so `http://vault:8200` it is.
+
 D1. **Build GitLab's public key PEM** (intranet GitLab is HTTP ⇒ free TLS/JWKS discovery off
 the table; we validate locally against the PEM — `jwt_validation_pubkeys`, not runtime JWKS):
 
@@ -349,7 +358,7 @@ D3. **Bring-up role (temporary, broad audience binding, 15 min total lifetime):*
 PROJECT_PATH=DevSecOps-Platform/project-alpha/python-order-service
 docker exec -e VAULT_TOKEN="$ROOT" vault vault write auth/jwt/role/ci-gitlab-dev-broad \
   role_type=jwt user_claim=sub \
-  bound_audiences="http://vault:3200" \
+  bound_audiences="http://vault:8200" \
   bound_claims_type=glob \
   bound_subject="project_path:*" \
   token_policies=ci-deploy-dev ttl=15m
@@ -365,7 +374,7 @@ debug-jwt-claims:
   image: mirror.gcr.io/library/python:3.12-slim
   id_tokens:
     VAULT_ID_TOKEN:
-      aud: "http://vault:3200"
+      aud: "http://vault:8200"
   script:
     - python3 - <<'EOF'
 import base64, json, os
@@ -389,7 +398,7 @@ D5. **Strict role, drop the broad one:**
 SUB='<paste exact sub from D4>'
 docker exec -e VAULT_TOKEN="$ROOT" vault vault write auth/jwt/role/ci-gitlab-dev \
   role_type=jwt user_claim=sub \
-  bound_audiences="http://vault:3200" \
+  bound_audiences="http://vault:8200" \
   bound_subject="$SUB" \
   bound_claims='{"ref":"main","ref_type":"branch"}' \
   token_policies=ci-deploy-dev ttl=15m
@@ -413,9 +422,9 @@ deploy-dev-handshake:
   image: hashicorp/vault:2.2.2     # vault CLI only. No tags: — runner is untagged.
   id_tokens:
     VAULT_ID_TOKEN:
-      aud: "http://vault:3200"
+      aud: "http://vault:8200"
   variables:
-    VAULT_ADDR: "http://vault:3200"
+    VAULT_ADDR: "http://vault:8200"
     VAULT_ROLE: "ci-gitlab-dev"
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

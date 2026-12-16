@@ -6,3 +6,8 @@ Thumbs.db
 .vscode/
 __pycache__/
 *.pyc
+
+# Day 6 — Vault server-mode raft store (NEVER commit)
+vault/
+*.vault-init
+vault-init*.txt
