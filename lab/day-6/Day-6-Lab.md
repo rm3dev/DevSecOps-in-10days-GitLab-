@@ -6,6 +6,11 @@ v2, audit, policies), wire the intranet GitLab → Vault **zero-trust JWT handsh
 `gitlab-deployer` SA on the three kind clusters created fresh here — with the digest
 `sha256:fca2ee7c…` untouched for Day-7.
 
+> **REPLAN 2026-12-16 (user decision):** this lab is split in two.
+> **6a — this execution:** Part 0 → Part B → Part C (kind ×3 + RBAC only). Sprint-critical, zero destructive steps.
+> **6b — parked into Day-7:** Part A (Vault dev → server), Part D (JWT handshake), Part E/F (Break-It / evidence), root-token revoke.
+> **Do NOT run Part A or Part D while Vault work stays parked.** 6b gates remain in this file, unchanged, for the Day-7 secrets-wiring session.
+
 **Audience:** run on the lab host. **Every command below is executed by you; paste
 outputs back per Part** — the run stops at each gate until verification passes.
 **Not from this workspace.**
@@ -43,50 +48,60 @@ the hostname – note: no lab docs in this folder should assume one.
 
 ---
 
-## Part 0 — Probes (READ-ONLY, ~10 min) ← YOU RUN
+## Part 0 — Probes (READ-ONLY, ~5 min) ← YOU RUN
 
-Nothing below mutates state. Paste outputs; gates decide whether re-init is safe.
+Reworked 2026-12-16 after the 6a/6b split. This gate validates **only what Part B needs**
+(3 kind clusters on existing, occupied host). It deliberately does **not** assess Vault
+(that's 6b — re-probed at Day-7 secrets time) and does **not** hit GitLab discovery endpoints
+(those are 6b material — unauthenticated and read-only; run them only if you want a peek).
 
 ```bash
-# 0.1  Vault currently: dev mode, pinned? (expect :latest + server -dev)
-docker inspect vault --format '{{.Config.Image}} | {{json .Config.Cmd}} | sealed={{.State.Health.Status}}' 2>/dev/null || docker ps --filter name=vault
+# 0.1  Capacity sanity — the host carries GitLab + Runner + SonarQube alongside us
+free -g | head -2; nproc; df -h / | tail -1
+#      expect: several GB free, 16 cores, <80% disk. If tight → STOP and report.
 
-# 0.2  Inventory of dev-mode data (the re-init destroys this; expect near-empty)
-docker exec -e VAULT_TOKEN=dev-root-token vault vault secrets list
-docker exec -e VAULT_TOKEN=dev-root-token vault vault kv list secret/ 2>&1 | tail -5 || true
-# GATE: if anything meaningful exists → STOP, tell me; do not wipe.
+# 0.2  Current Vault state (INFORMATIONAL ONLY — 6b re-probes before any re-init)
+docker ps --filter name=vault --format 'image={{.Image}}  status={{.Status}}'
+docker exec -e VAULT_TOKEN=dev-root-token vault vault secrets list 2>&1 | tail -8
+#      (2026-12-16 baseline: secret/ kv = empty; agent-registry/ = empty; marker: nothing custom)
+#      NOTE: re-init destruction gate re-checked at 6b time — NOT a blocker for 6a.
 
-# 0.3  Ports free?
+# 0.3  Tooling on the host (facts as of 2026-12-16 — accept them, don't "upgrade")
+kind version                                # v0.34.0-alpha observed — fine for 3 clusters
+kubectl version --client=true | head -2     # v1.35.12 client vs v1.31.x nodes → skew warnings EXPECTED
+docker compose version | head -1
+docker info --format 'driver={{.Driver}} cgroup-driver={{.CgroupDriver}} cgroup-v{{.CgroupVersion}}'
+#      expect driver=overlay2, cgroup v2. If docker/cgroup broken → STOP.
+
+# 0.4  Ports free?
 for p in 6443 6444 6445 31081 31082 31083; do printf ":%s " "$p"; (ss -lnt | grep -q ":$p " && echo BUSY || echo free); done
 
-# 0.4  kind + kubectl + compose on host
-kind version; kubectl version --client=true | head -2; docker compose version | head -1
+# 0.5  Existing clusters / stale contexts (expect: none)
+kind get clusters 2>/dev/null || true
+kubectl config get-contexts 2>/dev/null | head -10 || true
+#      ANY existing dev/stage/prod → STOP and report. Destructive recreate NOT authorized here.
+#      Stale kind-* contexts in ~/.kube/config may linger; report, don't prune yet.
 
-# 0.5  Existing clusters (expect: none named dev/stage/prod; a stale "devsecops" from Day 1 may exist — report it, don't delete yet)
-kind get clusters 2>/dev/null
-
-# 0.6  Compose vault env (confirm dev-root-token + :latest) & GitLab external_url
-grep -n -E "vault|image:" lab/docker-compose.yml | grep -iE "vault|latest"
+# 0.6  Compose / gitlab.rb sanity (informational only)
 grep -n "external_url\|registry_external_url" lab/config/gitlab.rb
 
-# 0.7  Registry reachable from host (expect 200 or 401 — either is GOOD)
-curl -s -o /dev/null -w "registry :3050 → %{http_code}\n" http://localhost:3050/v2/
+# 0.7  Registry reachable (kind mirror depends on it — expect 200 or 401)
+curl -s -o /dev/null -w "registry :3050 -> %{http_code}\n" http://localhost:3050/v2/
 
-# 0.8  GitLab public-key discovery (unauthenticated, read-only)
-curl -s http://gitlab:3000/.well-known/openid-configuration | head -c 1200; echo
-curl -s http://gitlab:3000/oauth/discovery/keys | head -c 1200; echo
-curl -s -o /dev/null -w "/-/jwks → %{http_code}\n" http://gitlab:3000/-/jwks
+# 0.8  Repo state + kind script integrity
+git log --oneline -1; git status --short | head -5
+bash -n lab/scripts/setup-kind-3.sh && echo script-ok
 ```
 
-**Decision gates:**
-- 0.2 shows anything real → stop; re-init needs your explicit ok after review.
-- 0.3 any BUSY → free it or remap; report.
-- 0.7 not 200/401 → registry story broken; fix before kind (mirror depends on it).
-- 0.8 if openid-configuration or discovery keys returns JSON with `issuer` and a `keys` array → PEM path ready (Part D works offline via `lab/day-6/jwk2pem.py`). If both 404/error → paste; fallback is rails-console export (we'll adapt live).
+**Decision gates — Part B (clusters) only:**
+- 0.1 tight capacity (<4 GB free / <2 cores / >80% disk) → stop, report (GitLab + SonarQube + 3 kind nodes won't fit comfortably)
+- 0.3 docker broken or cgroup ≠ v2 → stop, fix Docker first
+- 0.4 any BUSY port → report and remap/free explicitly (no silent port picks)
+- 0.5 ANY existing dev/stage/prod cluster → stop, report (we do NOT delete or adopt silently)
+- 0.7 not 200/401 → stop; registry-mirror story broken until fixed
+- anything else surprising → paste it, no guessing
 
-**Do not proceed past this gate without pasting 0.1–0.8.**
-
----
+**Only all-green authorizes Part B. Part A (Vault) and Part D (JWT) stay parked with 6b/Day-7.**
 
 ## Part A — Vault dev → server mode (destructive re-init; gated)
 
@@ -140,7 +155,7 @@ ui           = true
 # add `disable_mlock = true` HERE (documented compromise, note it in evidence).
 ```
 
-**A4. Recreate + init (THE destructive step — Part 0 gate must be green):**
+**A4. Recreate + init (THE destructive step — Part 0 (6a) gates must be green):**
 
 ```bash
 docker compose pull vault
@@ -315,13 +330,13 @@ D1. **Build GitLab's public key PEM** (intranet GitLab is HTTP ⇒ free TLS/JWKS
 the table; we validate locally against the PEM — `jwt_validation_pubkeys`, not runtime JWKS):
 
 ```bash
-# from Part 0.8: grab discovery keys (any ONE working endpoint is enough; keys array JSON)
+# from the two curl lines above (any ONE working endpoint is enough; keys array JSON)
 curl -s http://gitlab:3000/oauth/discovery/keys > /tmp/gitlab-jwks.json || true
 curl -s http://gitlab:3000/.well-known/openid-configuration > /tmp/gitlab-discovery.json || true
 ```
 
 Extract the RS256 signing key (`"kty":"RSA","use":"sig"`, alg RS256) from the keys array —
-it must carry `n` and `e`. If 0.8 only gave `openid-configuration`, take its `jwks_uri` field
+it must carry `n` and `e`. If the discovery endpoint 404s, take the `jwks_uri` field from `openid-configuration` (both fetched in Part D — the 6b session)
 and curl that instead. Then:
 
 ```bash
@@ -336,7 +351,7 @@ head -1 ./vault/config/gitlab-public.pem                        # expect -----BE
 padding (`n` starts with 00…, 257 bytes), trim leading zero before use — converter handles it
 as-is because it re-derives `to_bytes`.)
 
-If both endpoints 404 (older/never-enabled discovery): paste openid-configuration / discovery
+If both endpoints 404: paste openid-configuration / discovery
 results — plan-B is `docker exec gitlab gitlab-rails runner` key dump (we adapt live, no guessing).
 
 D2. **Enable + configure JWT auth** (root token still valid at this point):
