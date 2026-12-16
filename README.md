@@ -52,6 +52,9 @@ devsecops/
 | `lab/day-3/central-ci-templates/` | Central CI templates repo (python/maven/go + PIPELINE_CONTRACT.md + sanity CI) |
 | `lab/day-3/push-templates.sh` | Idempotent push of central-ci-templates to intranet GitLab |
 | `lab/day-3/Day-3-Lab.md` | Day 3 Lab runbook — central templates + semver pin + Break-It exercises |
+| `lab/day-6/Day-6-Lab.md` | Day 6 Lab runbook — Vault dev→server (2.2.2, Shamir 5/3, revoke root), kind ×3 on 6443/6444/6445 with NodePort 31081/31082/31083 (D9) + `gitlab:3050` containerd mirror, per-cluster `gitlab-deployer` RBAC, TokenRequest kubeconfigs → Vault KV, GitLab CE `id_tokens` → Vault JWT (`jwt_validation_pubkeys`, intranet HTTP) — execution gated: Part 0 probes → re-init go → host-side run, outputs pasted per part |
+| `lab/day-6/jwk2pem.py` | Stdlib-only JWK→PEM converter for the GitLab signing key (verified byte-identical vs openssl on 2026-12-16) |
+| `lab/scripts/setup-kind-3.sh` | Creates dev/stage/prod kind clusters (idempotent, 1 CP each, API 6443/6444/6445, NodePorts 31081/31082/31083, certSANs=HOST_IP/localhost/gitlab, registry mirror `<HOST_IP>:3050`). Supersedes stale `setup-kind.sh` (single cluster, mirror :5050) |
 | `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |
 | `lab/config/gitlab.rb` | GitLab Omnibus config (memory-tuned) |
 | `lab/config/runner/config.toml` | Runner Docker executor + network fix |
@@ -67,7 +70,7 @@ devsecops/
 | Day 3 — Modular pipelines, central CI templates | ✅ Done | ✅ Done (central-ci-templates repo: python/maven/go templates + PIPELINE_CONTRACT.md + sanity CI; 4 apps as thin `include:project` consumers pinned to v1.0.0 tag; idempotent push scripts; Break-It Part D done 2026-12-12 — D1 external CI/CD config replaces repo config (`ee745be`), D2 stages-missing `#25`, D3 broken include `#27`) |
 | Day 4 — Shift-left: Gitleaks + SonarQube | ✅ Done | ✅ Done (templates v1.1.0 in central-ci-templates: gitleaks_gate hard gate + sonar_scan report-only; 4 apps wired with masked SONAR_TOKEN; Break-It: gate FAILED → job exit 3 with SONAR_QUALITYGATE_WAIT=true; v1.1.0 tag) |
 | Day 5 — Kaniko, Trivy, Kubescape | ✅ Done | ✅ Done (python-order-service on intranet: kaniko digest capture; trivy 0 findings + consumer hard gate (RED proof 227c0eb0 → GREEN #56); kubescape NSA 95% w/o exceptions; templates v1.3.0; DAY5-LAB-002 residual → Day 9) |
-| Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1+v2) | ⏳ |
+| Day 6 — Vault JWT/OIDC + K8s RBAC | ✅ Done (v1+v2) | ⏳ (runbook ready 2026-12-16 — execute gated on Part-0 probes; destroys dev Vault by design) |
 | Day 7 — Dev → Stage → Prod promotion | ✅ | ⏳ |
 | Day 8 — OWASP ZAP (DAST) | ✅ | ⏳ |
 | Day 9 — Falco + Kubescape Operator | ⏳ | ⏳ |
@@ -75,4 +78,4 @@ devsecops/
 
 ---
 
-*Last updated: 2026-12-13*
+*Last updated: 2026-12-16*
