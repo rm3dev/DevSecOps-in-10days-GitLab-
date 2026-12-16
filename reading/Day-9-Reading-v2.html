@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎧 DevSecOps Deep-Dive Study Guide — DAY 9</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 9 Guide · V2</div>
+  <h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 9</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>🎧 DevSecOps Deep-Dive Study Guide — DAY 9</h1>
+<h3>Runtime Security Model • Falco Rules &amp; Kubescape Controls • Runtime Gates, Dev→Stage→Prod Policy &amp; Day-10 Bridge</h3>
+<blockquote>
+<p><strong>Assumed (Day 1-8 done, referenced by name only):</strong> Omnibus/Runner/Docker networking, templates v1.3.0, Gitleaks/Sonar gates, Kaniko+Trivy+Kubescape-CLI, Vault JWT/OIDC + per-cluster <code>gitlab-deployer</code>, Build Once/digest promotion, ZAP digest-coupled DAST. <strong>62 GB / 16 cores shared host capacity framing from Day 6/7.</strong> DAY5-LAB-002 (seccomp) aaj close hoga. <strong>DAY9-LAB-001</strong> reserved for new suppressions (Day-4/5 DNA: expiry + ticket).</p>
+</blockquote>
+<blockquote>
+<p><strong>⚠️ Accuracy discipline (this guide follows it strictly):</strong> har chart value, flag, CRD field, rule ID, image tag jahan write-time pe verify nahi hua — <strong>&quot;verify on docs&quot;</strong> likha hai. Rule IDs invent nahi kiye — rule <strong>classes</strong> generic naam se described hain. Pins verified 2026-12-16: Falco chart <code>falcosecurity/falco:9.2.2</code> (appVersion <strong>0.45.2</strong>, index OK), app <code>docker.io/falcosecurity/falco:0.45.2</code> (HTTP 200), driver-loader <code>0.45.2</code> (HTTP 200), falcoctl <code>0.14.3</code> (HTTP 200; chart default values me <code>falcoctl.image.tag</code>/<code>falcoctl.config.artifact</code> confirm), falcosidekick <code>2.35.1</code> (<strong>HTTP 200; disabled by default</strong>) • Kubescape chart <code>kubescape/kubescape-operator:1.42.0</code> (appVersion <strong>1.42.0</strong>, index OK; <strong>CRDs install-once caveat</strong> — upgrade paths CRD-aware honi chahiye — verify on docs).</p>
+</blockquote>
+<blockquote>
+<p><strong>CE honesty up front:</strong> GitLab CE me <strong>koi native runtime security nahi hai</strong> (Day 8 DAST tier trap ka runtime counterpart) — Falco/Kubescape <strong>helm-based self-management</strong> hai. Kubescape ka optional <strong>SaaS portal NOT required</strong> — standalone, <strong>in-cluster storage</strong> pe results. Say it plainly: ye tools tum maintain karoge, koi vendor console nahi.</p>
+</blockquote>
+<hr />
+<h2>📑 Table of Contents</h2>
+<ol>
+<li><a href="#topic-1">Runtime Security Model — Why Pre-deploy Is Not Enough</a></li>
+<li><a href="#topic-2">Falco Rules &amp; Kubescape Controls — Writing, Triaging, Excluding</a></li>
+<li><a href="#topic-3">Runtime Gates, the Dev→Stage→Prod Policy &amp; the Day-10 Bridge</a></li>
+<li><a href="#gotchas">Top 5 Interview Gotchas for Day 9</a></li>
+<li><a href="#lab">Lab (30-45 min): Falco Detection + Kubescape Operator + DAY5-LAB-002 Close</a></li>
+</ol>
+<hr />
+<p><a id="topic-1"></a></p>
+<h1>TOPIC 1: Runtime Security Model — Why Pre-deploy Is Not Enough</h1>
+<hr />
+<h2>1.1 Shift-Left Ends at Deploy Time — The Timeline</h2>
+<pre><code>COMMIT ───────────────────────────────────────────────────────────────▶ RUNTIME
+  │            │              │              │                  │
+  ▼            ▼              ▼              ▼                  ▼
+Gitleaks    Trivy/SCA     Kubescape-CLI   ZAP (DAST)      FALCO + KUBESCAPE
+(Day 4,     (Day 5,       (Day 5, yaml    (Day 8, live    OPERATOR (aaj)
+ secrets)   image CVEs)   misconfig)      HTTP surface)   SYSCALL + LIVE K8S
+────────────────────────────────────────────────────────────────────────
+                    SHIFT-LEFT kya pakadta hai (deploy SE PEHLE)         │
+                                                                         │
+   Runtime jo pakadta hai — aur KUCH BHI AUR NAHI pakad sakta:           ▼
+   • Image CVEs kubectl apply pe FIRE NAHI hote — exploit hote waqt chalte hain
+   • Zero-days (scanner DB me nahi the)
+   • Mis-runtime behaviour: process galat kaam (crypto-miner, reverse shell)
+   • Drift: k8s object se hat ke kuch aur chal raha
+   • Lateral movement: pod se pod, SA token abuse, DNS/outbound probing
+   ★ &quot;Good-looking pod, galat process&quot; — sirf runtime lens dekh sakta hai
+</code></pre>
+<p><strong>The framing:</strong> har layer ka ek blind spot hai jo agli layer pakadti hai. <strong>Pre-deploy = static truth; runtime = actual behaviour.</strong> Zero-day CVE (Trivy DB me nahi) ek running pod me <strong>process pattern</strong> ban ke dikhta hai — wahi Falco ka domain.</p>
+<hr />
+<h2>1.2 Falco Architecture — Kernel se Pod-Log Tak</h2>
+<pre><code>┌────────────────── KIND NODE (container) ──────────────────────────┐
+│                                                                   │
+│  ┌─────────────┐   syscalls    ┌──────────────────────────────┐   │
+│  │  KERNEL     │◀──────────────│ pods/containerd (node ke     │   │
+│  │ (host kernel│   capture     │ andar ke containers)         │   │
+│ │ Ubuntu,      │               └──────────────────────────────┘   │
+│ │ BTF check    │                                                  │
+│ │ /sys/kernel/ │   ┌─────────────────────────────────────────┐   │
+│ │ btf/vmlinux  │──▶│ FALCO DAEMONSET (privileged-ish,       │   │
+│ │  — verify    │   │ namespace: falco)                       │   │
+│ └─────────────┘   │  driver (kmod | classic eBPF |          │   │
+│                   │  modern eBPF CO-RE)                     │   │
+│                   │  → syscall event stream (source=syscall) │   │
+│                   │  → rules engine (falco-rules ConfigMap)  │   │
+│                   │  → matched events → OUTPUT lines         │   │
+│                   │  → stdout → kubectl logs (Day-9 evidence)│   │
+│                   └─────────────────────────────────────────┘   │
+│  container collector plugin (default): containerd/CRI enrichment  │
+│  → container.image, pod id/name/namespace/labels                  │
+│  k8s-metacollector (OPT-IN, `collectors.kubernetes.enabled=true`) │
+│  → full k8s.* enrichment (extra component — verify cost first)    │
+└───────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h3>Driver options — the honest table (kind pe kaunsa)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Driver</th>
+<th>Kaise kaam karta hai</th>
+<th>Kernel requirement</th>
+<th>Kind/host pe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Kernel module</strong></td>
+<td>Host kernel me module load</td>
+<td>Matched kernel headers (driver-loader build)</td>
+<td>kind node ke andar module load = fragile (kernel host ka, node container ka nahi)</td>
+</tr>
+<tr>
+<td><strong>Classic eBPF</strong></td>
+<td>Probe compiled per-kernel</td>
+<td>Kernel headers/BTF per version</td>
+<td>Same fragility</td>
+</tr>
+<tr>
+<td><strong>Modern eBPF (CO-RE/BTF)</strong> ★ preferred</td>
+<td>Pure BTF — compile-once, portability via <code>/sys/kernel/btf/vmlinux</code></td>
+<td><strong>5.8+ kernel, BTF present</strong></td>
+<td>✅ <strong>Precheck: <code>uname -r</code> (5.8+?) + <code>ls /sys/kernel/btf/vmlinux</code></strong> — Lab step 1. Chart 9.2.2 value: <code>driver.kind=modern_ebpf</code> (<code>driver.leastPrivileged</code>/<code>driver.modernEbpf.*</code> — verify exact least-privileged keys)</td>
+</tr>
+<tr>
+<td><strong><code>falco-driver-loader</code></strong></td>
+<td>Driver install helper init container</td>
+<td>Driver-type pe depend</td>
+<td>Chart me driver-loader default tag = chart appVersion (<strong>0.45.2</strong> — verify**). Explicit override only with reason (verify on docs)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Perf cost (honest):</strong> syscall capture overhead <strong>~1-5%</strong> ke range me report hota hai — exact number workload/kernel pe depend karta hai; &quot;zero overhead&quot; koi nahi hai, aur tight numbers mat quote karo (measure in your lab).</li>
+<li><strong>falcoctl:</strong> rules/drivers <strong>artifact installer</strong> — rules ko remote registry se fetch karke install karta hai (<code>falco-rules:5</code> refs default; chart default falcoctl tag <strong>0.14.3</strong> — verify on docs).</li>
+<li><strong>Rules live kahan:</strong> chart se <strong><code>&lt;release&gt;-rules</code> ConfigMap</strong> (release <code>falco</code> → <code>falco-rules</code>) — <strong>override/append</strong> custom rules ke liye apna ConfigMap + chart values <code>customRules:</code> / <code>rules_file</code> paths (exact values keys — verify on docs).</li>
+</ul>
+<h3>Falco rule anatomy (generic — ye class example hai, verbatim default rule nahi)</h3>
+<pre><code class="language-yaml"># ILLUSTRATIVE rule-class anatomy (generic names — actual default rules
+# falcosecurity/rules repo + installed falco-rules ConfigMap me dekho — verify on docs)
+- list: shell_binaries            # ★ LIST: reusable value set
+  items: [ash, bash, csh, ksh, sh, tcsh, zsh, dash]
+
+- macro: spawned_process          # ★ MACRO: reusable condition fragment
+  condition: evt.type = execve and evt.dir = &lt;
+
+- macro: container_entrypoint
+  condition: container and not proc.pname exists   # (field names verify on docs)
+
+- rule: Spawned Shell in Container (CLASS EXAMPLE)
+  desc: A shell was spawned inside a container — common in attacks,
+        rare in legitimate app operation
+  condition: &gt;
+    spawned_process and container and
+    proc.name in (shell_binaries) and
+    not container_entrypoint           # exceptions/entrypoint filtering
+  output: &gt;
+    &quot;Shell spawned in container
+     (user=%user.name container=%container.info
+      image=%container.image.repo_digest
+      pod=%k8s.pod.name ns=%k8s.ns.name
+      parent=%proc.pname cmdline=%proc.cmdline)&quot;
+  priority: WARNING
+  tags: [container, shell, mitre_execution]
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Anatomy piece</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list</code></td>
+<td>Reusable values (shell binaries, sensitive dirs)</td>
+</tr>
+<tr>
+<td><code>macro</code> / <code>macro-list</code></td>
+<td>Condition fragments — rules compose karte hain</td>
+</tr>
+<tr>
+<td><code>rule</code></td>
+<td>condition + output + priority + tags</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>★ <strong>Evidence line</strong> — jo fields print kare wahi triage me milta hai; <strong>env values KABHI print mat karo</strong> (secrets log leak — Day 4 DNA)</td>
+</tr>
+<tr>
+<td><code>exceptions</code></td>
+<td>Rule-level suppression (names/fields — 2.1)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Event fields</strong> (syscall source): <code>container.image</code>, <code>proc.cmdline</code>, <code>k8s.ns.name</code>, <code>k8s.pod.name</code>, <code>user.name</code>, <code>evt.type</code>, <code>fd.name</code> — field syntax <strong>verify on docs</strong> for pinned version (fields version drift karte hain). Note: chart 9.2.2 ka default <code>collectors.kubernetes.enabled=false</code> hai — pod id/name/namespace/labels mil jaate hain (annotations fallback); full <code>k8s.*</code> field family ke liye <code>k8s-metacollector</code> opt-in karo (extra component — verify cost pehle).</p>
+<hr />
+<h2>1.3 Falco in kind — The Honest Visibility Map</h2>
+<pre><code>HOST (shared lab host, 62GB — Docker daemon yahan hai)
+├── GitLab container            ◀── ✗ INVISIBLE to in-kind Falco
+├── SonarQube / Vault / Runner  ◀── ✗ INVISIBLE (host Docker containers)
+└── kind node container &quot;dev&quot;   ◀── Falco DaemonSet IS node ke andar
+        └── node ke containerd + pods ◀── ✅ VISIBLE (node container ke
+                                               child namespaces ki syscalls)
+</code></pre>
+<p><strong>Honest points:</strong></p>
+<ol>
+<li><strong>Kind node = container.</strong> Falco DaemonSet kind node ke andar <strong>host kernel syscall visibility</strong> use karta hai, lekin uski duniya = <strong>node container ke andar ki cheezein</strong> (node's containerd, node's pods). <strong>Host Docker containers (GitLab!) invisible hain</strong> — in-kind Falco GitLab ko nahi dekhta. (Runtime security GitLab ke liye = alag host-level deployment, out of scope aaj — Day-9+ backlog note.)</li>
+<li><strong>Privileged requirements:</strong> Falco ko kernel access chahiye — chart RBAC/privileged values <strong>verify on docs</strong>; <strong>least-privilege deviation explicitly document karo</strong> (namespace <code>falco</code> me isolated install; kaunsa privilege kyu diya — ye security-engineer honesty hai). <code>driver.modernEbpf.leastPrivileged: true</code> matlab caps <code>{CAP_SYS_RESOURCE, CAP_BPF, CAP_PERFMON, CAP_SYS_PTRACE}</code> — verify exact key/caps in your chart version (verify on docs).</li>
+<li><strong>DaemonSet = per-node ek Falco</strong> — single-CP kind node pe ek pod. Scope: <strong>node ki SAB syscalls</strong> (in-kind).</li>
+</ol>
+<hr />
+<h2>1.4 Kubescape Operator — vs Day-5 CLI (the confusion to kill)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Day-5 Kubescape CLI</strong></th>
+<th><strong>Kubescape OPERATOR (aaj)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kya hai</td>
+<td>One-shot manifest scanner (CI job)</td>
+<td><strong>In-cluster continuous platform</strong> (Helm release, many pods)</td>
+</tr>
+<tr>
+<td>Input</td>
+<td>YAML files repo se</td>
+<td><strong>Live cluster state</strong> (+ rescan triggers)</td>
+</tr>
+<tr>
+<td>Output</td>
+<td>CI report artifact</td>
+<td><strong>Scan CRs in-cluster</strong> (storage component me persisted)</td>
+</tr>
+<tr>
+<td>Controls</td>
+<td>NSA/CIS/MITRE frameworks</td>
+<td><strong>Same control-ID family</strong> (C-00xx) — <strong>version drift CLI↔operator possible: verify IDs against installed operator</strong></td>
+</tr>
+<tr>
+<td>Admission control</td>
+<td>❌</td>
+<td>✅ (validating webhook — 1.5)</td>
+</tr>
+<tr>
+<td>Vulnerability scanning</td>
+<td>Image scan (Trivy-style)</td>
+<td><strong>kubevuln</strong> component — live images continuously</td>
+</tr>
+<tr>
+<td>SaaS portal</td>
+<td>❌ not needed</td>
+<td>❌ <strong>NOT required — standalone in-cluster storage</strong> (say it plainly)</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Component table (single Helm release <code>kubescape/kubescape-operator:1.42.0</code> — verify chart version)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component values key</th>
+<th>Kya karta hai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>operator</strong> (<code>capabilities.operator</code>, image <code>quay.io/kubescape/operator:v0.2.209</code>)</td>
+<td>CRDs reconcile, scan CRs process karta hai, framework triggers</td>
+</tr>
+<tr>
+<td><strong>storage</strong> (<code>storage.enabled: true</code> + <code>configurations.persistence: enable</code>; top-level <code>persistence.storageClass</code>/<code>accessMode</code>/<code>size</code>; image <code>quay.io/kubescape/storage:v0.0.382</code>)</td>
+<td>Results persist (in-cluster — kind default StorageClass <code>local-path</code> handles PVCs — verify)</td>
+</tr>
+<tr>
+<td><strong>scheduler</strong> (<code>kubescapeScheduler</code> / <code>kubevulnScheduler</code> CronJobs)</td>
+<td>Scheduled scans (default cadence; <code>scanSchedule</code> value — verify)</td>
+</tr>
+<tr>
+<td><strong>kubevuln</strong> (<code>capabilities.vulnerabilityScan</code>)</td>
+<td>Live image vulnerability scanning (image <code>quay.io/kubescape/kubevuln:v0.3.578</code>)</td>
+</tr>
+<tr>
+<td><strong>node-agent</strong> (<code>capabilities.runtimeObservability</code> etc.)</td>
+<td>Node/pod-level runtime signal</td>
+</tr>
+<tr>
+<td><strong>admission webhook</strong> (<code>capabilities.admissionController</code>)</td>
+<td>Validating webhook <code>kubescape-admission-webhook</code> — <strong>default OFF in Day-9 values, enable deliberately</strong> (1.5)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>CRDs install-once caveat:</strong> operator chart ke CRDs (scan CRs, Rules, SecurityExceptions) alag install hote hain — <strong>upgrade pe CRD overwrite semantics dekhna</strong> (verify on docs for 1.42.0). Fresh install lab me simpler.</li>
+<li><strong>RBAC breadth:</strong> operator <strong>cluster-admin-ish by design</strong> (scans sab kuch, admission intersepts) — <strong>honestly say it, aur bound what's bindable</strong> (namespace scan scoping via <code>includeNamespaces</code>/<code>namespaceFilters</code>, dedicated namespace <code>kubescape</code>, admission off until understood).</li>
+<li><strong>excludeControls global config:</strong> chart values me <strong><code>excludeControls: []</code></strong> — operator scans se control IDs omit karta hai; <strong>global scope</strong> (namespace scoping alag mechanism: <code>includeNamespaces</code> / <code>namespaceFilters</code> / SecurityException CRDs — verify on docs). Day-5 CLI exceptions ka counterpart — <strong>same ticket + expiry discipline (DAY9-LAB-001)</strong>.</li>
+<li><strong>Resource budget (capacity check FIRST):</strong> operator + storage + scheduler + kubevuln + node-agent + admission = <strong>many pods per cluster; expect ~0.5-1.5GB added per cluster</strong> — 62GB host pe fine, lekin pehle capacity check (Lab step 1), consistent with Day-5/6 capacity notes.</li>
+</ul>
+<h3>Compliance frameworks (operator exposure)</h3>
+<ul>
+<li>NSA, MITRE ATT&amp;CK, CIS frameworks — <strong>live snapshot</strong> of misconfigured deployments; <strong>Day-5 CLI scorecard = manifest view; operator = live view</strong> — same controls, do lenses. Score drift between the two = drift detection signal.</li>
+<li>Admission control = <strong>&quot;policy engine&quot; proof</strong> — controls sirf report nahi, block bhi kar sakte hain (1.5 — but audit-first discipline; chart ka stock webhook <code>failurePolicy: Ignore</code> render karta hai).</li>
+</ul>
+<hr />
+<h2>1.5 Admission Control — The Honest Deep-Dive</h2>
+<pre><code>ADMISSION WEBHOOK REQUEST FLOW (validating):
+
+kubectl apply (pod X)
+      │
+      ▼
+API SERVER ──▶ etcd se pehle: admission chain
+      │              ├─ MutatingWebhookConfiguration  (default/patch)
+      │              └─ ValidatingWebhookConfiguration ★ (Kubescape)
+      │                     │ HTTPS POST: AdmissionReview (object spec)
+      │                     ▼
+      │             ┌──────────────────────┐
+      │             │ kubescape-admission  │  ← operator ka webhook pod
+      │             │ -webhook (namespace  │     (kubescape namespace)
+      │             │  kubescape)          │     scoping ≠ Helm values —
+      │             └──────────┬───────────┘     CRD/admission rules layer
+      │                        │ AdmissionResponse:
+      │                        │   allowed: true/false + status message
+      ▼                        ▼
+  allowed=true → etcd → pod chala        allowed=false → 403 &quot;admission webhook
+                                                            denied&quot; (blocked pod look)
+</code></pre>
+<p>Chart 1.42.0 reality (verified against shipped <code>values.yaml</code> + <code>templates/operator/admission-webhook/webhook.yaml</code>, 2026-12-16):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Kya karta hai</th>
+<th>Chart 1.42.0 reality</th>
+<th>Tumhara policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>failurePolicy: Fail</code></strong></td>
+<td>Webhook down = <strong>saari matching pod creations FAIL</strong></td>
+<td>⚠️ <strong>Self-DoS trap</strong> — chart <strong>renders <code>Ignore</code></strong>, do not hand-patch to <code>Fail</code> without incident review</td>
+<td>Prod-enforce me bhi pehle <code>Ignore</code> discipline ke saath</td>
+</tr>
+<tr>
+<td><strong><code>failurePolicy: Ignore</code></strong></td>
+<td>Webhook down = fail-open (policy bypass hota hai, cluster zinda)</td>
+<td>✅ <strong>Stock chart default — yehi audit-phase ka default rahega</strong></td>
+<td>Day-9 enable karne pe bhi default behavior <code>Ignore</code></td>
+</tr>
+<tr>
+<td><strong><code>namespaceSelector</code> / <code>objectSelector</code></strong></td>
+<td>Kis namespaces/objects pe webhook fire ho</td>
+<td>⚠️ <strong>Helm me values NAHI</strong> — webhook template fixed rules (<code>pods</code>, <code>pods/*</code>, <code>roles</code>, <code>clusterroles</code>, <code>rolebindings</code>, <code>clusterrolebindings</code>, <code>networkpolicies</code>) + <strong><code>failurePolicy: Ignore</code></strong>, koi selector knobs nahi</td>
+<td>Scoping <strong>admission rule / SecurityException CRDs</strong> me — schema <strong>verify on docs</strong>; kabhi default-all trust nahi</td>
+</tr>
+<tr>
+<td><strong>&quot;Audit → Enforce&quot; rollout</strong></td>
+<td>Pehle evaluate/log, phir deny</td>
+<td>⚠️ <strong><code>mode: audit</code> chart key NAHI hai</strong> — <code>capabilities.admissionController: enable|disable</code> hi key hai; allow/deny decision admission rules/CRDs ke paas</td>
+<td>★ <strong>audit-then-enforce</strong> discipline — enforce ek <strong>deliberate, reversible decision</strong> hai, <code>mode</code> flag se nahi hota</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>&quot;Blocked pod&quot; kya dikhta hai:</strong> <code>kubectl get pods</code> me pod kabhi nahi banta; <code>kubectl apply</code> pe error like <code>admission webhook &quot;kubescape-admission-webhook&quot; denied the request</code> (exact message format — verify on docs).</p>
+<p><strong>Emergency disable (chart 1.42.0 syntax):</strong></p>
+<pre><code class="language-bash"># Preferred: Helm ke through admission capability OFF
+helm upgrade kubescape kubescape/kubescape-operator --version 1.42.0 \
+  --reuse-values --set capabilities.admissionController=disable
+# ya complete removal (lab):
+helm uninstall kubescape -n kubescape
+# ★ CRDs install-once caveat: uninstall CRDs clean nahi karta by default —
+#   re-install paths verify on docs
+# Last-resort break-glass: kubectl delete validatingwebhookconfiguration kubescape-admission-webhook
+#   (document + incident review; routine ops nahi)
+</code></pre>
+<hr />
+<h3>✅ Topic 1 — Key Takeaways</h3>
+<ul>
+<li>Pre-deploy gates deploy-time pe khatam; <strong>runtime owns everything after</strong> — zero-days, drift, mis-behaviour, lateral movement = syscall/process lens.</li>
+<li>Falco = kernel syscall events + rules engine + output lines → pod logs. <strong>modern eBPF (CO-RE/BTF) preferred</strong> — precheck <code>uname -r</code> (5.8+) + BTF file.</li>
+<li>Falco in kind: <strong>node container ke andar ki duniya visible; host Docker (GitLab) invisible</strong> — honest visibility map.</li>
+<li>Rule anatomy: list/macro/rule; output = evidence (<strong>no env values</strong>); exceptions API = ticketed suppression.</li>
+<li>Kubescape Operator ≠ CLI: live continuous platform, many components (~0.5-1.5GB/cluster), <strong>standalone in-cluster storage (SaaS portal not required)</strong>, CRDs install-once, cluster-admin-ish RBAC — bound what's bindable.</li>
+<li>Admission control: webhook flow, <strong>stock chart <code>failurePolicy: Ignore</code></strong>, scoping via CRDs (not Helm), <strong><code>mode: audit</code> nahi hota</strong> — enforce ek deliberate Helm upgrade se decide hota hai; emergency-disable runbook ready.</li>
+</ul>
+<h3>❓ Topic 1 — Interview Questions</h3>
+<ol>
+<li>&quot;Shift-left is not enough&quot; — kaunse threat classes sirf runtime dekh sakti hai?</li>
+<li>Falco ke 3 driver options — kind/host pe kaunsa aur kyun? Precheck commands?</li>
+<li>Falco ko host Docker containers kyu nahi dikhte (kind me)? Iska security implication kya hai?</li>
+<li>Falco rule anatomy — list/macro/rule/output ka role? Output me env values kyu print nahi karte?</li>
+<li>Kubescape CLI vs Operator — kab kaunsa? Component architecture batao.</li>
+<li>Kubescape SaaS portal kyu nahi chahiye? In-cluster storage ka trade-off?</li>
+<li>Admission webhook ka request flow batao. Chart 1.42.0 ka stock <code>failurePolicy</code> kya hai aur kyun Fail dangerous hai?</li>
+<li>Audit-then-enforce kyu mandatory discipline hai? <code>mode: audit</code> chart key kyu nahi hai? Emergency disable ka runbook step?</li>
+</ol>
+<hr />
+<p><a id="topic-2"></a></p>
+<h1>TOPIC 2: Falco Rules &amp; Kubescape Controls — Writing, Triaging, Excluding</h1>
+<hr />
+<h2>2.1 Falco Rule Classes You Will Actually See (generic names, never invented IDs)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Rule CLASS (generic)</th>
+<th>Kya detect karta hai</th>
+<th>Example output line (illustrative)</th>
+<th>Kahan milta hai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Spawned shell in container</strong></td>
+<td>Container me <code>bash/sh</code> spawn (interactive attack ka pehla signal)</td>
+<td><code>Shell spawned (pod=fixture-debug ns=dev image=...bash cmdline=&quot;bash -i&quot;)</code></td>
+<td>Default rules (falcosecurity/rules — verify exact rule names on docs / installed ConfigMap)</td>
+</tr>
+<tr>
+<td><strong>Write below well-known directories</strong></td>
+<td><code>/etc</code>, <code>/usr/bin</code> me write (persistence attempt)</td>
+<td><code>File written below /etc (pod=X file=/etc/passwd)</code></td>
+<td>Default rules</td>
+</tr>
+<tr>
+<td><strong>Sensitive mount open/read</strong></td>
+<td>SA token / sensitive paths ka read</td>
+<td><code>Sensitive file opened (file=/var/run/secrets/.../token)</code></td>
+<td>Default rules</td>
+</tr>
+<tr>
+<td><strong>Outbound connection (unexpected)</strong></td>
+<td>Pod se unexpected external connection (exfil/mining pool)</td>
+<td><code>Outbound connection (pod=X dst=192.0.2.9 dstport=4444)</code></td>
+<td>Default/custom rules</td>
+</tr>
+<tr>
+<td><strong>Sudo / privilege escalation bits</strong></td>
+<td><code>sudo</code> attempt, setuid writes</td>
+<td><code>Sudo attempted (user=... )</code></td>
+<td>Default rules</td>
+</tr>
+<tr>
+<td><strong>Crypto-miner patterns</strong></td>
+<td>Known miner process/commandline patterns</td>
+<td><code>Crypto-miner-like process (cmdline=...)</code></td>
+<td>Default rules</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Rule IDs invent NAHI kiye</strong> — default rules installed <code>&lt;release&gt;-rules</code> ConfigMap me dekho (<code>kubectl get cm -n falco falco-rules -o yaml | grep -A2 '^- rule'</code>) — <strong>verify on docs/installed content</strong>.</li>
+<li><strong>Exceptions API:</strong> rule ke andar <code>exceptions:</code> block (names + fields) — <strong>ticket discipline: har exception = DAY9-LAB-001 ref + expiry + owner</strong> (Day-4 allowlist DNA). Koi bare exception nahi.</li>
+</ul>
+<p><strong>Custom rule wiring:</strong> apne rules alag ConfigMap me + chart values se mount (exact values key — <strong>verify on docs</strong>; <code>customRules:</code> ek documented starting point hai — exact behavior verify), rules engine merge karta hai (priority conflict pe chart config decide — verify).</p>
+<hr />
+<h2>2.2 Kubescape Controls — CLI Carry-Over &amp; Exclusions</h2>
+<ul>
+<li><strong>Same control-ID family</strong> (Day-5 CLI C-00xx style) — lekin <strong>CLI 1.3.0-line aur operator 1.42.0 ke beech version drift possible</strong>: <strong>verify IDs against the INSTALLED operator</strong> (scan CR results me control IDs dekho — exact CRD fields verify on docs).</li>
+<li><strong>excludeControls precedent:</strong> Day-5 me CLI exceptions ek mechanism ke saath ship hue the (v1.3.0) — operator me <strong>chart values <code>excludeControls: []</code></strong> same kaam karta hai (<strong>global scope only</strong> — namespace-scope alag: <code>includeNamespaces</code>/<code>namespaceFilters</code> scan targeting, aur SecurityException CRDs per-resource — <strong>verify on docs</strong>).</li>
+<li><strong>Global vs namespace scope decision:</strong> control globally noisy (framework-level mismatch) → global exclude (documented, owned, expiry); control sirf ek namespace me FP → namespace-scope targeting (<code>includeNamespaces: &quot;dev&quot;</code>) ya scoped SecurityException — <strong>verify CRD schema install ke baad</strong>. <strong>Same DAY9-LAB-001 + expiry discipline.</strong></li>
+</ul>
+<hr />
+<h2>2.3 Alert Triage Flow at Runtime (the flowchart)</h2>
+<pre><code>FALCO EVENT / KUBESCAPE FAILING CONTROL
+        │
+        ▼
+┌─ CLASSIFY ────────────────────────────────────────────┐
+│ True positive INCIDENT?            Noise/expected?    │
+│ (shell spawn on prod fixture =     (probe exec churn, │
+│  incident path)                    known maintenance) │
+└──────┬───────────────────────────────┬────────────────┘
+       ▼                               ▼
+┌─ CONTAIN ─────────┐          ┌─ DOCUMENT ─────────────┐
+│ dev pod: kubectl  │          │ exception + DAY9-LAB-001│
+│ delete pod        │          │ + expiry + owner        │
+│ escalate: incident│          │ (rule-level, scoped)    │
+│ process (prod)    │          └─────────────────────────┘
+└──────┬────────────┘
+       ▼
+┌─ FIX / TICKET ────────────────────────────────────────┐
+│ Root cause? (image? manifest? RBAC?)                  │
+│ → app fix (Day 7 digest flow) / control exclusion     │
+└──────┬────────────────────────────────────────────────┘
+       ▼
+┌─ REGRESSION CHECK ────────────────────────────────────┐
+│ Simulated TTP RE-RUN → detection ab kaisa?            │
+│ (fix = alert gone; suppress = still detected + ignored)│
+└────────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>3 a.m. Falco-red runbook:</strong></p>
+<pre><code class="language-bash"># 1. Event dekho (kya, kahan):
+kubectl logs -n falco daemonset/falco | grep -i &quot;&lt;rule-class&gt;&quot; | tail -20
+# 2. Pod identify + contain:
+kubectl -n dev get pod &lt;pod&gt; -o wide           # kya chal raha
+kubectl -n dev delete pod &lt;pod&gt;                # dev fixture: contain (restart karega)
+# prod = incident process (SEPARATE runbook — Day-9+ scope note)
+# 3. Source image/manifest audit → fix (Day 7 digest flow) ya DAY9-LAB-001 exception
+# 4. Regression: simulated TTP re-run → detection behaviour confirm
+</code></pre>
+<hr />
+<h2>2.4 Noise Management on kind — The FP Reality</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Noise source</th>
+<th>Kya hota hai</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>exec</code> probes</strong></td>
+<td>★ Liveness/readiness <strong><code>exec</code> probes kubelet se <code>sh -c</code> spawn</strong> karte hain → shell-spawn rule false positives! <strong><code>httpGet</code> probes spawn NAHI karte</strong></td>
+<td><strong>Lab manifests me <code>httpGet</code> probes prefer karo</strong>; unavoidable exec probes ko documented exception me scope karo (rule-level, pod-specific)</td>
+</tr>
+<tr>
+<td>Helm/operator health checks</td>
+<td>Operator pods khud shell/exec use karte hain legit kaam me</td>
+<td>Scope with output filters</td>
+</tr>
+<tr>
+<td>NodePort dev churn</td>
+<td>Pod restarts → expected spawn patterns</td>
+<td>Expected-pattern exceptions (documented), noise ≠ incident</td>
+</tr>
+<tr>
+<td>Kubelet outbound</td>
+<td>Node-level connections — <strong>kubelet apne aap pod-level Falco nahi dekhta</strong> (node-level process)</td>
+<td>Scope noise with output filters (<code>proc.name</code>, <code>container.name</code> — <strong>verify exact output field syntax at write time</strong>)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Filter discipline:</strong> rule output me <strong><code>container.name</code>/<code>k8s.ns.name</code> explicit print</strong> karo — triage me turant &quot;kiska noise hai&quot; dikh jaata hai; aur custom rules ko namespace-scoped condition daal do (<code>k8s.ns.name = dev</code> — Day 8 placement policy echo).</p>
+<hr />
+<h2>2.5 DAY5-LAB-002 Close-Out (seccomp) — the mechanics</h2>
+<pre><code class="language-yaml"># lab/day-2/apps/python-order-service/k8s/hardened.yaml me add:
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  template:
+    metadata: ...
+    spec:
+      automountServiceAccountToken: false        # (Day-5 hardening already — Falco demo pods bhi isi pattern me)
+      securityContext:
+        seccompProfile:                          # ★ the fix (pod-level, k8s 1.19+ —
+          type: RuntimeDefault                    #    verify apiserver version ack)
+      containers:
+        - name: python-order-service
+          # ... existing hardening (UID 10001, readOnlyRootFilesystem, caps)
+</code></pre>
+<p><strong>Close-out steps (evidence ke saath):</strong></p>
+<ol>
+<li><code>hardened.yaml</code> edit → <code>kubectl apply</code> (dev namespace, Day 7 deploy path).</li>
+<li><strong>Falco unaffected check:</strong> Falco DaemonSet abhi bhi rules enforce kar raha hai (fixture TTP re-run se verify) — seccomp ne Falco ka kaam nahi toda.</li>
+<li><strong>Kubescape CLI re-run</strong> (Day-5 pattern): <code>kubescape scan framework nsa &lt;yaml-dir&gt; --format json</code> — <strong>Linux-hardening control flip evidence</strong> (control pass pe shift — control ID installed version pe verify; exact flags verify on pinned CLI — 1.3.0 line).</li>
+<li><strong>Mark DAY5-LAB-002 done</strong> in Day-5 doc: date + image digest + Kubescape output hash (evidence discipline — Day 8 style).</li>
+<li>Falco-side bonus: seccomp-limited pods me anomalous syscalls fail-fast — <strong>runtime signal bhi clean hota hai</strong> (defense-in-depth).</li>
+</ol>
+<hr />
+<h3>✅ Topic 2 — Key Takeaways</h3>
+<ul>
+<li>Rule classes (spawned shell / sensitive write / outbound / sudo / miner) — <strong>generic classes, real IDs installed ConfigMap me</strong>; exceptions API = ticket + expiry (DAY9-LAB-001).</li>
+<li>Kubescape control IDs CLI↔operator <strong>version drift</strong> — verify against installed operator; <code>excludeControls</code> = <strong>global</strong> omit list; namespace scoping = <code>includeNamespaces</code>/<code>namespaceFilters</code>/SecurityException CRDs — same discipline.</li>
+<li>Triage: classify → contain (delete pod dev / incident prod) → fix/ticket → <strong>regression re-run TTP</strong>.</li>
+<li>Noise: <strong>exec probes shell spawn karte hain (httpGet nahi)</strong> — manifests me httpGet prefer; kubelet = node-level; output filters (<code>proc.name</code>, <code>container.name</code>) se scope.</li>
+<li>DAY5-LAB-002: <code>seccompProfile: RuntimeDefault</code> pod-level → reapply → CLI re-scan → control flip → doc me date+hashes. Falco unaffected (still valid).</li>
+</ul>
+<h3>❓ Topic 2 — Interview Questions</h3>
+<ol>
+<li>Falco ke default rule classes me se 4 batao — kaunsi attack phases cover karte hain?</li>
+<li>Exceptions API ka policy kya hona chahiye (fields, expiry, ticket ref)?</li>
+<li>Kubescape CLI aur operator ka control-ID drift kaise handle karte ho?</li>
+<li><code>exec</code> probe vs <code>httpGet</code> probe — Falco noise me farak kyu padta hai?</li>
+<li>Runtime alert triage flow — contain vs fix vs suppress ka decision tree?</li>
+<li>DAY5-LAB-002 close-out ke steps — seccompProfile kahan lagta hai aur evidence kya capture karte ho?</li>
+<li>Output filters se noise scoping kaise karte ho? Field syntax kaise verify karte ho?</li>
+</ol>
+<hr />
+<p><a id="topic-3"></a></p>
+<h1>TOPIC 3: Runtime Gates, the Dev→Stage→Prod Policy &amp; the Day-10 Bridge</h1>
+<hr />
+<h2>3.1 Policy Tiering — Observe First, Enforce Deliberately</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Env</th>
+<th>Falco</th>
+<th>Kubescape admission</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>dev</strong></td>
+<td>Observe + alert only</td>
+<td><strong>Admission disabled</strong> (<code>capabilities.admissionController: disable</code>)</td>
+<td>Triage cadence pehle banao; dev churn me enforce = friction without value</td>
+</tr>
+<tr>
+<td><strong>stage</strong></td>
+<td>Observe + <strong>burn-down metrics</strong></td>
+<td><strong>Enable webhook, stock <code>failurePolicy: Ignore</code></strong> (evaluate/log; no block unless rules deny)</td>
+<td>Prod-jaisa config pe policy behaviour test hota hai, zero prod risk</td>
+</tr>
+<tr>
+<td><strong>prod</strong></td>
+<td>Observe + incident process</td>
+<td><strong>Enforce — SIRF hard rules</strong> (missing limits, privileged, hostPath, SA-token-mount); <strong>never noisy controls</strong></td>
+<td>Blocklist small + well-triaged; noisy control enforcement = team revolt (Day 4 DNA)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rollback/exception path (documented in runbook):</strong></p>
+<pre><code class="language-bash"># Emergency admission disable (dev/lab — prod me incident process ke saath):
+helm upgrade kubescape kubescape/kubescape-operator --version 1.42.0 \
+  --reuse-values --set capabilities.admissionController=disable
+# ya complete removal (lab): helm uninstall kubescape -n kubescape
+# ★ CRDs install-once caveat: uninstall CRDs clean nahi karta by default —
+#   re-install paths verify on docs
+# Last resort (break-glass, documented): kubectl delete validatingwebhookconfiguration kubescape-admission-webhook
+</code></pre>
+<ul>
+<li><strong>Prod admission ≠ prod scan</strong> (Day-8 rule stands): prod pe active DAST nahi, prod pe admission <strong>enforcement</strong> hai — alag concepts, dono stage pe prepare hote hain.</li>
+<li><strong>Enforce-list discipline:</strong> har enforced control ka <strong>prior audit history + triage record</strong> hona chahiye — &quot;kal tak warn tha, aaj block&quot; = surprise = revolt.</li>
+</ul>
+<hr />
+<h2>3.2 Cluster Placement &amp; the Cheap Canary Check</h2>
+<p><strong>Placement decision (lab):</strong> <strong>dev-only install aaj</strong> (Falco + operator dev cluster me) — stage/prod me expand jab triage cadence stable ho. Resource/risk angle: 3 clusters me operator = 3× overhead (~0.5-1.5GB each — 62GB host fine, lekin lab simplicity pehle). Falco DaemonSet node-level scope (dev node); operator <code>includeNamespaces: &quot;dev&quot;</code> (chart-level scan targeting) / <code>namespaceFilters</code> / SecurityException CRDs — verify schema install ke baad.</p>
+<p><strong>CI canary evidence (cheap, honest — Day 7 promotion flow me):</strong></p>
+<pre><code class="language-yaml">runtime_state_check:
+  stage: verify
+  needs: [{job: deploy_dev, artifacts: false}]
+  image: alpine/k8s:1.31.4                    # pinned (Day 7)
+  script:
+    - ./ci/vault-fetch-kubeconfig.sh dev       # Day 6 preamble (job-side Vault = http://vault:8200)
+    - |
+      echo &quot;Falco pods healthy: $(kubectl -n falco get ds falco -o jsonpath='{.status.numberReady}')&quot;
+      echo &quot;Kubescape operator running: $(kubectl -n kubescape get pods --field-selector=status.phase=Running --no-headers | wc -l)&quot;
+    # ★ promotion job log me runtime-stack &quot;pods healthy&quot; line — canary evidence
+</code></pre>
+<ul>
+<li>Ye &quot;runtime security state check&quot; har promotion ke baad <strong>evidence line</strong> deta hai — runtime stack deploy ke saath healthy hai ya nahi (interview me &quot;how do you know runtime monitoring didn't silently die?&quot; ka answer).</li>
+<li><strong>RBAC note:</strong> Day-6 <code>gitlab-deployer</code> SA namespace-scoped hai — cluster-wide read ke liye <strong>alag <code>ci-runtime-reader</code> SA + Vault kubeconfig</strong> banao (narrow read-only ClusterRole); deployer SA ko broaden KABHI nahi.</li>
+</ul>
+<hr />
+<h2>3.3 Day-10 (ArgoCD) Bridge — What Survives</h2>
+<pre><code>DAY-9 RUNTIME STACK                      DAY-10 ARGOCD CUTOVER
+─────────────────────                    ─────────────────────
+admission webhook (validating)  ──────▶  **BEFORE-SYNC policy gate** —
+                                          ArgoCD ka sync bhi admission se
+                                          guzarta hai (same API path!) ★
+Falco (watches PODS)            ──────▶  **FALCO SURVIVES cutover** —
+                                          Falco pipelines ko nahi dekhta,
+                                          running pods dekhta hai
+DAST digest contract (Day 8)    ──────▶  Runtime watch + DAST converge:
+                                          &quot;what got scanned is what's
+                                           running, and the running
+                                           thing is watched&quot; — ONE
+                                           digest identity
+</code></pre>
+<ul>
+<li><strong>Admission + GitOps ka interplay:</strong> ArgoCD sync <code>kubectl apply</code>-equivalent karta hai — <strong>same admission chain</strong> — matlab policy gate automatically GitOps flow me bhi lagta hai. (Ye Day-9 ka design decision Day-10 me free me payoff deta hai.)</li>
+<li>RBAC subjects swap (CI SA → ArgoCD SA — Day 7 bridge echo); runtime stack unchanged.</li>
+</ul>
+<hr />
+<h2>3.4 Metrics That Matter (burndown framing, now at runtime)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Kya measure karta hai</th>
+<th>Kahan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TTP-class detection count / week</strong></td>
+<td>Runtime detection actually kaam kar raha hai (simulated TTPs ka hit rate)</td>
+<td>Lab drill logs</td>
+</tr>
+<tr>
+<td><strong>Untriaged Falco alerts</strong></td>
+<td>Triage cadence healthy ya backlog</td>
+<td>Falco log grep + triage doc</td>
+</tr>
+<tr>
+<td><strong>Kubescape continuous-compliance delta</strong> (Monday vs Friday)</td>
+<td>Score trend (drift ya improvement)</td>
+<td>Operator scan CRs / scheduled CronJob outputs (Day-5 CLI scorecard comparison)</td>
+</tr>
+<tr>
+<td><strong>Admission denials prevented (prod-bad-deployments)</strong></td>
+<td>Enforcement ka actual value</td>
+<td>Webhook evaluation events</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>360° evidence chain (final update — commit se syscall tak):</strong></p>
+<pre><code>pipeline # ──▶ digest (dotenv) ──▶ Trivy/Kubescape-CLI outputs (Day 5)
+   ──▶ ZAP artifact SHA (Day 8) ──▶ deploy (Day 7 env history)
+   ──▶ **Falco event log snippet** (runtime proof)
+   ──▶ **operator scan score post-deploy** (live compliance snapshot)
+= &quot;Ye digest jo prod me hai: build hua, scan hua, deploy hua, scan-hua, aur
+   RUNTIME ME WATCHED hai&quot; — the full story (Day-8 chain + runtime legs)
+</code></pre>
+<hr />
+<h3>✅ Topic 3 — Key Takeaways</h3>
+<ul>
+<li>Tiering: <strong>dev admission-disabled → stage webhook-with-Ignore → prod hard-rules-only</strong> (noisy controls kabhi enforce nahi); rollback/emergency-disable runbook step ready.</li>
+<li><strong>Admission + GitOps free interplay:</strong> ArgoCD sync bhi admission chain se guzarta hai — policy gate Day-10 me free me milta hai.</li>
+<li>Falco cutover-proof hai (pods watch karta, pipelines nahi); digest identity teeno layers converge.</li>
+<li>CI canary line (Falco/operator pods healthy post-promotion) = cheap honest runtime-stack evidence — <strong><code>ci-runtime-reader</code> SA pattern</strong> (deployer broaden nahi).</li>
+<li>Metrics: TTP-class count, untriaged alerts, compliance delta, admission denials — runtime burndown (Day-4 framing).</li>
+<li>Evidence chain final: pipeline → digest → scans → deploy → Falco event → operator score.</li>
+</ul>
+<h3>❓ Topic 3 — Interview Questions</h3>
+<ol>
+<li>Dev/stage/prod runtime policy tiering justify karo — enforce list me kya-kya aayega aur kya nahi?</li>
+<li><code>failurePolicy</code> aur audit-then-enforce ka prod rollout plan batao. Self-DoS se kaise bachte ho?</li>
+<li>Admission control ArgoCD (GitOps) me kaise automatically kaam karta hai?</li>
+<li>Falco kyu ArgoCD cutover se unaffected hai?</li>
+<li>Runtime-stack &quot;canary evidence&quot; CI me kaise capture karte ho?</li>
+<li>Runtime burndown ke 4 metrics — kaunsa sabse pehle setup karoge aur kyu?</li>
+<li>360° evidence chain ab kya kya include karta hai (Day-8 se aaj tak)?</li>
+</ol>
+<hr />
+<p><a id="gotchas"></a></p>
+<h1>🔥 Top 5 Interview Gotchas for Day 9</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Gotcha</th>
+<th>Ek line ka interview answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><strong>GitLab-native runtime trap</strong></td>
+<td>&quot;GitLab CE me runtime security nahi hota — Falco/Kubescape helm-based self-management hai; Kubescape SaaS portal optional hai, hum standalone in-cluster storage pe chalate hain.&quot;</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td><strong>eBPF-vs-kernel-module trap on kind/host</strong></td>
+<td>&quot;kind node container hai — host kernel visibility chahiye; modern eBPF (CO-RE/BTF, 5.8+) preferred kyunki kernel module/classic eBPF ko per-kernel build chahiye jo container me fragile hai — precheck <code>uname -r</code> + BTF file.&quot;</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong>Admission-webhook failurePolicy self-DoS trap</strong></td>
+<td>&quot;Chart 1.42.0 unconditionally <code>failurePolicy: Ignore</code> render karta hai — Fail pe jaane se pehle namespace-scoping + emergency-disable review mandatory; aur <code>mode: audit</code> chart key exist hi nahi karti.&quot;</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td><strong>Operator-vs-CLI confusion trap</strong></td>
+<td>&quot;CLI = one-shot manifest scan in CI; operator = in-cluster continuous platform with admission + runtime — control IDs drift karte hain versions ke beech, installed operator ke against verify.&quot;</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td><strong>SA-token-mount in Falco demo pods trap</strong></td>
+<td>&quot;Demo/fixture pods bhi <code>automountServiceAccountToken: false</code> rakhte hain (Day-5 hardening) — warna aapka 'detection drill' khud ek real lateral-movement surface ban jaata hai, aur sensitive-mount rule alert ka sabse aasan target.&quot;</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<p><a id="lab"></a></p>
+<h1>🧪 Lab (30-45 min): Falco Detection + Kubescape Operator + DAY5-LAB-002 Close</h1>
+<p><strong>All Break-It actions: dev namespace, dev kind cluster, fixture pods only.</strong> (Simulate ≠ break prod/GitLab — guardrail.)</p>
+<h3>Part 1 — Capacity + kernel precheck (5 min)</h3>
+<pre><code class="language-bash">uname -r                          # 5.8+? (modern eBPF CO-RE ke liye)
+ls /sys/kernel/btf/vmlinux        # BTF present?
+docker stats --no-stream          # capacity check (62GB host — operator ~0.5-1.5GB/cluster budget)
+which helm || echo &quot;helm install needed — see install guide&quot;   # (verify helm install commands on docs)
+kubectl top nodes 2&gt;/dev/null || true
+</code></pre>
+<h3>Part 2 — Falco install + controlled detection (12 min)</h3>
+<ol>
+<li>Install (dev cluster, namespace <code>falco</code>, pinned chart/app versions — <strong>values keys verify on docs</strong>; falcosidekick disabled default):</li>
+</ol>
+<pre><code class="language-bash">helm repo add falcosecurity https://falcosecurity.github.io/charts
+helm repo update
+helm install falco falcosecurity/falco --version 9.2.2 -n falco --create-namespace \
+  --set driver.kind=modern_ebpf          # ★ flag/value verify on docs
+kubectl -n falco get pods                # DaemonSet Running verify
+kubectl -n falco get cm                  # falco-rules ConfigMap (default rules — rule names yahin dekho)
+</code></pre>
+<ol start="2">
+<li>
+<p><strong>Fixture pod</strong> deploy karo dev namespace me — <code>automountServiceAccountToken: false</code>, UID 10001 pattern (Day-5 hardening — gotcha #5 avoid). Agar fixture me <code>readOnlyRootFilesystem: true</code> hai (recommended), toh <code>touch</code> jaise writes <strong>EROFS fail hongi</strong> — wahi expected behavior hai; evidence = write <em>attempt</em> (below).</p>
+</li>
+<li>
+<p><strong>Controlled detection (TTP simulation — generic class):</strong></p>
+</li>
+</ol>
+<pre><code class="language-bash">kubectl -n dev exec &lt;fixture-pod&gt; -- sh -c 'echo day9-shell-spawn; exit'     # spawned-shell TTP class
+kubectl -n dev exec &lt;fixture-pod&gt; -- touch /etc/day9-lab-marker || true      # sensitive-write attempt (harmless marker; EROFS expected if RO rootfs)
+# evidence capture:
+kubectl -n falco logs ds/falco | grep -iE &quot;shell|day9-lab-marker|/etc/&quot; | tail -5
+# ★ expected: Falco event lines with pod/ns/image fields (if rule fires on failed open too — verify)
+#   else record honestly: write denied at FS layer before rule fired. Do NOT invent detection evidence.
+# → outputs Day-9-Lab.md me paste
+</code></pre>
+<h3>Part 3 — Kubescape Operator (scan-only) + optional admission experiment (13 min)</h3>
+<ol start="4">
+<li>Install (dev cluster, pinned chart, <strong>admission DISABLED to start</strong> — chart 1.42.0 keys; verified 2026-12-16):</li>
+</ol>
+<pre><code class="language-bash">helm repo add kubescape https://kubescape.github.io/helm-charts/
+helm repo update
+cat &gt; lab/day-9/kubescape-operator-values.yaml &lt;&lt;'EOF'
+clusterName: dev
+storage:
+  enabled: true
+capabilities:
+  configurationScan: enable
+  vulnerabilityScan: enable
+  admissionController: disable   # Day-9 default — no webhook rendered
+  continuousScan: disable        # opt-in: continuousScanning.matchingRules.namespaces: [dev]
+EOF
+helm install kubescape kubescape/kubescape-operator --version 1.42.0 -n kubescape --create-namespace \
+  -f lab/day-9/kubescape-operator-values.yaml
+kubectl -n kubescape get pods                   # components table match (operator/storage/scheduler/kubevuln/node-agent — names verify)
+kubectl get validatingwebhookconfigurations | grep kubescape || echo &quot;no kubescape webhook — expected Day-9 default&quot;
+</code></pre>
+<ol start="5">
+<li>
+<p><strong>Trigger a scan</strong> (operator CR ya scheduler default — mechanism verify on docs) → <strong>&quot;controls failed/passed&quot; summary capture:</strong> <code>kubectl -n kubescape get &lt;scan-cr-kind&gt;</code> (kind/fields verify on install) → summary Day-9-Lab.md me. SaaS portal nahi chahiye — in-cluster storage (1.4).</p>
+</li>
+<li>
+<p><strong>OPTIONAL — enable admission webhook (stock Ignore) and observe</strong> — this is NOT <code>mode: audit</code> (chart key does not exist):</p>
+</li>
+</ol>
+<pre><code class="language-bash">cat &gt; lab/day-9/kubescape-admission-values.yaml &lt;&lt;'EOF'
+clusterName: dev
+storage:
+  enabled: true
+capabilities:
+  configurationScan: enable
+  vulnerabilityScan: enable
+  admissionController: enable    # webhook rendered; stock failurePolicy is Ignore
+  continuousScan: disable
+EOF
+helm upgrade kubescape kubescape/kubescape-operator --version 1.42.0 -n kubescape -f lab/day-9/kubescape-admission-values.yaml
+kubectl get validatingwebhookconfigurations | grep kubescape
+# admission rules/CRDs exist? verify schema — do NOT hand-write rule YAML from memory
+# fixture pod re-apply → observe API output + `kubectl get pods` + operator logs:
+kubectl logs -n kubescape deploy/operator --tail=100 | grep -iE 'admission|webhook|deny|validat' || true
+# rollback to Day-9 default when done:
+helm upgrade kubescape kubescape/kubescape-operator --version 1.42.0 -n kubescape -f lab/day-9/kubescape-operator-values.yaml
+</code></pre>
+<h3>Part 4 — DAY5-LAB-002 close (7 min)</h3>
+<ol start="7">
+<li><code>hardened.yaml</code> me <code>securityContext.seccompProfile: {type: RuntimeDefault}</code> add (2.5) → <code>kubectl apply</code>.</li>
+<li>Falco unaffected verify (TTP re-run from Part 2 — ab bhi detect hota hai).</li>
+<li><strong>Kubescape CLI re-run</strong> (Day-5 pattern; exact flags verify on pinned CLI) → <strong>control flip evidence</strong> → Day-5 doc me <code>DAY5-LAB-002: DONE &lt;date&gt; &lt;output-hash&gt;</code>.</li>
+</ol>
+<h3>Part 5 — Revert/hold decisions (3 min)</h3>
+<ol start="10">
+<li>Admission <strong>stays disabled in dev</strong> (triage cadence nahi hai abhi) — <code>capabilities.admissionController=disable</code> decision + rationale lab doc me. Emergency-disable command runbook me note karo (3.1).</li>
+</ol>
+<h3>Part 6 — Evidence capture (5 min)</h3>
+<ol start="11">
+<li><code>lab/day-9/Day-9-Lab.md</code> me: commands + outputs (Falco event lines, scan summary, admission experiment result, CLI flip), DAY9-LAB-001 placeholder (agar koi suppression hui), <strong>DAY5-LAB-002 close-out line</strong>. No artifact shipping needed — runtime logs in-cluster (retention compromise stated honestly: pod logs ephemeral, audit via evidence doc).</li>
+</ol>
+<p><strong>Lab se seekhne wali 3 cheezein:</strong> (1) Falco syscall detection ka real output — TTP class → event line → evidence; (2) Kubescape operator audit-first discipline (admission sirf deliberate, reversible); (3) DAY5-LAB-002 close-out — pre-deploy hardening + runtime watch ek saath verify hote hain.</p>
+<hr />
+<p><strong>Commute tip:</strong> Pehla pass — runtime timeline + Falco architecture + kind visibility map; doosra pass — rule anatomy + rule classes table + triage flowchart; teesra pass — policy tiering + admission webhook flow + Day-10 bridge; last 15 min — Top 5 Gotchas + lab walkthrough. Day 10 pointer: ArgoCD cutover (admission gate free me mil jaayega, digest identity converge). All the best! 🎧</p>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-9-Reading-v2.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
