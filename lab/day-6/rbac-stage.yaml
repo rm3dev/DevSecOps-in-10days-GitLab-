@@ -1,0 +1,30 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-deployer-stage
+  namespace: stage
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get","list","watch","create","update","patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get","list","watch"]
+  - apiGroups: [""]
+    resources: ["services","configmaps"]
+    verbs: ["get","list","watch","create","update","patch"]
+  # NO secrets get/list/watch. NO delete. NO escalate/bind/impersonate. NO '*'.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-deployer-stage-binding
+  namespace: stage
+subjects:
+  - kind: ServiceAccount
+    name: gitlab-deployer
+    namespace: ci
+roleRef:
+  kind: Role
+  name: gitlab-deployer-stage
+  apiGroup: rbac.authorization.k8s.io
