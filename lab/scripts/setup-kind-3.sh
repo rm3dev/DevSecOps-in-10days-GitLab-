@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Day 6 Lab — create the 3 kind clusters (dev/stage/prod), 1 control-plane node each.
+# Day 6 Lab — create the 3 kind clusters (dev/stage/prod), 1 control-plane + 2 workers each (3+3+3).
+# Topology per project decision D4 (docs/DevSecOps-Project-Discussion.md) — NOT the later
+# "1 CP per cluster" downgrade in older prompts/runbook text (errata applied 2026-12-16).
 # Idempotent: existing clusters are SKIPPED (nothing is deleted implicitly).
+# Node image PINNED: kindest/node:v1.31.4 (2026-12-16 errata — kind v0.34.0-alpha
+#   otherwise defaults to the current stable, e.g. v1.37.0; do NOT float).
 # Ports decided 2026-12-15/16 (D9): API 6443/6444/6445 · NodePort 31081/31082/31083
 # Registry mirror: host registry exposed on :3050 (plain HTTP) via containerd patch.
 # Run on the lab host (kind + kubectl + docker must exist). Intended to run on the lab server host.
@@ -39,6 +43,8 @@ nodes:
       - containerPort: ${nodeport}
         hostPort: ${nodeport}
         protocol: TCP
+  - role: worker
+  - role: worker
 containerdConfigPatches:   # top-level: applies to every node
   - |-
     [plugins."io.containerd.grpc.v1.cri".registry.mirrors."${HOST_IP}:3050"]
@@ -49,7 +55,8 @@ EOF
     echo "cluster '${name}' already exists — SKIPPED (to recreate: kind delete cluster --name ${name} && re-run)"
     continue
   fi
-  kind create cluster --config "$cfg"
+  kind create cluster --config "$cfg" --image kindest/node:v1.31.4
+  kubectl --context "kind-${name}" wait --for=condition=Ready nodes --all --timeout=300s
   for ns in ci dev stage prod security argocd; do
     kubectl --context "kind-${name}" create namespace "$ns" --dry-run=client -o yaml | kubectl --context "kind-${name}" apply -f -
   done
