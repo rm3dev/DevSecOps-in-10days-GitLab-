@@ -1,4 +1,4 @@
-# Day 6 Lab — Vault (dev → server) + GitLab JWT/OIDC → K8s RBAC (3 kind clusters)
+# Day 6 Lab — Vault (dev → server) + GitLab JWT/OIDC → K8s RBAC (3 kind clusters, 3 nodes each: 1 CP + 2 workers — D4)
 
 **Goal:** replace the dev-mode Vault toy with a real server-mode Vault (Shamir seal, KV
 v2, audit, policies), wire the intranet GitLab → Vault **zero-trust JWT handshake**
@@ -94,7 +94,7 @@ bash -n lab/scripts/setup-kind-3.sh && echo script-ok
 ```
 
 **Decision gates — Part B (clusters) only:**
-- 0.1 tight capacity (<4 GB free / <2 cores / >80% disk) → stop, report (GitLab + SonarQube + 3 kind nodes won't fit comfortably)
+- 0.1 tight capacity (<4 GB free / <2 cores / >80% disk) → stop, report (GitLab + SonarQube + 9 kind nodes won't fit comfortably)
 - 0.3 docker broken or cgroup ≠ v2 → stop, fix Docker first
 - 0.4 any BUSY port → report and remap/free explicitly (no silent port picks)
 - 0.5 ANY existing dev/stage/prod cluster → stop, report (we do NOT delete or adopt silently)
@@ -202,7 +202,7 @@ not tamper-proof, plan rotation later.
 
 ---
 
-## Part B — kind clusters ×3 (~10–15 min)
+## Part B — kind clusters ×3, 3 nodes each (~15–25 min incl. 9-node image pulls)
 
 ```bash
 cd <workspace>/lab/scripts
@@ -212,7 +212,7 @@ Expected:
 ```
 ==> clusters:
 dev / stage / prod
-nodes: [dev] dev-control-plane Ready ... (stage/prod likewise)
+nodes: [dev] dev-control-plane Ready · dev-worker Ready · dev-worker2 Ready ... (stage/prod likewise; 3 nodes per cluster × 3 clusters = 9 nodes; node image kindest/node:v1.31.4 pinned)
 ```
 Then:
 

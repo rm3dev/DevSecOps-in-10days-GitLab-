@@ -59,7 +59,7 @@ devsecops/
 | `lab/day-3/Day-3-Lab.md` | Day 3 Lab runbook — central templates + semver pin + Break-It exercises |
 | `lab/day-6/Day-6-Lab.md` | Day 6 Lab runbook — Vault dev→server (2.2.2, Shamir 5/3, revoke root), kind ×3 on 6443/6444/6445 with NodePort 31081/31082/31083 (D9) + `gitlab:3050` containerd mirror, per-cluster `gitlab-deployer` RBAC, TokenRequest kubeconfigs → Vault KV, GitLab CE `id_tokens` → Vault JWT (`jwt_validation_pubkeys`, intranet HTTP) — execution gated: Part 0 probes → re-init go → host-side run, outputs pasted per part |
 | `lab/day-6/jwk2pem.py` | Stdlib-only JWK→PEM converter for the GitLab signing key (verified byte-identical vs openssl on 2026-12-16) |
-| `lab/scripts/setup-kind-3.sh` | Creates dev/stage/prod kind clusters (idempotent, 1 CP each, API 6443/6444/6445, NodePorts 31081/31082/31083, certSANs=HOST_IP/localhost/gitlab, registry mirror `<HOST_IP>:3050`). Supersedes stale `setup-kind.sh` (single cluster, mirror :5050) |
+| `lab/scripts/setup-kind-3.sh` | Creates dev/stage/prod kind clusters (idempotent, 1 CP + 2 workers each = 3+3+3, pinned `kindest/node:v1.31.4`, API 6443/6444/6445, NodePorts 31081/31082/31083, certSANs=HOST_IP/localhost/gitlab, registry mirror `<HOST_IP>:3050`). Supersedes stale `setup-kind.sh` (single cluster, mirror :5050) |
 | `lab/docker-compose.yml` | GitLab CE, Runner, SonarQube, Vault (resource-optimized) |
 | `lab/config/gitlab.rb` | GitLab Omnibus config (memory-tuned) |
 | `lab/config/runner/config.toml` | Runner Docker executor + network fix |
