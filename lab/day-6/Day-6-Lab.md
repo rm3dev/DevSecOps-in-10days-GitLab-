@@ -541,3 +541,55 @@ task); app-runtime `app-runtime-dev` Vault policy (Day-9); argocd trust/RBAC map
 registry-mirrords on stage/prod app deploys (Day-7 will reuse the same kind config pattern).
 
 *Last updated: 2026-12-16 · authored 2026-12-16 · execute on the lab host, paste per part.*
+
+---
+
+## 6a Execution Record — 2026-12-17 (lab host, redacted)
+
+**Scope executed:** Part 0 → Part B → Part C (RBAC only). **6b stays PARKED** (Part A Vault re-init, Part D JWT, root-token revoke, compose `vault:latest`→`2.2.2` pin) — Day-7 secrets session; nothing below touched Vault, GitLab, or the runner.
+
+### Errata / corrections applied during execution (2026-12-16→17)
+
+1. **Topology drift corrected.** Initial script created 1 control-plane node per cluster (later "1 CP lab reality" drift in older prompts/runbook text). Project decision D4 (`docs/DevSecOps-Project-Discussion.md`) is authoritative: **3 clusters × 3 nodes (1 CP + 2 workers) = 9 nodes**. Script + docs aligned 2026-12-16/17 (commit `43a7663`).
+2. **Node-image drift corrected.** `kind` v0.34.0-alpha defaults to the current stable node image (observed **v1.37.0**, Debian trixie) — clusters were initially created at v1.37.0, then **deleted and recreated pinned to `kindest/node:v1.31.4`**. Script now passes `--image kindest/node:v1.31.4` explicitly and waits for `Ready nodes --all`. Do not float the image.
+3. Script gained `kubectl wait --for=condition=Ready nodes --all --timeout=300s` before namespace creation.
+
+### Probe baseline (Part 0, read-only)
+
+- Capacity: 62 GB RAM (38 available), 16 cores, `/` 58% used / 53 GB free → pass
+- Docker: overlay2, cgroup-driver systemd, cgroup v2 → pass
+- Ports 6443/6444/6445 + NodePorts 31081/31082/31083: all free → pass
+- `kind get clusters`: none; `kubectl config get-contexts`: empty → pass
+- Registry `:3050` `/v2/` → **401** (expected auth challenge; endpoint alive) → pass
+- Tooling: kind v0.34.0-alpha+de4f46f52b89c0, kubectl client v1.35.12 (skew warnings vs v1.31.x nodes expected), Docker Compose v5.8.1
+- `lab/config/gitlab.rb`: `external_url http://gitlab:3000`, `registry_external_url http://gitlab:3050` (container-DNS URLs; kind nodes use `<HOST_IP>:3050` mirror instead — by design)
+- Vault (informational): `hashicorp/vault:latest`, up 5 days; `secret/` kv + `agent-registry/` present, nothing custom — untouched; D10 pin still pending 6b
+- `bash -n lab/scripts/setup-kind-3.sh` → script-ok
+
+### Part B — clusters (executed, corrected)
+
+- First run: created dev/stage/prod at **v1.37.0** (unpinned default), single control-plane node each → **rejected**, clusters deleted via `kind delete cluster --name {dev,stage,prod}`
+- Second run (pinned, 3 nodes each): all nodes Ready, kubelet **v1.31.4**; namespaces `ci dev stage prod security argocd` present in each cluster; API ports 6443/6444/6445 and NodePorts 31081/31082/31083 listening; `cluster-info` answers on 6443
+- Commit `43a7663` carries the script pin/topology fix + doc alignment (pushed 2026-12-17)
+
+### Part C — RBAC (executed, RBAC-only; token/kubeconfig/Vault steps NOT run)
+
+- Namespaces re-asserted (idempotent `dry-run=client | apply`); SA `ci:gitlab-deployer` per cluster
+- Roles + RoleBindings applied from `lab/day-6/rbac-{dev,stage,prod}.yaml` (identical pattern per env): Role `gitlab-deployer-<env>` in env namespace — `apps: deployments,replicasets` (get/list/watch/create/update/patch); `pods` (get/list/watch); `services,configmaps` (get/list/watch/create/update/patch) — **no secrets, no delete, no escalate/bind/impersonate, no `*`**; RoleBinding `ci:gitlab-deployer` → Role
+- Applied 2026-12-17T10:38:29Z (per `kubectl get role,rolebinding` output)
+- Impersonation checks (`--as=system:serviceaccount:ci:gitlab-deployer`), per cluster — **all three clusters identical**:
+
+| Check | dev | stage | prod |
+|---|---|---|---|
+| can-i create deployments (env ns) | yes | yes | yes |
+| can-i get secrets (env ns) | no | no | no |
+| can-i delete deployments (env ns) | no | no | no |
+| can-i create clusterrolebindings | no | no | no |
+
+### 6b — PARKED (unchanged)
+
+`helm`/compose `hashicorp/vault:latest`→`:2.2.2` pin (D10) → Part A (Vault dev→server, Shamir 5/3, TLS-off lab boundary) → Part D (GitLab `id_tokens` → Vault JWT `jwt_validation_pubkeys`) → bounded TokenRequest kubeconfigs → Vault KV (`secret/ci/kubeconfig/<env>`) → root-token revoke → evidence. **Requires explicit destructive-step go.** Dependency of Day-7 promotion wiring.
+
+### Redaction attestation
+
+No host IPs, hostnames, tokens, kubeconfigs, or credential values recorded here; placeholders only. Digest `sha256:fca2ee7c…` untouched. `seccompProfile` untouched (DAY5-LAB-002 stays open by decision).
