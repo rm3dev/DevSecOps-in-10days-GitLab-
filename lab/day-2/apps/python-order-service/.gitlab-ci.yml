@@ -50,3 +50,174 @@ deploy-dev-handshake:
       grep -q "apiVersion: v1" "$CI_PROJECT_DIR/kubeconfig"
       rm -f "$CI_PROJECT_DIR/kubeconfig"
       vault token revoke -self || true
+# ---------------------------------------------------------------------------
+# Day 7 (2026-12-18): promotion lane — dev (auto) → stage (manual) → prod (manual).
+# Promotes the SAME digest built by kaniko_build (KANIKO_DIGEST dotenv); no tags cross envs.
+# kubeconfig + registry creds come from Vault via the JWT handshake (no static secrets).
+# CE honesty: `when: manual` is NOT an approval control — real safety = protected main +
+# least-privilege roles + "Pipelines must succeed" on the default branch.
+# ---------------------------------------------------------------------------
+.deploy-base:
+  stage: deploy
+  image: alpine/k8s:1.31.4     # Docker Hub (mirror.gcr.io 404 for this image — verified 2026-12-18); kubectl 1.31.4
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: "http://vault:8300"
+  variables:
+    VAULT_ADDR: "http://vault:8300"
+  before_script:
+    - set +x
+    - umask 077
+  script:
+    - |
+      set -eu
+      export KUBECONFIG="$CI_PROJECT_DIR/kubeconfig"
+      trap 'rm -f "$KUBECONFIG"' EXIT
+      # --- Vault login via busybox wget (no vault CLI in this image) ---
+      LOGIN=$(wget -q -T 10 -O- \
+        --header='Content-Type: application/json' \
+        --post-data="{\"jwt\":\"$VAULT_ID_TOKEN\",\"role\":\"$VAULT_ROLE\"}" \
+        "$VAULT_ADDR/v1/auth/jwt/login")
+      VAULT_TOKEN=$(printf '%s' "$LOGIN" | tr -d '\n' | sed -n 's/.*"client_token": *"\([^"]*\)".*/\1/p')
+      test -n "$VAULT_TOKEN" || { echo "vault JWT login failed"; exit 1; }
+      echo "vault token acquired ($(printf '%s' "$VAULT_TOKEN" | wc -c) chars; value never printed)"
+      # --- deploy token (read_registry) → idempotent dockerconfigjson secret ---
+      REG=$(wget -q -T 10 -O- --header="X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/ci/registry")
+      REG_USER=$(printf '%s' "$REG" | tr -d '\n' | sed -n 's/.*"username": *"\([^"]*\)".*/\1/p')
+      REG_TOKEN=$(printf '%s' "$REG" | tr -d '\n' | sed -n 's/.*"token": *"\([^"]*\)".*/\1/p')
+      test -n "$REG_USER" && test -n "$REG_TOKEN" || { echo "registry creds missing in vault"; exit 1; }
+      # --- kubeconfig (current-context is the env, embedded CA; never printed) ---
+      KC=$(wget -q -T 10 -O- --header="X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/ci/kubeconfig/$DEPLOY_NAMESPACE")
+      KC_ESC=$(printf '%s' "$KC" | tr -d '\n' | sed -n 's/.*"kubeconfig": *"\(.*\)" *}[ ]*,[ ]*"metadata".*/\1/p')
+      test -n "$KC_ESC" || { echo "kubeconfig missing in vault for $DEPLOY_NAMESPACE"; exit 1; }
+      printf '%s' "$KC_ESC" | sed -e 's/\\n/\n/g' -e 's/\\"/"/g' -e 's/\\\\/\\/g' > "$KUBECONFIG"
+      test -s "$KUBECONFIG"
+      chmod 600 "$KUBECONFIG"
+      test -n "${KANIKO_DIGEST:-}" || { echo "KANIKO_DIGEST empty (dotenv handoff broken?)"; exit 1; }
+      echo "promoting digest: $KANIKO_DIGEST"
+      # --- 1) ensure pull secret exists (BEFORE any apply/rollout) ---
+      kubectl -n "$DEPLOY_NAMESPACE" create secret docker-registry registry-credentials \
+        --docker-server=gitlab:3050 --docker-username="$REG_USER" --docker-password="$REG_TOKEN" \
+        --dry-run=client -o yaml | kubectl apply -f -
+      # --- 2) apply desired state (Kustomize overlay per env) ---
+      kubectl apply -k "k8s/overlays/$DEPLOY_NAMESPACE"
+      # --- 3) pin the freshly built digest (git pin is only a reference) ---
+      kubectl -n "$DEPLOY_NAMESPACE" set image deploy/order-service \
+        "app=gitlab:3050/devsecops-platform/project-alpha/python-order-service@${KANIKO_DIGEST}"
+      kubectl -n "$DEPLOY_NAMESPACE" rollout status deploy/order-service --timeout=180s
+      # --- 4) smoke: port-forward + /health with retries ---
+      kubectl -n "$DEPLOY_NAMESPACE" port-forward svc/order-service 18080:80 >/dev/null 2>&1 &
+      PF=$!
+      SMOKE=0
+      for i in $(seq 1 20); do
+        if wget -q -T 5 -O /dev/null http://127.0.0.1:18080/health; then SMOKE=1; break; fi
+        sleep 3
+      done
+      kill $PF 2>/dev/null || true
+      if [ "$SMOKE" != "1" ]; then
+        echo "SMOKE FAILED → auto rollout undo"
+        kubectl -n "$DEPLOY_NAMESPACE" rollout undo deploy/order-service
+        kubectl -n "$DEPLOY_NAMESPACE" rollout status deploy/order-service --timeout=120s || true
+        echo "rolled back; investigate before re-promoting"
+        exit 1
+      fi
+      echo "smoke OK (/health 200) in $DEPLOY_NAMESPACE @ $KANIKO_DIGEST"
+      # --- revoke this run's vault token (self) ---
+      wget -q -T 10 -O /dev/null \
+        --header="X-Vault-Token: $VAULT_TOKEN" \
+        --post-data="" "$VAULT_ADDR/v1/auth/token/revoke-self" || true
+
+deploy_dev:
+  extends: .deploy-base
+  environment: { name: dev }
+  resource_group: dev
+  variables:
+    DEPLOY_NAMESPACE: dev
+    VAULT_ROLE: ci-gitlab-dev
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  needs: [kaniko_build, trivy_image, python-test]
+
+deploy_stage:
+  extends: .deploy-base
+  environment: { name: stage }
+  resource_group: stage
+  variables:
+    DEPLOY_NAMESPACE: stage
+    VAULT_ROLE: ci-gitlab-stage
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+  needs: [kaniko_build, deploy_dev]
+
+deploy_prod:
+  extends: .deploy-base
+  environment: { name: prod }
+  resource_group: prod
+  variables:
+    DEPLOY_NAMESPACE: prod
+    VAULT_ROLE: ci-gitlab-prod
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+  needs: [kaniko_build, deploy_stage]
+
+.rollback-base:
+  stage: deploy
+  image: alpine/k8s:1.31.4
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: "http://vault:8300"
+  variables:
+    VAULT_ADDR: "http://vault:8300"
+  before_script:
+    - set +x
+    - umask 077
+  script:
+    - |
+      set -eu
+      export KUBECONFIG="$CI_PROJECT_DIR/kubeconfig"
+      trap 'rm -f "$KUBECONFIG"' EXIT
+      LOGIN=$(wget -q -T 10 -O- \
+        --header='Content-Type: application/json' \
+        --post-data="{\"jwt\":\"$VAULT_ID_TOKEN\",\"role\":\"$VAULT_ROLE\"}" \
+        "$VAULT_ADDR/v1/auth/jwt/login")
+      VAULT_TOKEN=$(printf '%s' "$LOGIN" | tr -d '\n' | sed -n 's/.*"client_token": *"\([^"]*\)".*/\1/p')
+      test -n "$VAULT_TOKEN" || exit 1
+      KC=$(wget -q -T 10 -O- --header="X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/ci/kubeconfig/$DEPLOY_NAMESPACE")
+      KC_ESC=$(printf '%s' "$KC" | tr -d '\n' | sed -n 's/.*"kubeconfig": *"\(.*\)" *}[ ]*,[ ]*"metadata".*/\1/p')
+      test -n "$KC_ESC" || exit 1
+      printf '%s' "$KC_ESC" | sed -e 's/\\n/\n/g' -e 's/\\"/"/g' -e 's/\\\\/\\/g' > "$KUBECONFIG"
+      chmod 600 "$KUBECONFIG"
+      kubectl -n "$DEPLOY_NAMESPACE" rollout undo deploy/order-service
+      kubectl -n "$DEPLOY_NAMESPACE" rollout status deploy/order-service --timeout=180s
+      echo "rollback complete in $DEPLOY_NAMESPACE (previous ReplicaSet restored)"
+
+rollback_dev:
+  extends: .rollback-base
+  resource_group: dev
+  variables: { DEPLOY_NAMESPACE: dev, VAULT_ROLE: ci-gitlab-dev }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+
+rollback_stage:
+  extends: .rollback-base
+  resource_group: stage
+  variables: { DEPLOY_NAMESPACE: stage, VAULT_ROLE: ci-gitlab-stage }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+
+rollback_prod:
+  extends: .rollback-base
+  resource_group: prod
+  variables: { DEPLOY_NAMESPACE: prod, VAULT_ROLE: ci-gitlab-prod }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
