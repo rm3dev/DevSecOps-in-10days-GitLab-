@@ -35,7 +35,7 @@ CI artifacts/logs; `seccompProfile` untouched (DAY5-LAB-002 stays open by decisi
 | kind node image | `kindest/node:v1.31.4` | Docker Hub 200 (Day-7 errata) |
 | kind CLI | `v0.33.0` (runner host has it — verify in Part 0) | released |
 | kubectl-in-CI (if needed later) | `alpine/k8s:1.31.4` (bitnami dead) | 404 verified 2026-12-15 |
-| Vault from CI job (container DNS) | **`http://vault:8200`** — Compose publishes 3200→8200; container-to-container traffic uses the container port (8200), NOT the published 3200 | compose + runner config.toml (proven pattern: `sonarqube:9000`) |
+| Vault from CI job (container DNS) | **`http://vault:8300`** — Compose publishes 3200→8300; container-to-container traffic uses the container port (8300), NOT the published 3200 | compose + runner config.toml (proven pattern: `sonarqube:9000`) |
 | Vault from host (host shell) | `localhost:3200` (published) | compose |
 | GitLab | v19.6.3 CE (`external_url` = `http://gitlab:3000` — confirm in `lab/config/gitlab.rb`) | ENVIRONMENT.md |
 | Registry mirror from kind nodes | `<HOST_IP>:3050` plain HTTP via containerd patch | local-registry pattern (docs) |
@@ -120,7 +120,7 @@ Replace the whole current `vault:` service (image/command/env/ports/no volumes) 
       - ./vault/data:/vault/data
       - ./vault/logs:/vault/logs
     ports:
-      - "0.0.0.0:3200:8200"           # Vault UI/API → http://<host>:3200 (UNCHANGED externally)
+      - "0.0.0.0:3200:8300"           # Vault UI/API → http://<host>:3200 (UNCHANGED externally)
     networks:
       - devsecops-net
 ```
@@ -144,11 +144,11 @@ storage "raft" {
 }
 
 listener "tcp" {
-  address     = "0.0.0.0:8200"
+  address     = "0.0.0.0:8300"
   tls_disable = true    # documented lab compromise — intranet, single trusted VM
 }
 
-api_addr     = "http://vault:8200"
+api_addr     = "http://vault:8300"
 cluster_addr = "http://vault:8201"
 ui           = true
 # NO disable_mlock — IPC_LOCK cap is granted. If container fails on mlock SYSCALL,
@@ -323,8 +323,8 @@ kubeconfigs in Vault only, host copies deleted, negative can-i = `no` everywhere
 
 > DNS reality (verified against `lab/README.md` + `config/runner/config.toml` + sonar template):
 > job containers resolve **`gitlab` → host-gateway** (extra_hosts wins), **`sonarqube`/`vault` → Docker DNS**.
-> Therefore from jobs: GitLab at `gitlab:3000`/`gitlab:3050`, Vault at **`vault:8200`** (published `3200` is host-only).
-> Host-side commands keep using `localhost:3200`. The `aud` value is a constant — it only needs to match the role's `bound_audiences`, so `http://vault:8200` it is.
+> Therefore from jobs: GitLab at `gitlab:3000`/`gitlab:3050`, Vault at **`vault:8300`** (published `3200` is host-only).
+> Host-side commands keep using `localhost:3200`. The `aud` value is a constant — it only needs to match the role's `bound_audiences`, so `http://vault:8300` it is.
 
 D1. **Build GitLab's public key PEM** (intranet GitLab is HTTP ⇒ free TLS/JWKS discovery off
 the table; we validate locally against the PEM — `jwt_validation_pubkeys`, not runtime JWKS):
@@ -373,7 +373,7 @@ D3. **Bring-up role (temporary, broad audience binding, 15 min total lifetime):*
 PROJECT_PATH=DevSecOps-Platform/project-alpha/python-order-service
 docker exec -e VAULT_TOKEN="$ROOT" vault vault write auth/jwt/role/ci-gitlab-dev-broad \
   role_type=jwt user_claim=sub \
-  bound_audiences="http://vault:8200" \
+  bound_audiences="http://vault:8300" \
   bound_claims_type=glob \
   bound_subject="project_path:*" \
   token_policies=ci-deploy-dev ttl=15m
@@ -389,7 +389,7 @@ debug-jwt-claims:
   image: mirror.gcr.io/library/python:3.12-slim
   id_tokens:
     VAULT_ID_TOKEN:
-      aud: "http://vault:8200"
+      aud: "http://vault:8300"
   script:
     - python3 - <<'EOF'
 import base64, json, os
@@ -413,7 +413,7 @@ D5. **Strict role, drop the broad one:**
 SUB='<paste exact sub from D4>'
 docker exec -e VAULT_TOKEN="$ROOT" vault vault write auth/jwt/role/ci-gitlab-dev \
   role_type=jwt user_claim=sub \
-  bound_audiences="http://vault:8200" \
+  bound_audiences="http://vault:8300" \
   bound_subject="$SUB" \
   bound_claims='{"ref":"main","ref_type":"branch"}' \
   token_policies=ci-deploy-dev ttl=15m
@@ -437,9 +437,9 @@ deploy-dev-handshake:
   image: hashicorp/vault:2.2.2     # vault CLI only. No tags: — runner is untagged.
   id_tokens:
     VAULT_ID_TOKEN:
-      aud: "http://vault:8200"
+      aud: "http://vault:8300"
   variables:
-    VAULT_ADDR: "http://vault:8200"
+    VAULT_ADDR: "http://vault:8300"
     VAULT_ROLE: "ci-gitlab-dev"
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -586,10 +586,76 @@ registry-mirrords on stage/prod app deploys (Day-7 will reuse the same kind conf
 | can-i delete deployments (env ns) | no | no | no |
 | can-i create clusterrolebindings | no | no | no |
 
-### 6b — PARKED (unchanged)
+### 6b — COMPLETED (see "6b Execution Record" below — 2026-12-17/18)
 
 `helm`/compose `hashicorp/vault:latest`→`:2.2.2` pin (D10) → Part A (Vault dev→server, Shamir 5/3, TLS-off lab boundary) → Part D (GitLab `id_tokens` → Vault JWT `jwt_validation_pubkeys`) → bounded TokenRequest kubeconfigs → Vault KV (`secret/ci/kubeconfig/<env>`) → root-token revoke → evidence. **Requires explicit destructive-step go.** Dependency of Day-7 promotion wiring.
 
 ### Redaction attestation
 
 No host IPs, hostnames, tokens, kubeconfigs, or credential values recorded here; placeholders only. Digest `sha256:fca2ee7c…` untouched. `seccompProfile` untouched (DAY5-LAB-002 stays open by decision).
+
+---
+
+## 6b Execution Record — 2026-12-17/18 (lab host, redacted)
+
+### Outcome
+Day 6 complete. Vault server-mode (raft, Shamir 5/3) with audit file device; per-env deployer kubeconfigs in KV; strict GitLab→Vault JWT role; **pipeline #66 green — `deploy-dev-handshake` job 260 passed**; break-it proofs (E1/E2/E4); root token revoked once prematurely then re-minted for evidence (recovery, see Errata) — final close-out revoke pending its own gate.
+
+### Stage-4 blocker — root cause & fix (compose `command:`)
+- Root cause: image default CMD = `["server","-dev"]` (**dev mode**) — the running container had **no compose `command:` at all**; entrypoint always prepends `-config=/vault/config` and injects inert `-dev-*` flags (inert without `-dev`). Dev listener occupied 8200 → EADDRINUSE; dev auto-init contaminated raft (Initialized=true, Shamir 1-of-1).
+- Fix: `command: ["server"]` added to compose; published `0.0.0.0:3200:8300`; image pinned `hashicorp/vault:2.2.2` (never `:latest`). Rollback = backup `/tmp/docker-compose.yml.bak-6b` + dev block.
+- Raft wipe (go_full-authorized): `find vault/data -mindepth 1 -delete` after `stop vault` → fresh `Initialized=false`. (`rm -f` alone insufficient — directories survive; dev-init raft had to be purged fully.)
+
+### A4–A6 — init / unseal / bootstrap (executed 2026-12-17)
+- A4: `vault operator init -key-shares=5 -key-threshold=3` → `~/vault-init.txt` (chmod 600; never committed; restored after accidental early delete; see Errata #1).
+- A5: unseal ×3 → Sealed=false, HA active (cluster vault-cluster-086ca93f); Raft idx 38 → 2312 over the session.
+- A6: audit `file` → `/vault/logs/audit.log`; `secret/` KV-v2; policies `ci-deploy-dev|stage|prod` (read `secret/data/ci/kubeconfig/<env>` + metadata list + token lookup/revoke-self). `secrets list` verified (`agent-registry/` built-in plugin — harmless).
+
+### Part C — kubeconfigs → KV (executed)
+- Fresh TokenRequest kubeconfigs (SA `gitlab-deployer`, ns `ci`, 24h) ×3 clusters (6443/6444/6445), CA-pinned TLS, `apiVersion: v1` verified. First `kv put` failed: `docker cp` lands root-owned; vault runs uid 100 → `-u 0 … chmod 644`, then success. Stored at `secret/ci/kubeconfig/{dev,stage,prod}` (v1, created 2026-12-17T16:26:40Z); host/container temp copies removed.
+- **Day-7 note:** tokens are 24h — expired 2026-12-18T~16:30Z; Day-7 must re-create/rotate before use.
+
+### Part D — GitLab → Vault JWT handshake (executed)
+- D1: JWKS fetched host-side via `http://localhost:3000/oauth/discovery/keys` (discovery 200). Signing key = RSA-4096 RS256, kid `lcLU0Ps85I1Q_tNwOZGR3crOnTTAF8NBgJ2j4SRxNJg`.
+- D2: `auth/jwt` enabled; `bound_issuer = http://gitlab:3000` (from `gitlab.rb external_url`). **Static `jwt_validation_pubkeys` pinning was dropped** — GitLab rotates signing keys "without any notice"; final config = **`jwks_url=http://gitlab:3000/oauth/discovery/keys`** (Vault fetches live keys; survives rotation). (The 403 that led here is Errata #1/#2.)
+- D3: temporary broad role `ci-gitlab-dev-broad` (glob, 15m) — used for first contact, then **deleted** in D5.
+- D4: temporary `debug-jwt-claims` job (metadata-only, removed in D6). Observed claims (redacted): `iss=http://gitlab:3000`, `sub=project_path:devsecops-platform/project-alpha/python-order-service:ref_type:branch:ref:main`, `aud=http://vault:8300`, `ref=main`, `ref_type=branch`, **`ref_protected=true`** (main is protected), `pipeline_source=push`, `project_visibility=private`.
+- D5: strict role **`ci-gitlab-dev`**: `role_type=jwt`, `user_claim=sub`, `bound_audiences=[http://vault:8300]`, `bound_subject=<full sub>`, `bound_claims={ref:main, ref_type:branch, ref_protected:true}` — safe because `ref_protected=true` observed on protected main. TTL 15m. Note: CLI rejects map fields from inline JSON/`@file` ("expected a map, got 'string'") → **role written via host HTTP API** `PUT /v1/auth/jwt/role/ci-gitlab-dev` with a JSON body; verified by GET + container API read.
+- D6: handshake job `deploy-dev-handshake` (image `hashicorp/vault:2.2.2`; aud `http://vault:8300`; `CI_PROJECT_DIR` (NOT `CI_JOB_DIR` — unset even fails loudly under `set -u`); no `artifacts:` block — CE rejects `when: never`). **Pipeline #66 → GREEN; job 260; log prints only `kubeconfig OK (2722 bytes; contents never printed)`; job revokes its own Vault token (`vault token revoke -self`).** Consumer commit `c8adb165`.
+- D7: audit correlation captured — `/vault/logs/audit.log` shows `display_name=jwt-project_path:…:ref_type:branch:ref:main`, `policies=["ci-deploy-dev"]`, `operation=read path=secret/data/ci/kubeconfig/dev` (token material HMAC-hashed by Vault; excerpts trimmed to path/policy prefixes). Audit file size 256,885 bytes at close-out.
+- Trivy hard-gate catch (CVE-2026-150246, shadow utils, HIGH, DSA-6714-1-2026-12-15; fixed `1:4.17.5-0+deb13u1`): image was green on 2026-12-15, red on 2026-12-18 with fresh DB → consumer Dockerfile now does `apt-get install -y --only-upgrade login.defs passwd`; **pipeline #66 green with gate honored (no bypass)**.
+
+### Part E — break-it results (executed: E1, E2, E4; E3 deliberately not run)
+- **E1** (bad `aud=http://vault:9999`): login fails `Code: 400 … invalid audience (aud) claim: audience claim does not match any expected audience` → reverted to `http://vault:8300`; final pipeline green. ✅
+- **E2** (SA impersonation): `can-i get secrets` → **no**; `kubectl get pods -n dev --as=system:serviceaccount:ci:gitlab-deployer` → lists (empty); `kubectl delete deploy nonexistent …` → **Forbidden** ✅ (×3 clusters per 6a RBAC pass).
+- **E3** (dev-policy reads prod kubeconfig): not executed — declined to spend a RED cycle; `ci-deploy-dev` carries no prod path by construction and E2 deny evidence stands.
+- **E4** (sealed drill): `docker restart vault` → Sealed=true (login/status fail); unseal ×3 → active again (Raft idx 1960→2312) ✅.
+
+### Errata — process failures & recovery (kept, honestly)
+1. **Root token revoked prematurely** (Part F close-out run before evidence capture; `~/vault-init.txt` deleted). `sys/generate-root/attempt` → **403 permission denied**: since Vault 2.0.0 (CVE-2026-5807 / HCSEC-2026-08) generate-root requires a valid token. `enable_unauthenticated_access = ["generate-root"]` was already present in `vault.hcl` (line 17) but only takes effect at process start → after a crash-loop from a duplicate appended flag (restored from backup), restart loaded it; unseal; `generate-root` succeeded; root re-minted 2026-12-18 (~08:5x). Evidence collected; **final revoke at close-out is a separate gate**. Lessons: never revoke before evidence; config changes need process restart; keep ≥1 key copy above the chmod-600 bar but outside a single file.
+2. YAML: `python3 - <<'EOF'` heredoc lines are not valid inside a YAML block sequence → "could not find expected ':' at line 33 column 1" → replaced with single-line `python3 -c`; YAML validated before push thereafter.
+3. GitLab CE rejects `artifacts: { when: never }` → consume produces no artifacts (by design).
+4. `CI_JOB_DIR` does not exist → `CI_PROJECT_DIR` (with `set -u`, unset var = immediate loud failure — caught instantly).
+5. `hashicorp/vault:2.2.2` pulled fine by the runner (no registry mirror needed); signing-key pinning idea abandoned (see D2) in favor of `jwks_url`.
+6. Debian security moves after "green" builds — `apt-get upgrade` is not a guarantee; pin `--only-upgrade <pkgs>` for the specific DSA.
+7. `docker cp` ⇒ root-owned files ⇒ uid-100 Vault "permission denied" reading `@file` — `-u 0 … chmod 644` required.
+8. 8200→8300 sweep applied to this runbook and `lab/README.md`; `reading/Day-*.md` study notes intentionally left with 8200 (historical) — **8300 is authoritative**.
+9. HA note: after unseal the single node reports `HA Mode: standby` briefly, settles to `active` without intervention.
+
+### Evidence — gates (final, 2026-12-18)
+- Stage-4 ✅ (container Up via `command: ["server"]`, no crash-loop, v2.2.2) · Gate A ✅ (Sealed=false, Threshold 3/5) · Part B/C ✅ (per 6a record + this one) · Part D ✅ (#66/job 260) · Part E partial ✅ (E1, E2, E4) · Part F: evidence captured; **final root revoke + init-file disposition pending user's close-out go** — see Part F checklist above.
+- KV sizes: dev 2722 / stage 2732 / prod 2727 bytes; dev `created_time 2026-12-17T16:26:40Z`, `current_version 1`.
+- Policies: `ci-deploy-dev`, `ci-deploy-stage`, `ci-deploy-prod`, `default`, `default-ceiling`, `root`.
+- Audit: `/vault/logs/audit.log` 256,885 bytes; HMAC-hash tokens only.
+
+### Close-out checklist (Part F) — status 2026-12-18
+- [x] Vault server-mode single node, raft, audit file device enabled, unseal runbook tested (E4)
+- [x] Compose pinned `hashicorp/vault:2.2.2`; dev-root-token GONE (`command: ["server"]`, tool default removed); `./vault/{data,logs}` ignored, `./vault/config/vault.hcl` committed (no secrets)
+- [x] JWT auth: `jwks_url` + strict role `ci-gitlab-dev` (bound sub + ref/ref_type/ref_protected)
+- [x] `ref_protected=true` bound **after** main protected (verified in D4 claims)
+- [x] Final `vault token revoke` (root) — executed by user 2026-12-18 (re-minted root from the generate-root recovery flow, revoked deliberately at close-out). `~/vault-init.txt` disposition: see close-out note below
+- [x] Evidence captured verbatim-redacted in this file; README Day-6 row flipped
+- [x] Workspace close-out commit created (6b mirror + evidence); push pending credential channel
+
+### Redaction attestation
+No host IPs, hostnames, PATs, raw tokens, JWT strings, or kubeconfig contents recorded; HMAC/hash prefixes and identifiers only. Pipeline/job URLs use container DNS (`gitlab:3000`) consistent with the lab. Digest `sha256:fca2ee7c…` untouched; `seccompProfile` untouched (DAY5-LAB-002 stays open by decision).
