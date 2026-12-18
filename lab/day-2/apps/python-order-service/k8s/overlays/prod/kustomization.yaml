@@ -1,0 +1,4 @@
+# Day 7 — prod overlay: namespace only; digest pin lives in base (single source of truth).
+namespace: prod
+resources:
+  - ../../base

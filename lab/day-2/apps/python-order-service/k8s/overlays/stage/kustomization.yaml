@@ -1,0 +1,4 @@
+# Day 7 — stage overlay: namespace only; digest pin lives in base (single source of truth).
+namespace: stage
+resources:
+  - ../../base

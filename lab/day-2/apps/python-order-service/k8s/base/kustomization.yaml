@@ -1,0 +1,7 @@
+# Day 7 — base workload set. Image digest pinned in deployment.yaml (single source of truth).
+resources:
+  - deployment.yaml
+  - service.yaml
+  - network-policy.yaml
+commonLabels:
+  app.kubernetes.io/part-of: python-order-service

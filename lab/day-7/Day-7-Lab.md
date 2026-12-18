@@ -5,7 +5,7 @@
 > Date plan 2026-12-18+. Server: shared Ubuntu, 16 cores / 62 GB RAM (verified 2026-12-17).
 
 ## Locked decisions (2026-12-18, user-approved)
-1. **Manifest strategy = Kustomize** — `k8s/base/` + `k8s/overlays/{dev,stage,prod}/`; stage/prod pin exact digest via `images:` transformer; Day-10 ArgoCD renders the same tree.
+1. **Manifest strategy = Kustomize** — `k8s/base/` + `k8s/overlays/{dev,stage,prod}/`; **digest pinned once in `base/deployment.yaml`** (identical image everywhere — Build-Once); overlays carry only namespace; Day-10 ArgoCD renders the same tree. (`images:` transformer idea dropped for this arc.)
 2. **Runbook first, then execute** (this file), gates as in Day 6; destructive steps need explicit go.
 3. **Kind topology = Day-6 applied state** (1 control-plane + 2 workers per cluster) — the reading prompt's "1 node each" is stale; **do not re-create clusters to match it** (errata).
 4. Registry **HTTP** `gitlab:3050` (built-in); image ref form `gitlab:3050/devsecops-platform/project-alpha/python-order-service` (namespace/project prefix rule).
@@ -17,11 +17,11 @@
 
 ## Ground truth / prerequisites (verify in Part 0, do not assume)
 - Day 6 complete ✅ (pipeline #66; handshake job 260; evidence in `lab/day-6/Day-6-Lab.md`).
-- **KV kubeconfigs from 2026-12-17 EXPIRED (24h TokenRequest, created 16:26Z)** → Part A re-creates them.
+- **KV kubeconfigs from 2026-12-17 EXPIRED (24h TokenRequest, created 16:26Z)** → Part A re-creates them. **Re-stored 2026-12-18T12:32Z (kv v2; 2714/2724/2719 bytes) — expires ~2026-12-19T12:32Z.**
 - Vault root token **revoked** (2026-12-18). Admin recovery = generate-root flow: needs `enable_unauthenticated_access = ["generate-root"]` in `vault.hcl` (present, line 17) **+ restart to load** + 3/5 unseal shares (**only** in `~/vault-init.txt` / `~/vault-init.bak`, chmod 600).
 - Kind API on HTTPS+self-signed CA, kubeconfigs embed CA (`--embed-certs` at creation).
 - App: FastAPI `python-order-service`, port 8080, UID 10001, **`/health` exists** (verified in source 2026-12-18).
-- Day-5 image digest baseline: `sha256:fca2ee7c…` (digest only; never `main-latest` across envs).
+- Day-5 image digest baseline: `sha256:fca2ee7c…`; **Day-6 pipeline #66 rebuilt `main` → current pull-verified digest `sha256:0b40ccddd0af0f0c08ec52bc9974f7fa6ddce24e781fd827f2c6c58808a7c345` (pinned in `base/deployment.yaml`)** — promotion arc promotes THIS digest.
 - `python3 -c yaml` host check; `docker`, `kubectl`, `kind`, `kustomize` NOT assumed — `kubectl apply -k` (kubectl embeds kustomize ≥1.14) is the in-lab build path; kind nodes ship `crictl`.
 - Runner: untagged, docker executor, max in-flight ~2; don't co-schedule heavy jobs with deploys.
 
@@ -64,7 +64,7 @@ docker exec -e VAULT_ADDR=http://127.0.0.1:8300 vault vault operator generate-ro
 # A3. kv put secret/ci/kubeconfig/<env> ×3 ; kv list ; byte counts
 # A4. verify a read (no secrets printed): kv get -field=kubeconfig secret/ci/kubeconfig/dev | head -1
 ```
-**GATE:** `kv list secret/ci/kubeconfig` shows dev/stage/prod; new admin token works; temps deleted (`/tmp/kc-*.yaml` gone).
+**GATE — PASS (2026-12-18):** generate-root Option 2 (fresh `-init` after empty-`-nonce` attempt `f340816e-…` discarded at 1/3); new root verified via `vault secrets list`; `~/vault-init.txt` line replaced. `kv list secret/ci/kubeconfig` → `dev prod stage`; per-env `kv get -field=kubeconfig | wc -c` → **2714 / 2724 / 2719** (kv v2, 2026-12-18T12:32Z); `/tmp/kc-*.yaml` gone. Earlier same-day `kv put` with stale root → 403 invalid token (expected).
 Reminder: these kubeconfigs expire in 24h — Day-8+ needs the same dance (or move to JWT-verified SA token exchange — backlog).
 
 ---
@@ -80,23 +80,28 @@ base/
   network-policy.yaml # default-deny (reuse existing) — single-service app, no peer traffic required
   kustomization.yaml  # resources: [deployment.yaml, service.yaml, network-policy.yaml]
 overlays/
-  dev/kustomization.yaml    # namespace dev
+  dev/kustomization.yaml    # namespace dev (namespace only)
   stage/kustomization.yaml  # namespace stage
   prod/kustomization.yaml   # namespace prod
-  # each overlay: images: - name: <repo>  digest: sha256:fca2ee7c…   (baseline = Day-5 digest; CI overrides at deploy time)
+# DESIGN (revised 2026-12-18): the digest pin lives ONCE in base/deployment.yaml
+# (`image: ...@sha256:<full digest of last-known-good main build>`) — identical image in all envs;
+# promotion = one-line digest bump commit; Day-10 ArgoCD renders the same tree.
+# CI deploy jobs override at apply time: `kubectl set image … @$KANIKO_DIGEST` + rollout status —
+# recorded in the job log (git pin = fallback/reference, CI digest = promoted; Day-10 replaces both with digest-bump PRs).
 ```
-Verify locally:
+Verify locally (host has kubectl kustomize ≥1.14 via `kubectl apply -k --dry-run=client`):
 ```bash
-kubectl kustomize lab/day-2/apps/python-order-service/k8s/overlays/dev | head   # or kubectl apply -k --dry-run=client
+kubectl kustomize lab/day-2/apps/python-order-service/k8s/overlays/dev | head
 ```
-**HTTP-mirror reachability (the Day-7 risk):**
-```bash
-kubectl --context kind-dev -n dev run digest-pull-test --rm -i --restart=Never \
-  --image=gitlab:3050/devsecops-platform/project-alpha/python-order-service@sha256:fca2ee7c… -- echo pull-ok
-```
-- PASS → proceed.
-- FAIL → fix per node: write `/etc/containerd/certs.d/gitlab:3050/hosts.toml` → `[host."http://<HOST_IP>:3050"]` ; `systemctl restart containerd` per node ; retest. Fallback B: hosts-entry `<gateway> gitlab` in each node + restart containerd. Fallback C (destructive, go): re-create clusters with `containerdConfigPatches` (HTTP mirror) — Day-6 clusters get destroyed.
-**GATE:** digest-pull-test prints `pull-ok` on **kind-dev** (spot-check stage/prod too if anything differs).
+**HTTP-mirror reachability (the Day-7 risk) — EXECUTED 2026-12-18, outcome:**
+The raw test pulled `gitlab:3050/...@sha256:0b40ccdd…` and failed at three successive gates, each fixed and re-tested:
+1. `dial tcp: lookup gitlab on 172.18.0.1:53: no such host` (HTTPS default endpoint) → containerd **1.7.24** ignores `/etc/containerd/certs.d` without `config_path`; instead extended the node config.toml (Day-1/2 local-registry pattern, containerd v1.7 mirrors table): appended
+   `[plugins.'io.containerd.grpc.v1.cri'.registry.mirrors.'gitlab:3050']  endpoint = ['http://172.18.0.1:3050']`
+   on **all 9 nodes** (`config.toml.bak-day7` backup on each; verified via `containerd config dump | grep gitlab:3050` x9; `systemctl restart containerd` x9 — running pods unaffected).
+   Note: kind net is dual-stack — gateway = **172.18.0.1** (IPv4); a templated `hosts.toml` attempt concatenated both IPAM gateways and was discarded unused.
+2. `lookup gitlab on 172.18.0.1:53: no such host` **for the token realm** (`http://gitlab:3000/jwt/auth`, `service=container_registry`) → added **`172.18.0.1 gitlab` to /etc/hosts on all 9 nodes** (node-local; re-apply after any node container re-create/restart).
+3. `anonymous token: 403 Forbidden` (GitLab CE private registry) → created **project deploy token** `day7-registry-pull` (scope `read_registry`, no expiry; values never in workspace/chat), stored in Vault KV **`secret/ci/registry`** (v1, 2026-12-18T13:51Z); materialized as `registry-credentials` dockerconfigjson secret in **dev/stage/prod namespaces** (`--docker-server=gitlab:3050`); `base/deployment.yaml` pod spec references `imagePullSecrets: [registry-credentials]`. Vault policies `ci-deploy-dev|stage|prod` extended with `secret/data/ci/registry` read.
+**GATE — PASS:** `pull-ok` printed on **kind-dev**, **kind-stage**, **kind-prod** (logs of `digest-pull-test` echo pods, pulled through `registry-credentials`).
 
 ---
 
@@ -159,3 +164,10 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 
 ## Redaction attestation (standing)
 No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. Placeholders only (`<HOST_IP>`). Digest `sha256:fca2ee7c…` untouched. `seccompProfile` untouched (DAY5-LAB-002 open by decision).
+---
+
+## Execution errata (2026-12-18)
+- Empty `-nonce=` to `generate-root` prints the current attempt and consumes a hidden key (not an error) → Progress 1/3; fixed via Option 2 (`-cancel` + fresh `-init`); lesson: always pass an explicit nonce.
+- In-container Vault CLI needs `VAULT_ADDR=http://127.0.0.1:8300` (published 3200 → container 8300); CLI default https 127.0.0.1:8200 refused. Same gap existed in the Day-6 kubeconfig loop (connection refused x3 on 2026-12-18).
+- A 403 invalid-token after the Option-2 decode meant the new root never landed in `~/vault-init.txt`; verify via secrets list BEFORE any KV write. Root now works from the file (kv put success at 12:32Z).
+- Kind node config was extended from the pre-provisioned `172.18.0.1:3050` mirror pattern; `/etc/hosts` entries + node-local config are **re-created on node re-create** — if clusters are ever re-made, repeat: mirror append + restart containerd + add `172.18.0.1 gitlab` to /etc/hosts per node, then re-issue `registry-credentials` per namespace.
