@@ -18,7 +18,7 @@
 ## Ground truth / prerequisites (verify in Part 0, do not assume)
 - Day 6 complete ✅ (pipeline #66; handshake job 260; evidence in `lab/day-6/Day-6-Lab.md`).
 - **KV kubeconfigs from 2026-12-17 EXPIRED (24h TokenRequest, created 16:26Z)** → Part A re-creates them. **Re-stored 2026-12-18T12:32Z (kv v2; 2714/2724/2719 bytes) — expires ~2026-12-19T12:32Z.**
-- Vault root token **revoked** (2026-12-18). Admin recovery = generate-root flow: needs `enable_unauthenticated_access = ["generate-root"]` in `vault.hcl` (present, line 17) **+ restart to load** + 3/5 unseal shares (**only** in `~/vault-init.txt` / `~/vault-init.bak`, chmod 600).
+- Vault root token: 2026-12-18 premature revoke (Day 6) superseded — **Option-2 root (minted 2026-12-18, works from `~/vault-init.txt`) is live until Part F close-out**, then revoked. Admin recovery flow worked as designed (generate-root; HCSEC-2026-08 note): needs `enable_unauthenticated_access = ["generate-root"]` in `vault.hcl` (present, line 17) **+ restart to load** + 3/5 unseal shares (**only** in `~/vault-init.txt` / `~/vault-init.bak`, chmod 600).
 - Kind API on HTTPS+self-signed CA, kubeconfigs embed CA (`--embed-certs` at creation).
 - App: FastAPI `python-order-service`, port 8080, UID 10001, **`/health` exists** (verified in source 2026-12-18).
 - Day-5 image digest baseline: `sha256:fca2ee7c…`; **Day-6 pipeline #66 rebuilt `main` → current pull-verified digest `sha256:0b40ccddd0af0f0c08ec52bc9974f7fa6ddce24e781fd827f2c6c58808a7c345` (pinned in `base/deployment.yaml`)** — promotion arc promotes THIS digest.
@@ -47,7 +47,7 @@ ls -l ~/vault-init.txt ~/vault-init.bak    # 600 both; 19 lines
 cat lab/vault/config/vault.hcl             # expect line: enable_unauthenticated_access = ["generate-root"]
 kubectl --context kind-dev -n ci get sa gitlab-deployer
 ```
-**GATE:** clusters/nodes Ready; ns present; Vault Sealed=false (unseal via 3 shares if not — from `vault-init.bak`); init files present.
+**GATE — PASS (2026-12-18):** all 9 nodes Ready (v1.31.4); namespaces `ci dev stage prod security argocd` Active ×3; compose healthy (gitlab+runner+sonarqube+vault); Vault Initialized=true Sealed=false; `vault.hcl` flag present; `gitlab-deployer` SA present in `ci`; ports 6443/6444/6445 + NodePorts 31081–31083 listening; kind nodes on 172.18.x bridge (172.18.0.1 IPv4 gateway). Share-driven unseal NOT needed (already unsealed).
 
 ---
 
@@ -111,30 +111,15 @@ Chain (built on current file — deploy lane already exists):
 gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (hard gate) → kubescape_scan → python-test → sonar_scan
   → deploy_dev (auto, on main) → deploy_stage (manual) → deploy_prod (manual)
 ```
-`.deploy-base` (consumer-level for now — promote to central templates later) — key mechanics to implement exactly:
-- `image: mirror.gcr.io/alpine/k8s:1.31.4` (verify `docker manifest inspect` at write time; else `alpine/k8s:1.31.4` on Hub; else mirror into `gitlab:3050` — runner has done all three before)
-- `id_tokens: { VAULT_ID_TOKEN: { aud: "http://vault:8300" } }` + `variables: { VAULT_ADDR, VAULT_ROLE: ci-gitlab-dev, DEPLOY_NAMESPACE }`
-- `rules: default branch only`; `needs: [kaniko_build, trivy_image, python-test]` (dotenv handoff!) + `deploy_dev` needed by stage/prod (stage needs dev done; prod needs stage)
-- `environment: { name: <env>, url: http://<HOST_IP>:<nodeport> }` ; `resource_group: <env>` (serializes deploys; protect `prod`)
-- `before_script:` same handshake as Day-6 (umask 077; VAULT_TOKEN via `vault write -field=token auth/jwt/login`); read kubeconfig to `$CI_PROJECT_DIR/kubeconfig`; `chmod 600`; **explicit trap-like cleanup at end of script** (`rm -f`) — no artifact may contain it
-- script:
-  ```bash
-  set -eu
-  export KUBECONFIG=$CI_PROJECT_DIR/kubeconfig
-  kubectl --context <env> -n <ns> set image deploy/order-service \
-    app="gitlab:3050/devsecops-platform/project-alpha/python-order-service@${KANIKO_DIGEST}"
-  kubectl --context <env> -n <ns> rollout status deploy/order-service --timeout=180s
-  kubectl --context <env> -n <ns> auth can-i create deployments -n <ns>   # sanity (expect yes)
-  ```
-- Smoke (separate job or same): port-forward + retry/backoff:
-  ```bash
-  kubectl --context <env> -n <ns> port-forward svc/order-service 18080:80 & PF=$!; sleep 2
-  curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:18080/health
-  kill $PF
-  ```
-- **Auto-rollback:** on smoke failure → `kubectl --context <env> -n <ns> rollout undo deploy/order-service` → exit 1 (RED, rollback recorded in job log).
-- Manual rollback job `deploy_<env>_rollback` (template of `.deploy-base`, `when: manual`): takes `KUBE_IMAGE_DIGEST` predefined/manual variable → `kubectl set image … @$KUBE_IMAGE_DIGEST` → rollout status. (History-redeploy = re-run old pipeline; documented.)
-- Print in job log (traceability, no secrets): `echo "promoting digest: $KANIKO_DIGEST"`.
+**Consumer `.gitlab-ci.yml` — AS BUILT 2026-12-18** (sha256 `08ae7536…`, 223 lines, YAML-validated; journal uncommitted; live project lands via Web IDE — shared host is pull-only, nothing pushes from it; no sandbox route to intranet GitLab):
+- `.deploy-base` (consumer-level for now) + `deploy_dev` (auto, default branch) → `deploy_stage` (manual, needs deploy_dev) → `deploy_prod` (manual, needs deploy_stage); manual rollback jobs `rollback_dev|stage|prod` (`kubectl rollout undo` + rollout status, `allow_failure: true`); Day-6 `deploy-dev-handshake` kept.
+- Job image: `alpine/k8s:1.31.4` — Docker Hub **200** / mirror.gcr.io **404** (verified 2026-12-18). **No vault CLI in image** → JWT login + KV reads via busybox `wget` + `tr -d '\n'` + sed with optional-space tolerance; `umask 077`, `trap rm -f $KUBECONFIG EXIT`.
+  Extraction **offline-tested against Vault-style pretty JSON** (token ✔; kubeconfig → YAML-valid ✔); live delimiter shape confirmed from real `kv get -format=json` (`…dev\n"}, "metadata"` family — `"    },    "metadata"`).
+- Per env step order: Vault JWT login (role `ci-gitlab-<env>`, aud `http://vault:8300`) → **registry-credentials ensured idempotently** (`kubectl create secret docker-registry … --dry-run=client | kubectl apply -f -`; creds from Vault `secret/ci/registry`, read_registry deploy token — no static secrets in GitLab) → `kubectl apply -k k8s/overlays/$DEPLOY_NAMESPACE` → `kubectl set image deploy/order-service app=…@${KANIKO_DIGEST}` → `rollout status --timeout=180s` → smoke `wget http://127.0.0.1:18080/health` via port-forward (20×3s) → on failure **`rollout undo` + exit 1** (auto-rollback → RED pipeline, previous ReplicaSet serves).
+- `KANIKO_DIGEST` via dotenv from `kaniko_build` job (verified in `templates/kaniko-push.yml` 2026-12-18); template job names verified: `python-test`, `kaniko_build`, `trivy_image`, `kubescape_scan`, `sonar_scan`, `gitleaks_gate`.
+- `environment: { name: dev|stage|prod }` — **NO url** (no public endpoint; smoke is port-forward only; NodePorts 31081-3 have no Service behind them — do NOT publish fake URLs); `resource_group: <env>` on deploy+rollback jobs (serializes); `rules: default branch only`; stage/prod `when: manual` + `allow_failure: false`.
+- `kubeconfig` has current-context = env (embedded CA) → **no `--context` flags**; contents never printed; file removed by trap; nothing lands in artifacts.
+- **kubeconfig TTL 24h** — pipeline must run before **2026-12-19T12:32Z**, else re-run the Part A loop.
 
 **GATE:** default-branch pipeline green through `deploy_dev`; `deploy_stage` manual click → green; `deploy_prod` manual click → green; environment history shows 3 deployments w/ same digest.
 
@@ -163,7 +148,7 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 - **Day-8 pointer: ZAP against live dev/stage endpoint; Day-9 pointer: OPA/Kubescape operator prod admission; Day-10: ArgoCD pull replaces `set image` with digest-bump PRs — overlays already structured for it.**
 
 ## Redaction attestation (standing)
-No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. Placeholders only (`<HOST_IP>`). Digest `sha256:fca2ee7c…` untouched. `seccompProfile` untouched (DAY5-LAB-002 open by decision).
+No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. Placeholders only (`<HOST_IP>`). Full digest `sha256:0b40ccdd…` is recorded intentionally (non-secret promoted artifact); Day-5/6 baseline `fca2ee7c…` kept as history. `seccompProfile` untouched (DAY5-LAB-002 open by decision).
 ---
 
 ## Execution errata (2026-12-18)
@@ -171,3 +156,11 @@ No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. P
 - In-container Vault CLI needs `VAULT_ADDR=http://127.0.0.1:8300` (published 3200 → container 8300); CLI default https 127.0.0.1:8200 refused. Same gap existed in the Day-6 kubeconfig loop (connection refused x3 on 2026-12-18).
 - A 403 invalid-token after the Option-2 decode meant the new root never landed in `~/vault-init.txt`; verify via secrets list BEFORE any KV write. Root now works from the file (kv put success at 12:32Z).
 - Kind node config was extended from the pre-provisioned `172.18.0.1:3050` mirror pattern; `/etc/hosts` entries + node-local config are **re-created on node re-create** — if clusters are ever re-made, repeat: mirror append + restart containerd + add `172.18.0.1 gitlab` to /etc/hosts per node, then re-issue `registry-credentials` per namespace.
+
+- JWT roles `ci-gitlab-stage` / `ci-gitlab-prod` created 2026-12-18 (exact clone of `ci-gitlab-dev`: bound sub main/protected/ref_type=branch, policy `ci-deploy-stage|prod`, TTL 900). First attempt failed `unsupported path` — shell single-quote bug (`ci-gitlab-'$ENV'` → literal `$ENV` in request path). Verified via `vault read -format=json`.
+- Vault ACL policies `ci-deploy-dev|stage|prod` extended 2026-12-18 with `secret/data/ci/registry` (read) — verified on prod (`policy read ci-deploy-prod` shows it); same loop wrote dev/stage.
+- Registry credentials flow proven end-to-end: deploy token `day7-registry-pull` (read_registry, no expiry) → Vault KV `secret/ci/registry` (v1, 2026-12-18T13:51Z) → `registry-credentials` dockerconfigjson in dev/stage/prod namespaces → digest pull verified `pull-ok` on all three clusters.
+- `alpine/k8s:1.31.4` pull-tested? No — image pin verified via registry API (Hub 200); runner must pull it on first deploy job — if Hub unreachable from compose net, fallback = mirror into `gitlab:3050/alpine/k8s:1.31.4` (documented fallback, not yet needed).
+- Journal (GitHub) pushes this session: `526584e` (runbook), `ede7cb6` (Part A+B). Transient PAT used; **the PAT was also pasted in chat → rotate/revoke advisable**. Nothing force-pushed; origin/main == ede7cb6 (host clone parked at 5319f29 + 3 dirty files — canonical copy is this workspace; `.runner_system_id` never commit; `config.toml` untouched).
+- Host-side `git pull --ff-only` aborts: git refuses to overwrite local `.gitlab-ci.yml`/`Dockerfile` (byte-identical to incoming) + `docker-compose.yml` (3 stale Day-1 comment lines). Decision: leave host clone as-is; do not stash/checkout on host.
+- Consumer `.gitlab-ci.yml` = `08ae7536…` — NOT yet on GitLab (Web IDE commit pending user action); byte-identity check to run after UI lands it.
