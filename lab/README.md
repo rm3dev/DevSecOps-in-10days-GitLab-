@@ -39,7 +39,7 @@ Full self-hosted stack for our 10-day DevSecOps sprint, running on one VM via Do
 | GitLab SSH   | 3001      | 22             | git@gitlab:3001        |
 | Registry     | 3050      | 5050           | http://gitlab:3050     |
 | SonarQube    | 3100      | 9000           | http://<host>:3100     |
-| Vault        | 3200      | 8200           | http://<host>:3200     |
+| Vault        | 3200      | 8300           | http://<host>:3200 (server mode, raft) |
 
 ## Step 0 — One-time host setup
 

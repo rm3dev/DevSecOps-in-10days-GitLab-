@@ -2,6 +2,7 @@
 stages:
   - build
   - test
+  - deploy
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
@@ -21,3 +22,31 @@ variables:
 # Hard gate (decided 2026-12-15, Part E proof): template stays report-only; this consumer enforces.
 trivy_image:
   allow_failure: false
+
+
+# --- Day 6: Vault JWT handshake proof (CI reads its deploy kubeconfig from Vault) ---
+deploy-dev-handshake:
+  stage: deploy
+  image: hashicorp/vault:2.2.2     # vault CLI only; no tags: — runner is untagged
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: "http://vault:8300"
+  variables:
+    VAULT_ADDR: "http://vault:8300"
+    VAULT_ROLE: "ci-gitlab-dev"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  before_script:
+    - set +x
+    - umask 077
+  script:
+    - |
+      set -eu
+      VAULT_TOKEN=$(vault write -field=token auth/jwt/login role="$VAULT_ROLE" jwt="$VAULT_ID_TOKEN")
+      export VAULT_TOKEN
+      vault kv get -field=kubeconfig secret/ci/kubeconfig/dev > "$CI_PROJECT_DIR/kubeconfig"
+      test -s "$CI_PROJECT_DIR/kubeconfig"
+      echo "kubeconfig OK ($(wc -c < "$CI_PROJECT_DIR/kubeconfig") bytes; contents never printed)"
+      grep -q "apiVersion: v1" "$CI_PROJECT_DIR/kubeconfig"
+      rm -f "$CI_PROJECT_DIR/kubeconfig"
+      vault token revoke -self || true

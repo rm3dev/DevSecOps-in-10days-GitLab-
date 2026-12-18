@@ -7,7 +7,8 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-# Day 6 — Vault server-mode raft store (NEVER commit)
-vault/
+# Day 6 — Vault server-mode raft store (NEVER commit); config (no secrets) IS committed
+**/vault/data/
+**/vault/logs/
 *.vault-init
 vault-init*.txt

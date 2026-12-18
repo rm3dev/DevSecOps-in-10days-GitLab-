@@ -109,21 +109,22 @@ services:
       - devsecops-net
 
   # ---------------------------------------------------------------------------
-  # HashiCorp Vault (Secrets Management)
-  # NOTE: Dev mode for Day 1 (easy start). We switch to server mode on Day 6
-  # when we configure JWT/OIDC auth properly.
+  # HashiCorp Vault (Secrets + JWT/OIDC auth) — server mode, raft storage
+  # Day 6: single-node server mode; JWT auth for GitLab CI id_tokens
+  # (image default CMD is ["server","-dev"] — dev mode; command override required)
   # ---------------------------------------------------------------------------
   vault:
-    image: hashicorp/vault:latest
+    image: hashicorp/vault:2.2.2   # D10 pinned; never :latest
     container_name: vault
     restart: unless-stopped
+    command: ["server"]            # production mode; image default is ["server","-dev"] (dev mode!)
     cap_add:
       - IPC_LOCK
-    environment:
-      VAULT_ADDR: "http://0.0.0.0:8200"
-      VAULT_DEV_ROOT_TOKEN_ID: "dev-root-token"
-    command: server -dev -dev-listen-address=0.0.0.0:8200
+    volumes:
+      - ./vault/config:/vault/config:ro
+      - ./vault/data:/vault/data
+      - ./vault/logs:/vault/logs
     ports:
-      - "0.0.0.0:3200:8200" # Vault UI -> http://<server>:3200 (token: dev-root-token)
+      - "0.0.0.0:3200:8300"
     networks:
       - devsecops-net
