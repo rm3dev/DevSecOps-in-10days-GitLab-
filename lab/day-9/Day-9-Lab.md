@@ -78,7 +78,8 @@ CLI absent on host (user restriction) — config-scan summary captured via opera
 1. `hardened.yaml` + `seccompProfile: RuntimeDefault` (pod securityContext) — committed in journal (unpushed until go).
 2. Applied in `dev` ns after fixes: delete+apply; `main-latest` missing → digest pin `504e6095…`; registry private → `imagePullSecrets: [registry-credentials]`; pod Running; jsonpath confirms `seccompProfile:{type:RuntimeDefault}`.
 3. Falco re-verify with fix (13:28:04Z): "A shell was spawned in a container with an attached terminal" — detection intact, user_uid=10001.
-4. Operator re-scan: 73 → 74 (supporting). Manifest-scan authoritative flip: pending intranet CI `kubescape_scan` on push batch (report-only); Day-5 close-out line documents it.
+4. Operator re-scan: 73 → 74 (supporting).
+5. Manifest-scan authoritative flip — TWO pushes: (a) `hardened.yaml` only → pipeline **#88** (commit `6ce74b6`): Linux hardening still Failed 4/5 (base Deployment seccomp-less), Resource Summary **96.00%**; (b) + `base/deployment.yaml` seccomp → pipeline **#89** (branch day9-seccomp-base, merged): **NSA 20/20 PASSED, Linux hardening 0/5 → 100.00%, Job succeeded** — DAY5-LAB-002 fully closed. Deploy path note: `deploy_dev` green in #89 (seccomp-hardened pods, smoke OK — verify `kubectl -n dev get deploy order-service -o jsonpath='{.spec.template.spec.securityContext}'`).
 
 ## Evidence log (fill as we go)
 
@@ -88,4 +89,4 @@ CLI absent on host (user restriction) — config-scan summary captured via opera
 | 2 Falco detection | ✅ modern_ebpf loaded; TTY shell spawn detected (Notice); non-TTY silent (expected); EROFS write blocked at FS — no invent |
 | 3 Kubescape scan | ✅ scan-only install; OperatorCommand mechanism; compliance-score 73; image-vuln CRs captured; no webhook; grype cold-download noted |
 | 3b admission experiment | ⏭ skipped by design (admission stays disabled; stock-Ignore drill deferred — no triage cadence yet) |
-| 4 DAY5-LAB-002 | ✅ fix applied+deployed+verified (seccomp jsonpath, Falco re-detect, operator 73→74); manifest flip pending CI |
+| 4 DAY5-LAB-002 | ✅ CLOSED 100% — #88 (96%, base gap) → #89 (NSA 20/20, Linux hardening 100%); Falco re-detect OK; operator 73→74 |
