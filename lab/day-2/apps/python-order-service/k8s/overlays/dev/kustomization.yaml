@@ -1,4 +1,7 @@
 # Day 7 — dev overlay: namespace only; digest pin lives in base (single source of truth).
+# Day 8 — adds NodePort 31081 exposure + allow-zap-ingress NetworkPolicy (DAST reachability).
 namespace: dev
 resources:
   - ../../base
+  - service-nodeport-patch.yaml
+  - zap-ingress.yaml
