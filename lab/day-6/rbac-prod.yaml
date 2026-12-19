@@ -23,7 +23,7 @@ rules:
     verbs: ["create"]                          # create cannot be resourceNames-scoped (RBAC limitation)
   - apiGroups: ["networking.k8s.io"]
     resources: ["networkpolicies"]
-    resourceNames: ["default-deny"]             # only the one overlay policy; NO list/watch beyond it
+    resourceNames: ["default-deny", "allow-zap-ingress"]   # the two named overlay policies; NO list/watch beyond them
     verbs: ["get", "update", "patch"]
   - apiGroups: [""]
     resources: ["pods/portforward"]             # smoke check — create-only subresource access
