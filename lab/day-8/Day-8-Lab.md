@@ -51,4 +51,5 @@ Baseline alert list → pick a HIGH (e.g. XSS / missing headers) → show instan
 - Journal push (go) → README Day-8 row flip → Day-9 pointer (Falco runtime on the same digest pod + Kubescape operator).
 
 ## Errata (append as we go)
+- **2026-12-19:** dev overlay kustomization failed `apply -k` — `service-nodeport-patch.yaml` (a patch) was listed under `resources:` → `may not add resource with an already registered id: Service.v1.[noGrp]/order-service`. **Fix:** patch moved to `patches:` (strategic merge); `resources:` keeps only NEW objects (`zap-ingress.yaml`). Lesson: overlays — new objects in `resources:`, changes to existing objects in `patches:`. Failure occurred **before** any cluster change; live dev untouched.
 - (pending verifications) zaproxy/zap-stable:2.15.0 pull on runner; ZAP wrapper `/zap/zap-api-scan.py` path on 2.15.0 (mount-hint from guide errata #9); exit codes 0/1/2/3 semantics — `-I` behaves as documented; ZAP_TARGET UI var creation; juice-shop image size/pull on kind node; port-forward vs docker --network path.
