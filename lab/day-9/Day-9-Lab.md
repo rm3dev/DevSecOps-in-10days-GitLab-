@@ -26,12 +26,30 @@
 - (pending Part 1) kernel/BTF status; helm version; chart values-keys verification on install (`driver.kind`, `capabilities.*`, `storage.*`); falcosidekick stays disabled; driver-loader tag = chart default (verify).
 - (pending Part 3) admission CRD names/kinds; operator component names; CR scan-trigger mechanism; CRD install-once caveat on uninstall.
 
+## Part 2 — Falco install + controlled detection (evidence, 2026-12-19)
+
+- `helm install falco falcosecurity/falco --version 9.2.2 -n falco --create-namespace --set driver.kind=modern_ebpf` — first run deployed (rev 1); accidental double-run → "cannot re-use a name that is still in use" (harmless; Helm install ≠ idempotent — use `helm upgrade` henceforth). Release: chart `falco-9.2.2`, app `0.45.2`, STATUS `deployed`.
+- **3/3 DaemonSet pods Running 2/2 (falco + falcoctl sidecar), 0 restarts.**
+- `falco-falcoctl` + `falco` ConfigMaps only — **default rules are image-baked** (`/etc/falco/falco_rules.yaml`), not a separate rules ConfigMap; schema validation ok.
+- Log confirms: `Opening 'syscall' source with modern BPF probe.` — modern_ebpf, NOT kmod/auto fallback. Kernel 6.8.0-1018-azure, BTF present.
+- Rule classes observed in the wild (host/runc noise, dev cluster): "Executing binary not part of base image" (Critical ×3, runc mount) and "Log files were tampered" (Warning, dpkg.log openat) — container_id resolved, `container_name=<NA>`, `k8s_pod_name=<NA>`.
+
+**TTY vs non-TTY (the honest finding):**
+- `kubectl -n dev exec day9-fixture -- sh -c '...'` (non-interactive) → **NO Falco event.** Default terminal-shell rule is TTY-conditioned.
+- `kubectl -n dev exec -it day9-fixture -- sh -c 'echo day9-tty-spawn; exit'` (interactive) → **EVENT FIRED (2026-12-19T13:03:32Z):** `Notice A shell was spawned in a container with an attached terminal | evt_type=execve user_uid=10001 process=sh proc_exepath=/usr/bin/dash parent=runc command=sh -c echo day9-tty-spawn; exit terminal=34816 exe_flags=EXE_LOWER_LAYER container_id=f03db81fdee0 k8s_pod_name=<NA> k8s_ns_name=<NA>` — **detection proven end-to-end.**
+- `touch /etc/day9-lab-marker` → `Read-only file system` — write denied at FS layer; no rule needed/fired. Do NOT count this as an alert.
+
+**Errata:**
+- k8s metadata enrichment is OPT-IN (k8s-metacollector): without it, evidence carries container_id only — correlate via `kubectl get pods -o wide` or container_id. Cost unverified — left OFF by design for the lab.
+- Exact rule name "A shell was spawned in a container with an attached terminal" (Notice) — NOT generic "Terminal shell in container"; rule semantics = attached TTY (`terminal=NonZero`), non-interactive execs unaffected by default rules.
+- Container runtime socket resolution worked for host-containerd (kind nodes) — host/runc mount events appear with `container_id=host`; expect noise from runc itself (mount Critical trio) — triage, don't panic; suppression candidates → DAY9-LAB-001 if ever needed.
+
 ## Evidence log (fill as we go)
 
 | Part | Result |
 |---|---|
-| 1 precheck | _pending_ |
-| 2 Falco detection | _pending_ |
+| 1 precheck | ✅ kernel 6.8.0-azure, BTF OK, helm v3.22.2, kind-dev ×3 nodes Ready, metrics-API absent (normal for kind) |
+| 2 Falco detection | ✅ modern_ebpf loaded; TTY shell spawn detected (Notice); non-TTY silent (expected); EROFS write blocked at FS — no invent |
 | 3 Kubescape scan | _pending_ |
 | 3b admission experiment | _pending (optional)_ |
 | 4 DAY5-LAB-002 | _pending_ |
