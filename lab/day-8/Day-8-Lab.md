@@ -55,3 +55,25 @@ Baseline alert list → pick a HIGH (e.g. XSS / missing headers) → show instan
 - (pending verifications) zaproxy/zap-stable:2.15.0 pull on runner; ZAP wrapper `/zap/zap-api-scan.py` path on 2.15.0 (mount-hint from guide errata #9); exit codes 0/1/2/3 semantics — `-I` behaves as documented; ZAP_TARGET UI var creation; juice-shop image size/pull on kind node; port-forward vs docker --network path.
 - **2026-12-19:** RBAC scoped netpol grant too narrow — CI could `get` only `default-deny`, not the new `allow-zap-ingress` → `apply -k` failed "networkpolicies \"allow-zap-ingress\" is forbidden" (Service flip applied; Deployment/rollout untouched). **Fix:** scoped `resourceNames` → `["default-deny", "allow-zap-ingress"]` in `lab/day-6/rbac-{dev,stage,prod}.yaml`; applied on host; deploy_dev Retry. Lesson: when an overlay gains a second named resource, extend the scoped RBAC in the same change.
 - **2026-12-19:** ZAP wrapper exit-3 — "A file based option has been specified but the directory '/zap/wrk' is not mounted" — wrapper only checks `os.path.exists('/zap/wrk/')` (running_in_docker() path). GitLab docker executor mounts nothing at /zap/wrk. **Fix:** `before_script: mkdir -p /zap/wrk` + copy `/zap/wrk/zap-*` back into `$CI_PROJECT_DIR` for artifact globs. ZAP_TARGET env-scoped variable confirmed working (deploy_dev green incl. allow-zap-ingress + NodePort 31081 flip).
+
+## Part D — triage log (live)
+
+| # | Finding | Severity | Target | Decision | Ticket / Evidence |
+|---|---|---|---|---|---|
+| 1 | ZAP is Out of Date (scanner version 2.15.0 vs current stable 2.17.0) | Medium | zap-stable image itself, NOT the app | **Ticketed ignore** — keep `zaproxy/zap-stable:2.15.0` (user decision 2026-12-19); revisit at Day-9/Day-10 or on next image bump | `DAY8-LAB-001` — owner: devsecops lab (repo); expiry: 2027-03-01; rationale: finding reflects scanner age, not app risk; pipeline is report-only; bump deferred deliberately, not by oversight |
+| 2 | X-Content-Type-Options Header Missing | Low | API responses (`X-Content-Type-Options: nosniff` not set) | **Ticketed ignore** (user decision 2026-12-19); fix = one-line header middleware, deferred to next app touch | `DAY8-LAB-002` — owner: devsecops lab (repo); expiry: 2027-03-01; rationale: browser MIME-sniffing header; JSON API, nosniff deferred deliberately, not bare-ignore |
+| 3 | A Client Error response code was returned (422) | Informational | API validation responses | **Ticketed ignore** (user decision 2026-12-19) | `DAY8-LAB-003` — owner: devsecops lab (repo); expiry: 2027-03-01; rationale: FastAPI default 422 validation status (Alert on HTTP Response Code Error script); framework behavior, not app bug |
+| 4 | Non-Storable Content | Informational | API responses | **Ticketed ignore** (user decision 2026-12-19) | `DAY8-LAB-003` (same ticket) — non-storable is CORRECT for API responses; no action |
+| 5 | Storable and Cacheable Content | Informational | benign endpoint (openapi.json/health class) | **Ticketed ignore** (user decision 2026-12-19) | `DAY8-LAB-003` (same ticket) — benign endpoint caching; revisit if sensitive/user-specific endpoints ever become cacheable |
+
+## Gate decision — 2026-12-19 (documented, not silent)
+
+**Criterion (Part F) technically satisfied:** zero untriaged Highs; ALL findings fixed/ticketed — `DAY8-LAB-001` (ZAP out of date, keep 2.15.0), `DAY8-LAB-002` (X-Content-Type-Options, deferred), `DAY8-LAB-003` (422 + Non-Storable + Storable/Cacheable). No app-level High/Critical findings observed.
+
+**Decision: `zap_api_scan_dev` stays `allow_failure: true` (report-only).** Flip NOT done — deferred deliberately to Day-9/close-out, not because criterion unmet. Reasons: (a) single successful scan is thin evidence for making the gate binding; (b) flip = separate documented Day-4/5 playbook decision; (c) all WARNs currently pass via `-I` — binding failure needs a FAIL-level rule config + observed behavior on ≥2 consecutive runs. Revisit at Day-9 (Falco) close-out with fresh pipeline data.
+
+## Evidence (minimal, 2026-12-19)
+
+- `deploy_dev` on `d612901a`: GREEN after RBAC widen (`allow-zap-ingress created`); Service → NodePort 31081; deployment rollout OK; smoke OK. Deployed digest `sha256:8990fd8cfe52fc9ad4cd16f2ae10ce367851e1a7b423ef9400a0f23f34bc28a9`.
+- `dast / zap_api_scan_dev`: GREEN (report-only) — ZAP target reached via `ZAP_TARGET` env var (dev, Protected); wrapper confirmed present at `/zap/zap-api-scan.py`; `/zap/wrk` mkdir fix applied (`31471a9`); artifacts `zap-api-report.html` + `zap-warnings.md` uploaded; scan findings triaged (rows 1-5 above). Pipeline/job numbers not recorded this session.
+- Digest caveat: kaniko rebuilds change digest every build (`959e59ff…` → `8990fd8c…`) — never hardcode `KANIKO_DIGEST`.
