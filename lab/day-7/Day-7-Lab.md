@@ -111,7 +111,7 @@ Chain (built on current file — deploy lane already exists):
 gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (hard gate) → kubescape_scan → python-test → sonar_scan
   → deploy_dev (auto, on main) → deploy_stage (manual) → deploy_prod (manual)
 ```
-**Consumer `.gitlab-ci.yml` — AS BUILT 2026-12-18** (sha256 `08ae7536…`, 223 lines, YAML-validated; journal uncommitted; live project lands via Web IDE — shared host is pull-only, nothing pushes from it; no sandbox route to intranet GitLab):
+**Consumer `.gitlab-ci.yml` — AS BUILT 2026-12-18, as-landed 2026-12-19** (sha256 `08ae7536…`, 223 lines, YAML-validated; landed on intranet GitLab via glpat clone+push `~/gitlab-sync/python-order-service` → MR !1, merged into `main` (`ab8ddf2a`) — shared host remains GitHub pull-only; GitLab landing uses a separate ephemeral clone, never the host journal clone; no sandbox route to intranet GitLab):
 - `.deploy-base` (consumer-level for now) + `deploy_dev` (auto, default branch) → `deploy_stage` (manual, needs deploy_dev) → `deploy_prod` (manual, needs deploy_stage); manual rollback jobs `rollback_dev|stage|prod` (`kubectl rollout undo` + rollout status, `allow_failure: true`); Day-6 `deploy-dev-handshake` kept.
 - Job image: `alpine/k8s:1.31.4` — Docker Hub **200** / mirror.gcr.io **404** (verified 2026-12-18). **No vault CLI in image** → JWT login + KV reads via busybox `wget` + `tr -d '\n'` + sed with optional-space tolerance; `umask 077`, `trap rm -f $KUBECONFIG EXIT`.
   Extraction **offline-tested against Vault-style pretty JSON** (token ✔; kubeconfig → YAML-valid ✔); live delimiter shape confirmed from real `kv get -format=json` (`…dev\n"}, "metadata"` family — `"    },    "metadata"`).
@@ -119,9 +119,16 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 - `KANIKO_DIGEST` via dotenv from `kaniko_build` job (verified in `templates/kaniko-push.yml` 2026-12-18); template job names verified: `python-test`, `kaniko_build`, `trivy_image`, `kubescape_scan`, `sonar_scan`, `gitleaks_gate`.
 - `environment: { name: dev|stage|prod }` — **NO url** (no public endpoint; smoke is port-forward only; NodePorts 31081-3 have no Service behind them — do NOT publish fake URLs); `resource_group: <env>` on deploy+rollback jobs (serializes); `rules: default branch only`; stage/prod `when: manual` + `allow_failure: false`.
 - `kubeconfig` has current-context = env (embedded CA) → **no `--context` flags**; contents never printed; file removed by trap; nothing lands in artifacts.
-- **kubeconfig TTL 24h** — pipeline must run before **2026-12-19T12:32Z**, else re-run the Part A loop.
+- **kubeconfig TTL 24h** — initially minted 2026-12-18T12:32Z (expired); **re-created 2026-12-19T05:32Z** (kind exports → Vault KV, verify=0 ×3, 200/200/200 TLS) with 24h TokenRequests, embedded per-cluster CA — valid until **2026-12-20T05:32Z**. Any re-run after that needs the same loop (see errata 2026-12-19 #1–#3).
 
 **GATE:** default-branch pipeline green through `deploy_dev`; `deploy_stage` manual click → green; `deploy_prod` manual click → green; environment history shows 3 deployments w/ same digest.
+
+**OUTCOME (2026-12-19):** ✅ GATE PASSED end-to-end.
+- Consumer `.gitlab-ci.yml` landed via **MR !1** (`day7-promotion-dag` → `main`; protected main rejected direct push — branch + 1-click merge route). MR pipeline #69 = full gates, **no deploy jobs** (rules: main-only). Merge → `main` @ `ab8ddf2a` → pipeline built D1-promote `03f3871b…` (kaniko artifact `03f3871b…`).
+- `deploy_dev` (auto) GREEN @ 2026-12-19T05:23Z; `deploy_stage` (manual Play) GREEN @ 05:33Z; `deploy_prod` (manual Play) GREEN @ 05:34Z — **same digest `03f3871b…` promoted to all three**; verified via `kubectl get deploy order-service -o jsonpath='{.spec.template.spec.containers[0].image}'` on kind-{dev,stage,prod} (identical).
+- Runner cold-pull `alpine/k8s:1.31.4` (Docker Hub) OK; full DAG green: `gitleaks_gate → kaniko_build → trivy_image (hard gate, PASS) → kubescape_scan → python-test → sonar_scan → deploy_*`.
+- All deploy jobs self-revoked their Vault token (`auth/token/revoke-self`) after deploy.
+- See Part E: full break-it drill executed against this lane; after revert, all three envs re-promoted to `1d783e11…c743966` (D2).
 
 ---
 
@@ -131,6 +138,26 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 - `resource_group: stage/prod` protect runs; document cancel-in-progress semantics.
 - Manual buttons ≠ approval control (CE): call out in doc; prod safety = protected main + least-privilege roles + `"Pipelines must succeed"` MR rule.
 
+**OUTCOME (2026-12-19):** ✅ Vault audit correlation delivered WITHOUT any job re-run (file audit device was **already enabled** at `/vault/logs/audit.log` — predates the promotion; assistant-created `/vault/data/audit/` removed). Extracted time/op/path (no tokens/HMACs) — promotion reads correlate cleanly:
+
+| Time (UTC) | login phase | path | event |
+|---|---|---|---|
+| 2026-12-19T04:52:49 | read | `secret/data/ci/kubeconfig/dev` | deploy_dev #1 fail (server `0.0.0.0` → runner `connection refused`) — RED |
+| 05:09:48–49 / 05:11:54–56 | update | `secret/data/ci/kubeconfig/{dev,stage,prod}` | re-store #1/#2 (wrong-CA bug → kind-exports fix; see errata #2/#3) |
+| 05:12:31–32 | read | registry + kubeconfig/dev | deploy_dev retry fail — RBAC `secrets get` Forbidden on `registry-credentials` |
+| **05:23:20** | read | registry + kubeconfig/dev | **deploy_dev GREEN** |
+| 05:25:20 | read | registry + kubeconfig/stage | deploy_stage fail — `x509: certificate signed by unknown authority` (stage CA mismatch) |
+| 05:27:26 | read | kubeconfig ×3 | assistant CA diagnostics (`kv get` sha compare) |
+| 05:32:25–27 | update | kubeconfig ×3 | re-store #3 — per-cluster CAs from `kind get kubeconfig --name <env>`; all verify=0 / HTTP 200 |
+| **05:33:15** | read | registry + kubeconfig/stage | **deploy_stage GREEN** |
+| **05:34:36** | read | registry + kubeconfig/prod | **deploy_prod GREEN** |
+| 06:10–06:12 | read | kubeconfig/dev ×N | Part E break-it drill (deploy_dev RED → auto rollout undo) |
+
+- Deploy jobs self-revoked their Vault JWT after each deploy (`auth/token/revoke-self`); token TTL 900s bound to protected `main`.
+- **Serialization:** deploy/rollback jobs carry `resource_group: <env>` → one concurrent deploy job per environment; default mode cancels superseded in-progress runs in favor of the newest (cancel-in-progress). Rollback jobs share the same group (never fight an in-flight rollout).
+- **CE honesty:** GitLab CE has **no environment approvals** (Premium-only). Manual Play buttons are workflow gates, **not** an approval boundary. Prod safety = protected `main` + MR rule `"Pipelines must succeed"` + trivy hard gate + least-privilege deployer SA (scoped per this file's errata #5) + full audit trail. Stated plainly: a Maintainer could bypass by triggering prod job variants only through normal main-protected flow; there is no second approver concept at CE.
+- Environments (Operations → Environments) show per-env deployment history (dev RED/rollback sequence visible; stage/prod green promotions visible); digest equality confirmed via kubectl jsonpath (`03f3871b` pre-drill, `1d783e11` post-drill) — UI export not separately committed to this file (redaction overhead vs value); audit.log + pipeline logs are the authoritative evidence here.
+
 ---
 
 ## Part E — Break-it (RED → auto-rollback)
@@ -139,6 +166,19 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 3. E-B3 (optional): manually click `deploy_prod` on a **stale** pipeline whose digest was GC-checked — lesson: verify digest in job log vs registry (`crane digest gitlab:3050/...:main-latest --plain-http` or API).
 **Capture verbatim outputs.**
 
+**OUTCOME (2026-12-19):** ✅ E-B2 executed end-to-end (Option 2, full pipeline drill; E-B1 deferred to backlog — same failure class as readiness-block noted below).
+- Break commit on branch `day7-break-it` (app/main.py): `/health` returns **503 only for busybox `Wget` User-Agent**; kube-probe UA → 200. Deterministic — readiness passes, rollout completes, smoke (wget) fails.
+  - Why not 503-for-everyone: readiness probe hits the same endpoint → pods never Ready → rolling update stalls → `rollout status --timeout=180s` fails → job RED **before** smoke → rollback guard never fires (documented design constraint; probes-first decision interacts with smoke guard).
+- MR #2 (`day7-break-it` → `main`) → main pipeline @ `a13280b8` → kaniko D1 `2cd3e125…c9fb` → **trivy hard gate PASS** (same base image/deps) → deploy_dev AUTO:
+  - readiness 200 → `deployment "order-service" successfully rolled out` at 2026-12-19T06:11:05Z;
+  - smoke: first wget `connection refused` (port-forward race — benign, retry-covered) → **503 × 18** (~60 s) → **`SMOKE FAILED → auto rollout undo`** at 06:12:05Z → `deployment.apps/order-service rolled back` → rollout OK 06:12:26Z (previous ReplicaSet = `03f3871b` image) → `rolled back; investigate before re-promoting` → **exit 1 → RED pipeline**.
+  - Vault audit: dev kubeconfig read count 36 at drill time (all promotion/fail/diagnostic reads logged, correlates).
+  - Post-undo host check: `/health` → **200** (wget UA irrelevant on rolled-back good app); `kubectl rollout history` shows revisions 2/4/5 (limit 3).
+- **Environments** showed the failed deployment `2cd3e125…` + rollback to `03f3871b…` (retained in env history).
+- **Revert** (`day7-break-it-revert`, exact inverse of break patch) → MR #3 → merge → rebuild → main pipeline GREEN, D2 `1d783e11…c743966` → deploy_dev AUTO GREEN → **deploy_stage / deploy_prod Play** → final state **dev=stage=prod @ `1d783e11…c743966`** (kaniko not bit-reproducible; D2 semantically identical to pre-break good image).
+- Auto-rollback wire (`wget loop → SMOKE=0 → kubectl rollout undo → rollout status → exit 1`) **fires end-to-end with zero human intervention**; only after explicit investigation would a re-promote be correct — consistent with the `rolled back; investigate` message and the manual Play gates on stage/prod.
+- **Not executed:** E-B1 (bogus digest) — would take deploy path to rollout-status timeout (RED, **no auto-undo** by CI design); E-B3 (stale-pipeline digest check). Both left as documented backlog; the pipeline RED/undo machinery is now proven once for real.
+
 ---
 
 ## Part F — Evidence + close-out
@@ -146,6 +186,17 @@ gitleaks_gate(.pre) → kaniko_build (+KANIKO_DIGEST dotenv) → trivy_image (ha
 - Vault root revoke (generate-root minted token from Part A) + note `~/vault-init.bak` disposition decision (keep vs delete — separate gate).
 - Commit + push (go).
 - **Day-8 pointer: ZAP against live dev/stage endpoint; Day-9 pointer: OPA/Kubescape operator prod admission; Day-10: ArgoCD pull replaces `set image` with digest-bump PRs — overlays already structured for it.**
+
+**CLOSE-OUT (2026-12-19):**
+- [x] Parts 0/A/B/C/D/E evidence folded into this file (Part C/D/E outcome blocks; errata 2026-12-19 #1–15).
+- [x] README Day-7 row flipped to Lab ✅ with execution summary; RBAC README row updated (scoped Day-7 grants).
+- [x] Promotion proof: dev(auto)/stage/prod(manual) all on `1d783e11…c743966` (post-revert); rollback proof (Part E) captured verbatim in job log; audit correlation table in Part D.
+- [x] Digest discipline maintained throughout (no tag ever deployed; base pin + `KANIKO_DIGEST` dotenv + `set image @<digest>`).
+- [x] **Vault root revoke — EXECUTED 2026-12-19 (user confirmed "done" post-`revoke -self`; verification reported REVOKED).** The exposed Option-2 root is dead; future Vault admin work would need a fresh generate-root ceremony (by design).
+- [ ] GitHub PAT rotation (user action — see errata #8); glpat revoke (user action — see errata #8).
+- [ ] `~/vault-init.bak` disposition decision (keep vs delete) — user call, not bundled here.
+- [ ] Registry cleanup: D1 `2cd3e125…` (Part E broken build) remains in `gitlab:3050` — optional delete; D2 `1d783e11…` is the current good digest; keep 03f3871b as the last-known-good for a while.
+- [ ] Journal commit + push of this close-out docs pass — awaits explicit go.
 
 ## Redaction attestation (standing)
 No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. Placeholders only (`<HOST_IP>`). Full digest `sha256:0b40ccdd…` is recorded intentionally (non-secret promoted artifact); Day-5/6 baseline `fca2ee7c…` kept as history. `seccompProfile` untouched (DAY5-LAB-002 open by decision).
@@ -164,3 +215,23 @@ No host IPs/hostnames/PATs/tokens/kubeconfig contents in this file or commits. P
 - Journal (GitHub) pushes this session: `526584e` (runbook), `ede7cb6` (Part A+B). Transient PAT used; **the PAT was also pasted in chat → rotate/revoke advisable**. Nothing force-pushed; origin/main == ede7cb6 (host clone parked at 5319f29 + 3 dirty files — canonical copy is this workspace; `.runner_system_id` never commit; `config.toml` untouched).
 - Host-side `git pull --ff-only` aborts: git refuses to overwrite local `.gitlab-ci.yml`/`Dockerfile` (byte-identical to incoming) + `docker-compose.yml` (3 stale Day-1 comment lines). Decision: leave host clone as-is; do not stash/checkout on host.
 - Consumer `.gitlab-ci.yml` = `08ae7536…` — NOT yet on GitLab (Web IDE commit pending user action); byte-identity check to run after UI lands it.
+
+## Execution errata (2026-12-19)
+1. **Kubeconfig server `https://0.0.0.0:6443`** (Day-6 flow) — runner-side `dial tcp 0.0.0.0:6443: connection refused` (0.0.0.0 inside the runner container = runner itself); host-side probe also failed (`other :6443 → 000 verify=1`). **Fix:** re-created kubeconfigs with the local interface whose IP is in the apiserver cert SANs (`GOOD_IP` boolean scan; 127.0.0.1/localhost also SAN-valid for host view). Never put `0.0.0.0` in a kubeconfig server URL (it is not routable from containers); if SAN coverage is impossible, skip-TLS is the documented fallback — declined here (full TLS restored).
+2. **Per-cluster kind PKI** — every kind cluster has its OWN CA. Assistant extraction bug: `kubectl config view --raw -o jsonpath='{.clusters[0]…}'` returns the FIRST cluster entry for every context → Vault got dev's CA staged into all three KV paths → stage/prod jobs failed `x509: certificate signed by unknown authority` (job log fingerprint). **Fix:** CA/server resolved from `kind get kubeconfig --name <env>` exports (single-cluster, deterministic; SHA compare dev/stage/prod → distinct: CAs confirmed). **Rule going forward: never `.clusters[0]` — context-resolve or use kind exports.**
+3. Merged `~/.kube/config` shows `current-context: kind-prod` — host operations that rely on implicit current-context (e.g. bare `kubectl get ns`) hit prod; always pass `--context kind-<env>` explicitly; assistant context-blind queries produced the "all three CAs identical" red herring (in addition to #2).
+4. **Host file-store layout corrected:** Vault KV `secret/ci/kubeconfig/<env>` v-latest = exports-based configs above (verify=0, HTTP 200/200/200 at 05:32Z). Tokens are 24h TokenRequests (expire 2026-12-20T05:32Z). Prior versions remain in KV history (old CAs) — harmless, retained.
+5. **RBAC gaps vs Day-7 rollout (the Day-6 Role was too tight for GitOps apply):** added, per env, in `lab/day-6/rbac-{dev,stage,prod}.yaml` (journal commit `ea8b4d4`, pushed to GitHub 2026-12-19): `secrets` `resourceNames=[registry-credentials]` `get,patch,update` (no list/watch/create, no other secrets); `networkpolicies` `create` (unscoped — RBAC cannot scope create) + `default-deny` `get,update,patch`; `pods/portforward` `create`. Nothing else widened; still no delete / no escalate-bind-impersonate / no `*`. Exposed live by `deploy_dev` job failing `secrets "registry-credentials" is forbidden` — host `kubectl auth can-i --list` confirmed; pipeline then green.
+6. **Kind cert SANs fixed at creation** (`setup-kind-3.sh`: creation-time `HOST_IP`, localhost, 127.0.0.1, `gitlab`) — `hostname -I` first token today is NOT in SANs → TLS verify failures. Kubeconfig servers must use a SAN-listed address (found via boolean probe; never printed to chat).
+7. **GitLab landing route changed** from Web-IDE to `git clone` + rsync + push with ephemeral glpat (`~/gitlab-sync/python-order-service`) → branch `day7-promotion-dag` → **MR !1** (protected main rejects direct push with 403). MR pipeline ran gates only (deploy jobs are main-only by design; no environment changes from MR). GitHub journal clone on the shared host remains **pull-only**, as standing rule.
+8. **Security disclosures this session:**
+   - GitHub PAT (`github_pat_…` prefix) pasted in chat **3×** (Part C push, ea8b4d4 push, day-7 work context) — user advised rotate/revoke after ea8b4d4 push; rotation outstanding.
+   - **Vault root token (Option-2 root minted 2026-12-18) printed in assistant output** — redaction missed the `id` field of `vault token lookup`. User explicitly accepted risk window **until Part F; root revoked at this close-out**.
+   - glpat (GitLab write_repository) — used for pushes; revoke advised (one-time pipeline landing now complete).
+9. **file audit device was ALREADY ENABLED** at `/vault/logs/audit.log` (predates Day-7 promotion). Assistant assumption that it was disabled (and mkdir of `/vault/data/audit/`) was wrong; dir removed; audit needs no enable step. Promotion reads ARE correlated in Part D.
+10. **`commonLabels` kustomize warning** (`labels` preferred) in deploy log — cosmetic; base overlay unchanged by decision (Day-10 ArgoCD renders same tree; revisit then).
+11. Smoke-loop first attempt **race**: `wget: can't connect to remote host (127.0.0.1)` immediately after port-forward spawn (sub-second window) — retry loop absorbs it; observed in Part E drill; benign, keep.
+12. **Auto-rollback fired end-to-end** in Part E (SMOKE=0 → `kubectl rollout undo` → RED). Design constraint confirmed: readiness-gate failures never reach smoke (rollout-status timeout instead) — auto-undo is intentionally wired ONLY to the smoke path; documented for future operators.
+13. **Runner note:** advisory `request_concurrency=1` warning on docker-runner — left untouched (live host config; skip-worktree guard). Do NOT "fix" ad hoc.
+14. Journal builds: RBAC scope commit `ea8b4d4` (2026-12-19, pushed with transient credential helper; never persisted); Part C as-built `2f65648` (2026-12-19). Tree clean vs origin/main.
+15. **Host kubeconfig hygiene:** merged `~/.kube/config` not repaired (host user's file); all automation this session used `--context kind-<env>` explicitly. Recommend host user prunes/re-merge (`kind export kubeconfig --name <env>`) at leisure.
