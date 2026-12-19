@@ -13,7 +13,22 @@ rules:
   - apiGroups: [""]
     resources: ["services","configmaps"]
     verbs: ["get","list","watch","create","update","patch"]
-  # NO secrets get/list/watch. NO delete. NO escalate/bind/impersonate. NO '*'.
+  # Day-7 promotion needs (least-privilege, scoped):
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["registry-credentials"]   # imagePullSecret only — no other secrets, NO list/watch
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create"]                          # create cannot be resourceNames-scoped (RBAC limitation)
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    resourceNames: ["default-deny"]             # only the one overlay policy; NO list/watch beyond it
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods/portforward"]             # smoke check — create-only subresource access
+    verbs: ["create"]
+  # NO secrets list/watch. NO delete. NO escalate/bind/impersonate. NO '*'.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
