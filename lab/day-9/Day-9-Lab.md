@@ -53,3 +53,39 @@
 | 3 Kubescape scan | _pending_ |
 | 3b admission experiment | _pending (optional)_ |
 | 4 DAY5-LAB-002 | _pending_ |
+
+## Part 3 — Kubescape Operator (scan-only) — evidence, 2026-12-19
+
+Install (dev, `-n kubescape`): chart `kubescape-operator-1.42.0`, release rev 1, STATUS deployed; components Running 1/1: `kubescape`, `operator`, `kubevuln` (after grype update), `storage`, `node-agent` ×2 — **node-agent only senses dev-worker + dev-worker2 (control-plane excluded)**; appArmor reported `unloaded` on both workers; hostdata sensed 13:17:17Z. PVC `kubescape-storage` Bound (5Gi, `standard` SC, WaitForFirstConsumer).
+
+Admission: **NOT rendered** — `kubectl get validatingwebhookconfigurations | grep kubescape` → No resources found ✓ (locked default respected).
+
+Scan mechanism discovered (docs): `kubectl -n kubescape create job --from=cronjob/kubescape-scheduler day9-manual-scan-<n>` → job creates an `OperatorCommand` CR (`kubescapeScan`, scanV1) → operator executes → **logs print "Overall compliance-score"**:
+
+- Scan ID `6f568737-b334-43a5-9cfb-c7a4baecbf9a` (13:18:36Z triggered, results 13:19:01Z): **compliance-score 73**; storage artifact `results/6f568737-…json`
+- Post-hardened re-scan (13:29:35Z, scan `61356b53-…`): **compliance-score 74** (+1)
+- `OperatorCommand` statuses: `Completed: true` (Started → Completed ~90-100s)
+- "AgentRuntimeHardening" framework 100% with **no matching resources** — honest N/A; cloud controls C-0285/C-0308 missing (no cloud APIs on kind); 2 warnings "LinuxKernelVariables expected 2, got 1" (incomplete hostdata; control-plane excluded)
+- grype DB cold download ≈5.5 min (13:06:38→13:11:55Z) — kubevuln readiness pending until done; API `grype.anchore.io` reachable from lab
+- ScanCVE error: kindest `local-path-provisioner@sha256:04b7d0…` → `MANIFEST_SCHEMA_UNSUPPORTED` — external image, not ours; logged, no action
+- `seccompprofiles.kubescape.io` CRD present, 0 CRs (no profiles materialized; profiling not exercised — acceptable for Day-9 scope)
+- Notes: SaaS backend intentionally NOT configured (standalone; warnings in install output are expected). Image-vuln CRs: `vulnerabilitymanifestsummaries` ×2 (falcoctl-artifact-install; local-path-provisioner), `vulnerabilitymanifests` ×1 (falcoctl). `servicesscanresults`: 0.
+
+CLI absent on host (user restriction) — config-scan summary captured via operator logs instead of `kubescape scan` output. Day-5 manifest NSA flip = CI evidence pending (see Day-5 close-out).
+
+## Part 4 — DAY5-LAB-002 close (2026-12-19)
+
+1. `hardened.yaml` + `seccompProfile: RuntimeDefault` (pod securityContext) — committed in journal (unpushed until go).
+2. Applied in `dev` ns after fixes: delete+apply; `main-latest` missing → digest pin `504e6095…`; registry private → `imagePullSecrets: [registry-credentials]`; pod Running; jsonpath confirms `seccompProfile:{type:RuntimeDefault}`.
+3. Falco re-verify with fix (13:28:04Z): "A shell was spawned in a container with an attached terminal" — detection intact, user_uid=10001.
+4. Operator re-scan: 73 → 74 (supporting). Manifest-scan authoritative flip: pending intranet CI `kubescape_scan` on push batch (report-only); Day-5 close-out line documents it.
+
+## Evidence log (fill as we go)
+
+| Part | Result |
+|---|---|
+| 1 precheck | ✅ kernel 6.8.0-azure, BTF OK, helm v3.22.2, kind-dev ×3 nodes Ready, metrics-API absent (normal for kind) |
+| 2 Falco detection | ✅ modern_ebpf loaded; TTY shell spawn detected (Notice); non-TTY silent (expected); EROFS write blocked at FS — no invent |
+| 3 Kubescape scan | ✅ scan-only install; OperatorCommand mechanism; compliance-score 73; image-vuln CRs captured; no webhook; grype cold-download noted |
+| 3b admission experiment | ⏭ skipped by design (admission stays disabled; stock-Ignore drill deferred — no triage cadence yet) |
+| 4 DAY5-LAB-002 | ✅ fix applied+deployed+verified (seccomp jsonpath, Falco re-detect, operator 73→74); manifest flip pending CI |

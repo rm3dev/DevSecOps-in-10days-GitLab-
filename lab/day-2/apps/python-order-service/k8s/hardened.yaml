@@ -3,20 +3,29 @@
 # C-0057 (privileged) gone by construction, CPU/memory limits present (Highs),
 # non-root (UID 10001), no privilege escalation, read-only rootfs, drop ALL caps,
 # no SA token automount. Ingress/Egress blocked is covered by network-policy.yaml.
+# 2026-12-19 (Day-9 Part 4): seccompProfile RuntimeDefault at pod securityContext → DAY5-LAB-002
+# fix; digest-pinned + imagePullSecrets registry-credentials (live dev deployment; registry is
+# private — anonymous pulls 403); main-latest tag does not exist (ErrImagePull).
 apiVersion: v1
 kind: Pod
 metadata:
   name: hardened
+  namespace: dev
+  labels: { app: order-service-hardened }
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: registry-credentials
   securityContext:
+    seccompProfile:
+      type: RuntimeDefault
     runAsNonRoot: true
     runAsUser: 10001
     runAsGroup: 10001
     fsGroup: 10001
   containers:
     - name: app
-      image: gitlab:3050/devsecops-platform/project-alpha/python-order-service:main-latest
+      image: gitlab:3050/devsecops-platform/project-alpha/python-order-service@sha256:504e609563d12e89ccc5ea679beb797e6c46c319a61a61a11eb8ea93a1e1c48d
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
