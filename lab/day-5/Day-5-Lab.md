@@ -255,3 +255,15 @@ block → revert. Only if time permits; not required for lab closure.
 - [x] Gate flip RED → green demo noted (Part E: RED on squash `227c0eb0` (9 HIGH deb13u5, exit 1) → restore → GREEN on #56; consumer hard gate kept)
 - [x] README: Day-5 Lab ✅ + this file final state filled + committed + pushed
 - [ ] GitHub PAT revoke pending (sprint end)
+
+## DAY5-LAB-002 close-out — 2026-12-19 (Day-9, Part 4)
+
+**Fix applied + verified live; manifest-scan flip = pending CI evidence.**
+
+- Fix: `seccompProfile: {type: RuntimeDefault}` at pod `securityContext` — `lab/day-2/apps/python-order-service/k8s/hardened.yaml`.
+- Hardening details learned the hard way: pod spec immutable → delete+apply; `main-latest` tag does not exist (ErrImagePull); registry is private — anonymous pulls 403; live deploys use `imagePullSecrets: [registry-credentials]` + digest pins. hardened.yaml updated to digest `504e6095…` (live dev) + pull secret.
+- Deployed in kind-dev `dev` ns: pod `hardened` Running; `seccompProfile` verified via jsonpath (`{"seccompProfile":{"type":"RuntimeDefault"}}` ✓).
+- Falco re-detection verified WITH the fix (2026-12-19T13:28:04Z): "A shell was spawned in a container with an attached terminal", user_uid=10001, container a9d62fbdbabd — RuntimeDefault does not blunt detection.
+- Live Kubescape Operator (1.42.0) re-scan: compliance-score **73 → 74** (13:29:35Z) — supporting signal only; operator scores the live cluster, not the manifest.
+- Authoritative control flip evidence = intranet CI `kubescape_scan` (report-only) on the pushed `hardened.yaml` — recorded in Day-9-Lab.md once pipeline runs.
+TICKET: DAY5-LAB-002 → **CLOSED (fix applied 2026-12-19); flip evidence CI-pending.**
