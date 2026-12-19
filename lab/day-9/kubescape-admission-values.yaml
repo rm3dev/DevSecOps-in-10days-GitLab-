@@ -1,0 +1,10 @@
+# Day-9 Part 3 — OPTIONAL admission experiment. Stock failurePolicy is Ignore.
+# Rollback to kubescape-operator-values.yaml when done (see Day-9-Lab.md Part 5).
+clusterName: dev
+storage:
+  enabled: true
+capabilities:
+  configurationScan: enable
+  vulnerabilityScan: enable
+  admissionController: enable
+  continuousScan: disable
