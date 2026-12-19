@@ -77,3 +77,33 @@ Baseline alert list → pick a HIGH (e.g. XSS / missing headers) → show instan
 - `deploy_dev` on `d612901a`: GREEN after RBAC widen (`allow-zap-ingress created`); Service → NodePort 31081; deployment rollout OK; smoke OK. Deployed digest `sha256:8990fd8cfe52fc9ad4cd16f2ae10ce367851e1a7b423ef9400a0f23f34bc28a9`.
 - `dast / zap_api_scan_dev`: GREEN (report-only) — ZAP target reached via `ZAP_TARGET` env var (dev, Protected); wrapper confirmed present at `/zap/zap-api-scan.py`; `/zap/wrk` mkdir fix applied (`31471a9`); artifacts `zap-api-report.html` + `zap-warnings.md` uploaded; scan findings triaged (rows 1-5 above). Pipeline/job numbers not recorded this session.
 - Digest caveat: kaniko rebuilds change digest every build (`959e59ff…` → `8990fd8c…`) — never hardcode `KANIKO_DIGEST`.
+
+## Part E — break-it drill results (juice-shop, 2026-12-19)
+
+Target: `juice-shop` ns, svc `juice-shop:3000`, host port-forward `31085` → ZAP baseline (host-run, `zaproxy/zap-stable:2.15.0`):
+
+```
+Total of 116 URLs
+FAIL-NEW: 0   WARN-NEW: 8   PASS: 59   (exit with -I: non-failing)
+```
+
+Scan scope: passive only (baseline). juice-shop ke famous exploitable flaws (SQLi, XSS, broken access control) **active-scan/manual findings** hain — baseline kata nahi deta. **Zero Highs ≠ secure target** — yeh baasline-scan limitation hai, by design.
+
+| Warn | Instances | Triage |
+|---|---|---|
+| Information Disclosure - Suspicious Comments [10027] | 14 | Static JS comments; intentionally noisy target — DAY8-LAB-004 |
+| Content Security Policy (CSP) Header Not Set [10038] | 11 | Browser defense-in-depth gap; upstream app, fix not ours — DAY8-LAB-004 |
+| Storable but Non-Cacheable Content [10049] | 10 | Cache-control directives — DAY8-LAB-004 |
+| Cross-Domain Misconfiguration [10098] | 11 | CORS wide open in challenge app — DAY8-LAB-004 |
+| Modern Web Application [10109] | 12 | SPA fingerprinting, near-informational — DAY8-LAB-004 |
+| Dangerous JS Functions [10110] x2 | 2 | `main.js` + `chunk-ChpS9ZCw.js` — illustrative evidence for Part E (no HIGH existed); upstream challenge code by design — DAY8-LAB-004 |
+| ZAP is Out of Date [10116] | 1 | = DAY8-LAB-001 (scanner age, host-side note) |
+| Sub Resource Integrity Attribute Missing [90003] | 12 | SRI defense-in-depth — DAY8-LAB-004 |
+
+**DAY8-LAB-004** — juice-shop baseline WARNs, accepted: owner `devsecops lab`; expiry **2027-03-01**; rationale: intentionally-vulnerable third-party teaching target deployed in kind-dev for DAST verification only; findings are upstream/by-design, not regressions of OUR code; juice-shop is NOT our shipping artifact. Fix/ticket for our own app = DAY8-LAB-002/003.
+
+**Decision (default applied, user skipped prompt):** no single HIGH picked — none exists. If an active scan (full-scan) is ever run against juice-shop, expect Highs (SQLi/XSS class) — that is the designed outcome, not a regression.
+
+Evidence artifacts (host): `~/zap-reports/juice-shop-baseline.{html,md}`. Exit code not captured. Reports may be root-owned (mount ran without `--user`) — `sudo chown` if needed.
+
+**Teardown (host):** `kubectl --context kind-dev delete namespace juice-shop` (port-forward terminal band karke). ns saaf hone ka confirm paste karo.
