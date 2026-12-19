@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Day 9 — Runtime Security Status (kind-dev)</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --line: #2d3748;
+    --text: #e6edf3; --dim: #8b949e; --green: #3fb950; --amber: #d29922;
+    --red: #f85149; --blue: #58a6ff; --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; padding: 32px 20px 64px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 24px; }
+  h1 { font-size: 26px; letter-spacing: .2px; }
+  .sub { color: var(--dim); font-size: 13px; margin-top: 6px; }
+  .sub b { color: var(--amber); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 16px; }
+  .card h2 { font-size: 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .card.full { grid-column: 1 / -1; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; letter-spacing: .4px; }
+  .ok { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid rgba(63,185,80,.4); }
+  .warn { background: rgba(210,153,34,.15); color: var(--amber); border: 1px solid rgba(210,153,34,.4); }
+  .closed { background: rgba(88,166,255,.15); color: var(--blue); border: 1px solid rgba(88,166,255,.4); }
+  .off { background: rgba(248,81,73,.12); color: var(--red); border: 1px solid rgba(248,81,73,.35); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: none; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; font-size: 12px; color: #a5d6ff; }
+  .kv { display: grid; grid-template-columns: 190px 1fr; gap: 4px 14px; font-size: 13px; }
+  .kv dt { color: var(--dim); }
+  .score-row { display: flex; align-items: center; gap: 18px; margin: 6px 0 4px; }
+  .score { font-size: 44px; font-weight: 800; color: var(--green); }
+  .score small { font-size: 12px; color: var(--dim); display: block; font-weight: 500; }
+  .arrow { font-size: 26px; color: var(--dim); }
+  .note { background: var(--panel2); border-left: 3px solid var(--amber); padding: 10px 12px; border-radius: 6px; font-size: 12.5px; color: #d8c08a; margin-top: 10px; }
+  .note.blue { border-left-color: var(--blue); color: #9ecbff; }
+  .note.green { border-left-color: var(--green); color: #9ce8ad; }
+  footer { margin-top: 26px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .timeline { display: flex; gap: 0; align-items: flex-end; height: 120px; margin: 10px 0 4px; padding: 0 4px; }
+  .bar { flex: 0 0 56px; margin-right: 18px; text-align: center; }
+  .bar .rect { background: linear-gradient(180deg, var(--blue), #2f5b8f); border-radius: 6px 6px 0 0; width: 100%; }
+  .bar .lbl { font-size: 10px; color: var(--dim); margin-top: 6px; }
+  .bar .val { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>🛡️ Day 9 — Runtime Security Status</h1>
+  <div class="sub">Cluster <b>kind-dev</b> (guardrail: dev only) · Captured 2026-12-19 · Sources: helm/kubectl live output, operator logs, CI · No data leaves the cluster — SaaS portal intentionally not configured</div>
+</header>
+
+<div class="grid">
+
+  <div class="card">
+    <h2>Falco <span class="pill ok">RUNNING</span></h2>
+    <dl class="kv">
+      <dt>Release</dt><dd>falco rev 1 · chart 9.2.2 · app 0.45.2</dd>
+      <dt>Driver</dt><dd><code>modern_ebpf</code> (CO-RE/BTF) — loaded, 0 restarts</dd>
+      <dt>DaemonSet</dt><dd>3/3 pods Running 2/2 (falco + falcoctl sidecar)</dd>
+      <dt>Rules</dt><dd>image-baked <code>/etc/falco/falco_rules.yaml</code> · schema OK</dd>
+      <dt>Detection proof</dt><dd>2026-12-19T13:03:32Z — <code>Notice A shell was spawned in a container with an attached terminal</code> (interactive TTY exec, user_uid=10001)</dd>
+      <dt>Non-TTY exec</dt><dd>silent by design — default rule is TTY-conditioned (verified, not assumed)</dd>
+      <dt>RO rootfs write</dt><dd>blocked at FS layer (EROFS) — not an alert; recorded honestly</dd>
+    </dl>
+    <div class="note blue">Enrichment: k8s metadata OFF by default (k8s-metacollector opt-in) — evidence carries <code>container_id</code> only. Container runtime sockets resolved via host-containerd (kind nodes).</div>
+  </div>
+
+  <div class="card">
+    <h2>Kubescape Operator <span class="pill ok">DEPLOYED</span></h2>
+    <dl class="kv">
+      <dt>Release</dt><dd>kubescape rev 1 · chart 1.42.0 · app 1.42.0</dd>
+      <dt>Components</dt><dd>operator · storage · kubevuln (grype OK) · kubescape-scanner · node-agent ×2</dd>
+      <dt>Node-agent scope</dt><dd>senses <b>2/3</b> nodes (workers; control-plane excluded) · appArmor <code>unloaded</code></dd>
+      <dt>PVC</dt><dd><code>kubescape-storage</code> Bound · 5Gi · <code>standard</code> SC</dd>
+      <dt>Admission</dt><dd><b>disabled</b> — no validatingwebhook rendered (locked Day-9 default)</dd>
+      <dt>Scan trigger</dt><dd><code>kubectl create job --from=cronjob/kubescape-scheduler</code> → <code>OperatorCommand</code> CR → completed (~90s)</dd>
+      <dt>Storage artifact</dt><dd><code>results/&lt;scanID&gt;.json</code> per run — in-cluster only</dd>
+    </dl>
+  </div>
+
+  <div class="card full">
+    <h2>Compliance score — live re-scan delta</h2>
+    <div class="score-row">
+      <div class="score">73<small>13:19:01Z · scan 6f568737</small></div>
+      <div class="arrow">→</div>
+      <div class="score">74<small>13:29:35Z · scan 61356b53 — after seccomp fix</small></div>
+    </div>
+    <div class="timeline">
+      <div class="bar"><div class="val">73</div><div class="rect" style="height:88px"></div><div class="lbl">baseline</div></div>
+      <div class="bar"><div class="val">74</div><div class="rect" style="height:94px"></div><div class="lbl">post-fix</div></div>
+    </div>
+    <div class="note">73→74 is a live-cluster signal only — operator scores runtime state, not the manifest. The authoritative <code>Linux hardening</code> flip = intranet CI <code>kubescape_scan</code> (report-only) on the pushed <code>hardened.yaml</code>; Day-5 close-out documents it. Frameworks scored 100% with <b>no matching resources</b> are N/A (kind has no cloud APIs — C-0285/C-0308 unresolvable). 2 hostdata warnings: LinuxKernelVariables expected 2, got 1 (control-plane excluded).</div>
+  </div>
+
+  <div class="card">
+    <h2>DAY5-LAB-002 — Linux hardening <span class="pill closed">FIX APPLIED</span></h2>
+    <table>
+      <thead><tr><th>Item</th><th>State</th></tr></thead>
+      <tbody>
+        <tr><td>Fix</td><td><code>seccompProfile: RuntimeDefault</code> at pod securityContext</td></tr>
+        <tr><td>Pod</td><td><code>hardened</code> Running in dev ns · profile verified via jsonpath</td></tr>
+        <tr><td>Falco re-detect</td><td>2026-12-19T13:28:04Z — detection intact with RuntimeDefault (user_uid=10001)</td></tr>
+        <tr><td>Manifest pin</td><td>digest-pinned + <code>imagePullSecrets</code> (private registry)</td></tr>
+        <tr><td>Ticket</td><td>DAY5-LAB-002 → closed (fix applied); CI flip evidence pending</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Image-vuln CRs <span class="pill warn">2+1</span></h2>
+    <table>
+      <thead><tr><th>CR kind</th><th>Items</th></tr></thead>
+      <tbody>
+        <tr><td><code>vulnerabilitymanifestsummaries</code></td><td>2 — falcoctl (falco ns) · kindest local-path-provisioner (external; <code>MANIFEST_SCHEMA_UNSUPPORTED</code> — logged, no action)</td></tr>
+        <tr><td><code>vulnerabilitymanifests</code></td><td>1 — docker.io/falcosecurity/falcoctl:0.14.3</td></tr>
+        <tr><td><code>servicesscanresults</code></td><td>0</td></tr>
+        <tr><td><code>seccompprofiles</code></td><td>0 — CRD present, profiling not exercised (Day-9 scope)</td></tr>
+      </tbody>
+    </table>
+    <div class="note">grype DB cold download ≈ 5.5 min (13:06:38 → 13:11:55Z) — kubevuln readiness held until done. Expected on first install.</div>
+  </div>
+
+  <div class="card full">
+    <h2>Guardrails &amp; decisions — day 9</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Admission stays <b>disabled</b> in dev <span class="pill off">HELD</span></td><td>No triage cadence yet; stock-Ignore drill deferred (3b) to keep blast radius zero; reversible — rollback = helm upgrade with admission=disable values (kept in <code>lab/day-9/kubescape-operator-values.yaml</code>)</td></tr>
+        <tr><td>No SaaS portal</td><td>Standalone in-cluster storage only; nothing leaves the lab</td></tr>
+        <tr><td>Falco vs Kubescape split</td><td>Falco = syscall truth (runtime behaviour) · Kubescape = posture/config truth (cluster state) — different lenses, complementary evidence</td></tr>
+        <tr><td>Digest lineage untouched</td><td>No image reference was mutable during Day-9 work — digest pins preserved everywhere</td></tr>
+        <tr><td>DAY9-LAB-001</td><td>Reserved; no suppressions needed so far</td></tr>
+      </tbody>
+    </table>
+    <div class="note green">Exit criteria met for Day-9 lab scope: runtime detection proven end-to-end (syscall → event → evidence), scan-only operator verified with honest gaps documented, DAY5-LAB-002 fix applied + verified live, admission deliberately not enabled.</div>
+  </div>
+
+</div>
+
+<footer>Day 9 lab status · generated 2026-12-19 · evidence paths: <code>lab/day-9/Day-9-Lab.md</code> · <code>lab/day-5/Day-5-Lab.md (DAY5-LAB-002)</code> · cluster kind-dev, namespace <code>falco</code>/<code>kubescape</code>/<code>dev</code>. No secrets, digests or addresses embedded. Open this file directly — fully self-contained.</footer>
+
+</div>
+</body>
+</html>
