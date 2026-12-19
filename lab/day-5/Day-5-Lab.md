@@ -265,5 +265,6 @@ block → revert. Only if time permits; not required for lab closure.
 - Deployed in kind-dev `dev` ns: pod `hardened` Running; `seccompProfile` verified via jsonpath (`{"seccompProfile":{"type":"RuntimeDefault"}}` ✓).
 - Falco re-detection verified WITH the fix (2026-12-19T13:28:04Z): "A shell was spawned in a container with an attached terminal", user_uid=10001, container a9d62fbdbabd — RuntimeDefault does not blunt detection.
 - Live Kubescape Operator (1.42.0) re-scan: compliance-score **73 → 74** (13:29:35Z) — supporting signal only; operator scores the live cluster, not the manifest.
-- Authoritative control flip evidence = intranet CI `kubescape_scan` (report-only) on the pushed `hardened.yaml` — recorded in Day-9-Lab.md once pipeline runs.
-TICKET: DAY5-LAB-002 → **CLOSED (fix applied 2026-12-19); flip evidence CI-pending.**
+- Authoritative control flip evidence = intranet CI `kubescape_scan` (report-only) — **PIPELINE #89 (commit day9-seccomp-base merge): NSA 20/20 controls PASSED; Linux hardening 0/5 failed → 100%; Resource Summary 11 objects, 0 failed, 100.00%.**
+- Journey: #88 (base gap) 96.00% (Linux hardening 4/5 @ 20%) → added seccompProfile RuntimeDefault to `k8s/base/deployment.yaml` (journal `bc93386` → day9-seccomp-base MR merge) → #89 100.00%.
+TICKET: DAY5-LAB-002 → **CLOSED 2026-12-19 (fix applied + CI-verified at 100.00%, pipeline #89).**
