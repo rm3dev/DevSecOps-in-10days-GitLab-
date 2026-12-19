@@ -1,0 +1,9 @@
+# Day-9 Part 3 — Kubescape Operator, scan-only (Day-9 default). Admission DISABLED.
+clusterName: dev
+storage:
+  enabled: true
+capabilities:
+  configurationScan: enable
+  vulnerabilityScan: enable
+  admissionController: disable
+  continuousScan: disable
