@@ -20,6 +20,8 @@ spec:
       imagePullSecrets:
         - name: registry-credentials
       securityContext:
+        seccompProfile:
+          type: RuntimeDefault   # DAY5-LAB-002 carry-over — NSA Linux hardening (2026-12-19)
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
