@@ -246,12 +246,15 @@ zap_api_scan_dev:
   allow_failure: true                 # REPORT-ONLY (Day-4/5 playbook: observe → triage → flip later)
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'   # main only; never on MR
+  before_script:
+    - mkdir -p /zap/wrk   # zaproxy wrappers: os.path.exists('/zap/wrk/') required for ANY file-based option (-r/-w/-c …); GitLab docker executor mounts nothing there
   script:
     - |
       set -eu
       test -n "${ZAP_TARGET:-}" || { echo "ZAP_TARGET not set (dev-scoped CI/CD variable, URL only)"; exit 1; }
       echo "ZAP target: $ZAP_TARGET  (deployed digest: ${KANIKO_DIGEST:-unknown})"
       /zap/zap-api-scan.py -t "$ZAP_TARGET/openapi.json" -f openapi -r zap-api-report.html -w zap-warnings.md -I
+      cp /zap/wrk/zap-api-report.html /zap/wrk/zap-warnings.md "$CI_PROJECT_DIR"/ 2>/dev/null || cp /zap/wrk/zap-api-report.html "$CI_PROJECT_DIR"/ || true
   artifacts:
     when: always                      # failed scan ki report bhi (Day-4 DNA)
     paths:
