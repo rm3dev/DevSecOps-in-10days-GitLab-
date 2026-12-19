@@ -1,0 +1,15 @@
+# Day 8 — dev overlay only: expose order-service on NodePort 31081 (host port
+# mapped by kind extraPortMappings since cluster creation, Day-6 D9).
+# Used by the zap_api_scan_dev job via http://<host-gateway>:31081.
+# Stage/prod stay ClusterIP (default-deny, no external exposure).
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      nodePort: 31081

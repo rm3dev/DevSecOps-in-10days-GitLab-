@@ -3,6 +3,7 @@ stages:
   - build
   - test
   - deploy
+  - dast          # Day 8 — DAST (ZAP) after deploy; needs deploy_dev
 
 include:
   - project: 'DevSecOps-Platform/central-ci-templates'
@@ -221,3 +222,39 @@ rollback_prod:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true
+
+
+# --- Day 8: DAST — ZAP API scan against the deployed dev endpoint (report-only) ---
+# Target = live service via host-gateway → NodePort 31081 (dev overlay). ZAP_TARGET is
+# a dev-scoped protected CI/CD variable (URL only, e.g. http://<host-gateway>:31081) — never a secret.
+# No id_tokens: DAST needs no Vault access. kaniko_build artifact needed for $KANIKO_DIGEST lineage.
+# Exit semantics (errata 2026-12-15): 0 ok · 1 FAIL present · 2 WARNs only · 3 other error.
+# -I = don't fail the job on WARNs (report-only rollout). allow_failure stays true until
+# triage shows zero Highs + all W/Fs ticketed (flip is a separate, deliberate decision).
+zap_api_scan_dev:
+  stage: dast
+  image:
+    name: zaproxy/zap-stable:2.15.0    # Docker Hub (verified 200); ghcr fallback: ghcr.io/zaproxy/zaproxy:2.15.0
+    entrypoint: [""]
+  needs:
+    - job: kaniko_build
+      artifacts: true                 # KANIKO_DIGEST dotenv lineage
+    - job: deploy_dev                 # scan the live, warmed endpoint — never MR pipelines
+      artifacts: false
+  environment:
+    name: dev                         # ZAP_TARGET resolves from dev environment scope
+  allow_failure: true                 # REPORT-ONLY (Day-4/5 playbook: observe → triage → flip later)
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'   # main only; never on MR
+  script:
+    - |
+      set -eu
+      test -n "${ZAP_TARGET:-}" || { echo "ZAP_TARGET not set (dev-scoped CI/CD variable, URL only)"; exit 1; }
+      echo "ZAP target: $ZAP_TARGET  (deployed digest: ${KANIKO_DIGEST:-unknown})"
+      /zap/zap-api-scan.py -t "$ZAP_TARGET/openapi.json" -f openapi -r zap-api-report.html -w zap-warnings.md -I
+  artifacts:
+    when: always                      # failed scan ki report bhi (Day-4 DNA)
+    paths:
+      - zap-api-report.html
+      - zap-warnings.md
+    expire_in: 1 week                 # internal intranet artifacts; may contain endpoint paths

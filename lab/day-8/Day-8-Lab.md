@@ -1,0 +1,54 @@
+# Day 8 Lab — OWASP ZAP DAST (Dev → report-only → triage → honest gate)
+
+> Runbook-first. Filled in as we execute (like Day-7-Lab.md). Redaction: no IPs/tokens in this file — `<HOST_IP>` placeholders only. Lab-internal `172.18.0.x` allowed in evidence blocks only.
+> Status: **Part 0 wiring staged 2026-12-19** — consumer job added, overlay patched; execution pending user go + GitLab sync.
+
+## Locked decisions (2026-12-19, user-approved)
+1. **Scan wiring path:** consumer-level `zap_api_scan_dev` in `lab/day-2/apps/python-order-service/.gitlab-ci.yml` FIRST (proof), templates v1.4.0-candidate promotion later via Day-3 playbook (NOT now).
+2. **Target 1 (pipeline):** order-service via **NodePort 31081** — dev overlay only (`service-nodeport-patch.yaml` + `allow-zap-ingress` allow-rule, open to lab network by explicit decision; stage/prod stay ClusterIP + default-deny).
+3. **Target 2 (triage drill):** `bkimminich/juice-shop:v20.5.0` **in kind dev, namespace `juice-shop`** (deliberate-vulnerable app; HIGHs guaranteed → realistic triage). No free published host port for it (31081–3 taken; kind extraPortMappings fixed at creation) → **scan via `kubectl port-forward` from the lab host** + ZAP run on host (`docker run zaproxy/zap-stable:2.15.0 zap-baseline.py -t http://127.0.0.1:31085`). Teardown = `kubectl delete ns juice-shop`.
+4. **ZAP_TARGET** = dev-scoped **protected** CI/CD variable, URL only (`http://<host-gateway>:31081`); user creates via GitLab UI (never in repo, never in chat from assistant side).
+5. **`allow_failure: true`** (report-only) until: zero untriaged Highs + all findings ticketed → then flip decision documented separately (Day-4/5 playbook). Never flipped silently.
+6. **No `id_tokens:`** in the job (DAST needs no Vault); needs = `[kaniko_build (artifacts:true), deploy_dev]`; rules = default branch only; artifacts `when: always`, 1-week expiry.
+7. ZAP image = **Docker Hub `zaproxy/zap-stable:2.15.0`** (verified 200; GHCR fallback `ghcr.io/zaproxy/zaproxy:2.15.0` also 200 — verified; the v1 `zap-stable@ghcr` 403 name is a known dead reference, do not use).
+8. **API scan** (`zap-api-scan.py -f openapi`, `/openapi.json` is FastAPI-native) for target 1; **baseline scan** for juice-shop (breadth over depth on the vulnerable app).
+
+## Ground truth / prerequisites
+- Day-7 promotion lane GREEN: dev=stage=prod @ same digest; 2026-12-19 re-store Vault kubeconfigs (valid till 2026-12-20T05:32Z — Day-8 deploys after that need Part A loop again).
+- NodePort 31081 mapped on the **dev control-plane** since cluster creation (`setup-kind-3.sh`, Day-6 D9) — verify on host: `docker port dev-control-plane | grep 31081` (or kind config).
+- order-service Service is currently **ClusterIP** (Day-7 smoke used port-forward) → dev overlay patch makes it NodePort 31081 (dev-only).
+- default-deny Netpol blocks external pod ingress → dev overlay adds `allow-zap-ingress` (open lab-network, TCP 8080; decision locked).
+- GitHub journal = pull-only from shared host; GitLab landing via ephemeral glpat clone + MR (Day-7 pattern).
+
+## Stages
+`dast` added AFTER `deploy` (DAG: … deploy_dev → zap_api_scan_dev). Job pulls `zaproxy/zap-stable:2.15.0` cold on first run (Hub ~600 MB, runner has Hub access).
+
+## Part A — pre-flight (host, read-only)
+```bash
+docker port dev-control-plane | grep -i 31081        # expect 0.0.0.0:31081->31081/tcp
+curl -fsS http://127.0.0.1:31081/health              # after overlay apply + CI sync
+curl -fsS http://127.0.0.1:31081/openapi.json | head # FastAPI spec reachable
+```
+## Part B — juice-shop (host applies; cluster state)
+```bash
+kubectl --context kind-dev apply -f lab/day-8/juice-shop.yaml   # ns juice-shop + Deployment + ClusterIP SVC
+kubectl --context kind-dev -n juice-shop rollout status deploy/juice-shop
+kubectl --context kind-dev -n juice-shop port-forward svc/juice-shop 31085:3000 &
+docker run --rm -v "$PWD:/out" zaproxy/zap-stable:2.15.0 zap-baseline.py -t http://127.0.0.1:31085 -r /out/zap-juiceshop-baseline.html -I   # host network? No — 127.0.0.1 works with port-forward from host; use --network=host if docker bridge blocks
+```
+## Part C — CI wiring (executed in workspace; commit → MR → merge)
+`.gitlab-ci.yml`: stage `dast` + `zap_api_scan_dev` (see repo). Artifacts: `zap-api-report.html`, `zap-warnings.md` (`when: always`).
+
+## Part D — triage (honest)
+Expected noise for JSON APIs: CSP/HSTS missing (browser-only headers), anti-CSRF absent on token-less APIs — triage each: reproduce (curl) → **fix** (middleware headers) **or** ticketed ignore (`DAY8-LAB-001`, owner, expiry 2027-03-01; mirrors Day-5 exception discipline). Never bare-ignore.
+
+## Part E — break-it (juice-shop)
+Baseline alert list → pick a HIGH (e.g. XSS / missing headers) → show instance evidence → decision (fix vs ticket) → re-scan → note delta.
+
+## Part F — gate decision + evidence
+- Keep `allow_failure: true` UNLESS: zero untriaged Highs AND every finding fixed/ticketed → then flip + document why in this file.
+- Evidence: pipeline #, ZAP job #, artifact SHA (`sha256sum zap-api-report.html` in job log — or drop into this file's evidence block), digest scanned ($KANIKO_DIGEST line), triage notes, flip rationale.
+- Journal push (go) → README Day-8 row flip → Day-9 pointer (Falco runtime on the same digest pod + Kubescape operator).
+
+## Errata (append as we go)
+- (pending verifications) zaproxy/zap-stable:2.15.0 pull on runner; ZAP wrapper `/zap/zap-api-scan.py` path on 2.15.0 (mount-hint from guide errata #9); exit codes 0/1/2/3 semantics — `-I` behaves as documented; ZAP_TARGET UI var creation; juice-shop image size/pull on kind node; port-forward vs docker --network path.
