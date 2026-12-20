@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Day 10 — ArgoCD GitOps Cutover Status (kind-dev)</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --line: #2d3748;
+    --text: #e6edf3; --dim: #8b949e; --green: #3fb950; --amber: #d29922;
+    --red: #f85149; --blue: #58a6ff; --purple: #bc8cff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.55; padding: 32px 20px 64px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 24px; }
+  h1 { font-size: 26px; letter-spacing: .2px; }
+  .sub { color: var(--dim); font-size: 13px; margin-top: 6px; }
+  .sub b { color: var(--amber); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 16px; }
+  .card h2 { font-size: 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .card.full { grid-column: 1 / -1; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; letter-spacing: .4px; }
+  .ok { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid rgba(63,185,80,.4); }
+  .warn { background: rgba(210,153,34,.15); color: var(--amber); border: 1px solid rgba(210,153,34,.4); }
+  .closed { background: rgba(88,166,255,.15); color: var(--blue); border: 1px solid rgba(88,166,255,.4); }
+  .off { background: rgba(248,81,73,.12); color: var(--red); border: 1px solid rgba(248,81,73,.35); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .6px; }
+  tr:last-child td { border-bottom: none; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; font-size: 12px; color: #a5d6ff; }
+  .kv { display: grid; grid-template-columns: 210px 1fr; gap: 4px 14px; font-size: 13px; }
+  .kv dt { color: var(--dim); }
+  .note { background: var(--panel2); border-left: 3px solid var(--amber); padding: 10px 12px; border-radius: 6px; font-size: 12.5px; color: #d8c08a; margin-top: 10px; }
+  .note.blue { border-left-color: var(--blue); color: #9ecbff; }
+  .note.green { border-left-color: var(--green); color: #9ce8ad; }
+  footer { margin-top: 26px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>🚢 Day 10 — ArgoCD GitOps Cutover Status</h1>
+  <div class="sub">Cluster <b>kind-dev</b> (dev namespace only; stage/prod untouched) · Captured 2026-12-20 · Sources: helm/kubectl live output + deploy-repo git log · Evidence paths below · No hostnames, IPs, tokens or passwords embedded; internal git host shown as <code>&lt;intranet-gitlab&gt;</code></div>
+</header>
+
+<div class="grid">
+
+  <div class="card">
+    <h2>Install — lean <span class="pill ok">DEPLOYED</span></h2>
+    <div class="kv">
+      <dt>Chart</dt><dd><code>argo/argo-cd 10.20.12</code> · appVersion <b>v3.6.6</b> · kubeVersion ≥1.25.0-0 · PGP-signed</dd>
+      <dt>Namespace</dt><dd><code>argocd</code> · REVISION 1 · all pods 1/1 Running</dd>
+      <dt>Extras</dt><dd>dex <code>enabled=false</code> · notifications <code>enabled=false</code> · applicationSet controller inert (no chart toggle; zero ApplicationSet CRs)</dd>
+      <dt>Admin secret</dt><dd>initial secret <b>deleted</b> after first UI login; value never printed/stored</dd>
+      <dt>UI</dt><dd>laptop <code>kubectl port-forward</code> only (API-tunnel); no host ports; shared-host policy intact</dd>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>GitOps boundary <span class="pill ok">PROVEN</span></h2>
+    <div class="kv">
+      <dt>Deploy repo</dt><dd><code>DevSecOps-Platform/deploy-manifests</code> (private, internal) — CI repo ≠ deploy repo</dd>
+      <dt>Cred</dt><dd>deploy token <code>argocd-deploy</code> · <b>read_repository only</b> · intranet git over HTTP (lab-accepted)</dd>
+      <dt>App</dt><dd><code>python-order-dev</code> → path <code>apps/python-order-service/overlays/dev</code> · targetRevision <code>main</code></dd>
+      <dt>Project</dt><dd><code>dev-apps</code> · destinations: in-cluster only, ns <code>dev</code> · cluster whitelist <code>[]</code> · ns whitelist exact-3 (Service / Deployment / NetworkPolicy)</dd>
+      <dt>Sync policy</dt><dd>automated · <b>prune:false · selfHeal:true</b></dd>
+    </div>
+  </div>
+
+  <div class="card full">
+    <h2>Live results</h2>
+    <table>
+      <thead><tr><th>Check</th><th>Result</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>App sync / health</td><td><span class="pill ok">Synced/Healthy</span></td><td>all 4 resources "unchanged" on first successful sync — zero live drift</td></tr>
+        <tr><td>Digest bump drill</td><td><span class="pill closed">AUTO-SYNC OK</span></td><td>push <code>7a1d355</code> (digest 54dd27d7…→0b40ccdd…) → ArgoCD automated sync (no human action) → rollout → smoke 200</td></tr>
+        <tr><td>Restore live digest</td><td><span class="pill closed">OK</span></td><td><code>59d2175</code> (54dd27d7…) → Synced/Healthy → smoke 200</td></tr>
+        <tr><td>Break-It: selfHeal</td><td><span class="pill ok">DRIFT REVERTED</span></td><td>out-of-band <code>kubectl scale --replicas=3</code> → ArgoCD auto-reverted to git value <b>1</b></td></tr>
+        <tr><td>Dev smoke <code>/health</code></td><td><span class="pill ok">200</span></td><td>at every checkpoint (pre/post install, post-drill, post-restore, post-selfHeal)</td></tr>
+        <tr><td>Falco / Kubescape</td><td>untouched</td><td>no changes to runtimes; install ran alongside (pod-state re-check optional)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>What bit (errata)</h2>
+    <table>
+      <thead><tr><th>#</th><th>Issue</th><th>Resolution</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>NetworkPolicy whitelisted in core group <code>""</code></td><td>rejected by AppProject → moved to <code>networking.k8s.io</code>; overlay has no Ingress/ConfigMap (<code>zap-ingress.yaml</code> is a NetworkPolicy) → exact-3 whitelist</td></tr>
+        <tr><td>2</td><td><code>gitlab</code> not resolvable from pods</td><td>CoreDNS <code>hosts</code> stanza insufficient (search-expansion NXDOMAIN) → <b>static Service + manual Endpoints</b> in <code>argocd</code> ns (ClusterIP:3000 → gateway:3000 → host); green</td></tr>
+        <tr><td>3</td><td>Double-revert accident</td><td>silent <code>c2343e6</code> push + unconditional revert → drill state live again; restored with single clean commit <code>59d2175</code>; lesson logged (always <code>git log</code>/<code>status</code> first)</td></tr>
+        <tr><td>4</td><td>applicationSet inert</td><td>no chart toggle; accepted + documented</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Guardrails held</h2>
+    <table>
+      <tbody>
+        <tr><td>stage/prod</td><td>untouched; push-model retained there by locked decision</td></tr>
+        <tr><td>Host ports</td><td>none opened; UI only via laptop port-forward</td></tr>
+        <tr><td>Cluster</td><td>kind-dev NOT recreated; no host-side forwarders</td></tr>
+        <tr><td>ZAP / Falco / Kubescape</td><td>unchanged; no suppressions (DAY10-LAB-001 unused)</td></tr>
+        <tr><td>Secrets in evidence</td><td>none — password/token never printed; redaction placeholder used for internal git host</td></tr>
+      </tbody>
+    </table>
+    <div class="note green">Day-10 exit criteria met for dev scope: GitOps pull-model live end-to-end (seed → digest bump → auto-sync → drift self-heal), realistic incident (DNS + whitelist) fixed honestly, rollback = git revert proven by drill.</div>
+    <div class="note">Honest gaps: CI not yet wired to auto-bump deploy digest (manual sed used for drill); bad-digest Degraded variant not run; Vault kubeconfigs expired 2026-12-20T05:32Z; PAT un-revoked; falcosidekick admin/admin rotation pending; CoreDNS hosts stanza left redundant (documented).</div>
+  </div>
+
+</div>
+
+<footer>Day 10 lab status · generated 2026-12-20 · evidence paths: <code>lab/day-10/Day-10-Lab.md</code> · deploy repo <code>deploy-manifests</code> (internal) · cluster kind-dev, namespaces <code>argocd</code>/<code>dev</code>/<code>falco</code>/<code>kubescape</code>. No secrets, tokens, hostnames or IPs embedded. Open this file directly — fully self-contained.</footer>
+
+</div>
+</body>
+</html>
