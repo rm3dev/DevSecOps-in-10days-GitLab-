@@ -1,6 +1,74 @@
-# 🗂️ DevSecOps — Project Workspace
+# DevSecOps in 10 Days — Hands-On GitOps-First Lab on Intranet GitLab CE
 
-> Master folder for the 10-day DevSecOps sprint. Everything for the project lives here.
+![Days](https://img.shields.io/badge/days-10%2F10%20done-brightgreen) ![CI](https://img.shields.io/badge/CI-GitLab%20CE%20FOSS%2019.6.3-informational) ![GitOps](https://img.shields.io/badge/CD-ArgoCD%20v3.6.6-blueviolet) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
+> **A 10-day, fully hands-on DevSecOps curriculum + working lab built on a shared intranet Ubuntu server: self-hosted GitLab CE FOSS, kind clusters (dev/stage/prod), Vault JWT/OIDC, SonarQube, Kubescape/Trivy/Kaniko, Falco, OWASP ZAP, and a final ArgoCD GitOps cutover for dev.**
+>
+> Every lab was **executed, not just written** — each day lands real pipelines, real clusters, and real evidence (with honest gaps and errata documented rather than hidden).
+
+---
+
+## What this repository is (and isn't)
+
+**It is**
+
+- A day-by-day **lab journal + infrastructure scaffold** for an end-to-end DevSecOps pipeline on premises: code → CI → scan gates → digest-pinned image → registry → promotion DAG → Kubernetes dev/stage/prod → GitOps CD.
+- Reproducible runbooks (`lab/day-N/Day-N-Lab.md`), a living decision log (`docs/DevSecOps-Project-Discussion.md`), commute-friendly study guides (`reading/`), and generator prompts (`prompts/`).
+- An honest record of **what broke and how it was fixed** — errata sections, break-it drills, failed pipelines (#25/#27/#56/#88/#89), and reserved lab exception IDs (`DAYxx-LAByyy-NNN`).
+
+**It isn't**
+
+- A production reference architecture as-is. Several decisions are deliberately **lab-scoped** (HTTP intranet git, single shared host, `admin:admin` falcosidekick pending rotation, report-only DAST, per-env manual gates without SLA/rollback automation at scale). See **Known debt** below.
+- A place for secrets. No PATs/passwords/kubeconfigs appear in this repo — and must never be added.
+
+## Architecture (as built)
+
+```
+                    ┌──────────────────────────── intranet (3000-range ports) ───────────────────────────┐
+                    │                                                                                     │
+ git push ─────────►│  GitLab CE FOSS 19.6.3 (:3000, SSH :3001)                                          │
+                    │    ├─ groups: DevSecOps-Platform / project-alpha (python-order, java-payment,       │
+                    │    │                        go-inventory) · project-beta (python-auth)              │
+                    │    ├─ central-ci-templates repo (tag-pinned include consumers, v1.3.0+)            │
+                    │    ├─ deploy-manifests repo (GitOps desired state, private)                        │
+                    │    ├─ container registry (:3050) · SonarQube (:3100) · Vault (:3200/:8300 via host) │
+                    │    └─ CI runners (docker executor)                                                 │
+                    └───────────────┬──────────────────────────────┬─────────────────────────────────────┘
+                                    │ OIDC JWT (aud)               │  push digest-pinned images
+                                    ▼                              ▼
+                    Vault server mode (Shamir 5/3, raft,      Registry intranet :3050
+                    KV v2 secret/ci/*, file audit)                  ▲
+                    roles: ci-gitlab-dev (bound sub)                │ kaniko builds (no docker daemon)
+                                    │                                  pulls for all 3 clusters
+                                    ▼
+        kind-dev (6443) ── kind-stage (6444) ── kind-prod (6445)   [kindest/node:v1.31.4, 1 CP + 2 workers each]
+        ├── default-deny NetworkPolicies; dev ingress open only (ZAP + smoke via NodePort 3108x)
+        ├── per-env RBAC: Role gitlab-deployer-<env> (least-privilege; scoped Day-7 grants)
+        ├── Seccomp RuntimeDefault everywhere; UID 10001; read-only FS; dropped caps
+        ├── dev: ArgoCD (v3.6.6) pull-model CD — AppProject dev-apps (exact-3 whitelist),
+        │       python-order-dev auto-sync (prune:false, selfHeal:true), digest via deploy-manifests
+        ├── Falco 0.45.2 (modern_ebpf, namespace falco) · Kubescape Operator 1.42.0 (scan-only)
+        └── smoke: http://127.0.0.1:31081/health (dev)
+```
+
+## Tech stack & pins (verified live, not aspirational)
+
+| Layer | Choice | Pin |
+|---|---|---|
+| Git platform | GitLab CE FOSS (self-managed, intranet) | 19.6.3 |
+| CI | GitLab CI (`include:project` + components-ready) | tag-pinned `central-ci-templates` |
+| CD | ArgoCD (dev-first; stage/prod = promotion DAG, push-model) | chart 10.20.12 · appVersion v3.6.6 |
+| Registry | GitLab Container Registry | :3050 |
+| Code quality | Gitleaks + SonarQube (report-only + hard Gitleaks gate) | sonar-scanner 5.0.1.3006 |
+| Image build | Kaniko (daemonless) | kaniko executor (in-cluster GitLab jobs) |
+| Image scan | Trivy (consumer hard gate, RED proven) | aquasecurity/trivy |
+| K8s posture | Kubescape (Day-5 CLI + Day-9 Operator scan-only) | NSA 20/20 → 100.00% (pipeline #89) |
+| Runtime | Falco (modern_ebpf) + Falcosidekick/UI (server-local) | 0.45.2 |
+| DAST | OWASP ZAP API scan (dev only, report-only) | zaproxy/zaproxy:2.15.0 |
+| Secrets/identity | Vault server mode — Shamir 5/3, raft, JWT auth (`jwt_validation_pubkeys`), KV v2 | 1.20.3 / 2.2.2 tags both exist |
+| Clusters | kind ×3 (dev/stage/prod) | kindest/node:v1.31.4 |
+| Manifests | Kustomize base+overlays, digest-pinned images | kustomize |
+| JWK→PEM | stdlib-only converter (Day-6, byte-identical vs openssl) | `lab/day-6/jwk2pem.py` |
 
 ## 📁 Structure
 
@@ -86,3 +154,59 @@ devsecops/
 ---
 
 *Last updated: 2026-12-20*
+---
+
+## How to use this repository
+
+1. **Read in order, Day 1 → Day 10** — each day is self-contained but builds on the previous. `lab/README.md` walks the infra setup (intranet ports, compose stack).
+2. **Each lab doc is a runbook**: preflight → execute → verify → evidence. Commands are written for the shared Ubuntu host; paste-back outputs are evidence (metadata only — never secrets).
+3. **Evidence lives next to the lab** (`lab/day-N/Day-N-Lab.md` + `day-N-status.html` self-contained pages). The journal is the source of truth — not chat memory.
+4. **Study guides** in `reading/` are commute-friendly; `reading/*.html` are offline/mobile versions (`python lab/scripts/build-reading-html.py`).
+
+## Working principles (how this repo stays honest)
+
+- **No claim without evidence.** "Synced/Healthy", "gate green", "100%" — only with pipeline numbers / kubectl output / smokes attached. Scan-flip claims require scan output.
+- **Errata culture.** Docs are corrected visibly, not silently — every day carries an Errata section with verified pins.
+- **Named lab exceptions.** Suppressions carry `DAYxx-LAByyy-NNN` IDs with justification (e.g. ZAP findings `DAY8-LAB-001..004`); never `bare-ignore`.
+- **Default-deny everywhere.** NetworkPolicies, RBAC least-privilege, stage/prod ClusterIP-only, ingress open only on dev overlay.
+- **Shared-host hygiene.** No new host listening ports, no host-side forwarders, no cluster recreates without need; UI access via laptop `kubectl port-forward` only.
+- **Push discipline.** Every journal push is explicit, reviewed, and pull-only on the journal clone; deploy-repo pushes are themselves the GitOps drill.
+
+## Security & redaction policy (this repo and derived docs)
+
+- Never committed: PATs, tokens, passwords, kubeconfigs, Vault root tokens, raw IPs/hostnames of internal services (`<intranet-gitlab>`-style placeholders instead).
+- Digests and pipeline IDs **are** committed (provenance).
+- Vault-held secrets are referenced by **path only** (`secret/ci/kubeconfig/<env>`), never by value.
+- If you find anything secret-like in this history: treat it as leaked → revoke, rotate, rewrite; do not "just delete the file".
+- Current exposure: a GitHub fine-grained PAT was pasted in-chat multiple times — **revocation is pending and mandatory** (see Known debt).
+
+## Known debt / open items (as of 2026-12-20)
+
+- **GitHub PAT revoke — pending** (chat exposure ×15).
+- **Vault kubeconfigs expired 2026-12-20T05:32Z** — Day-6 Part A re-init overdue; CI unaffected (OIDC), manual kubectl fine.
+- **Day-6 root token revoke + close-out** — pending final go.
+- **falcosidekick UI `admin:admin`** — rotation pending (ClusterIP-only, lab-only).
+- **ArgoCD ApplicationSet controller inert** (no chart toggle in 10.20.12) — accepted, documented; prune still OFF.
+- **CI → deploy-manifests digest automation** — not yet wired; bumps are manual sed commits (Day-11 candidate).
+- **Break-It "bad digest → Degraded → revert PR"** variant — unrun (optional Day-11+).
+- **CoreDNS `hosts` stanza** (`gitlab → gateway`) left in place but redundant — actual fix is static Service+Endpoints in `argocd` ns (documented in Day-10 errata).
+- **vault/istio etc. image tags** — some guide pins carry dual-tag notes (documented in errata).
+
+## Roadmap / next (Day-11 candidates)
+
+- Central `central-ci-templates` → **v1.4.0 CI/CD component** (`spec:inputs` typed params + release pipeline + catalog publish; blast-radius rings).
+- **CI-driven deploy-manifests digest bump** (MR/commit automation) — closes the GitOps loop end-to-end.
+- Stage/prod GitOps cutover (protected main, PR-required, sync approvals) — decision gated.
+- Kubescape `continuousScan: enable` evaluation (admission stays off until triage cadence exists).
+
+## Related status pages
+
+- `lab/day-9/day-9-status.html` · `lab/day-10/day-10-status.html` — self-contained dark-mode visual evidence summaries (open directly in a browser).
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 rm3dev.
+
+> All labs run on owned/shared infrastructure for learning purposes. Intranet addresses are placeholders by policy; apply production-grade hardening (TLS, SSO, RBAC audit, secrets rotation) before reusing any of this outside the lab.
