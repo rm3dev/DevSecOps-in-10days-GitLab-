@@ -21,6 +21,46 @@
 - A production reference architecture as-is. Several decisions are deliberately **lab-scoped** (HTTP intranet git, single shared host, `admin:admin` falcosidekick pending rotation, report-only DAST, per-env manual gates without SLA/rollback automation at scale). See **Known debt** below.
 - A place for secrets. No PATs/passwords/kubeconfigs appear in this repo — and must never be added.
 
+## 🛠️ Technologies used
+
+**CI/CD & GitOps**
+
+- GitLab CE FOSS (self-hosted, intranet) — source control + CI + container registry
+- GitLab CI (`include:project` central templates, tag-pinned) · GitLab Runner (docker executor)
+- ArgoCD **v3.6.6** (chart 10.20.12) — GitOps pull-model CD for dev (digest-pinned desired state, self-heal)
+- Kustomize (base + dev/stage/prod overlays) · Helm
+
+**Container & registry**
+
+- Docker (intranet compose stack: GitLab, Runner, SonarQube, Vault)
+- GitLab Container Registry (intranet, push verified) · Kaniko (daemonless image builds in CI)
+- kind (Kubernetes-in-Docker) × 3 clusters — `kind-dev`, `kind-stage`, `kind-prod` (`kindest/node:v1.31.4`)
+
+**Security tooling**
+
+- **OWASP ZAP** — DAST (`zap_api_scan_dev`, dev-only, report-only)
+- **Falco** 0.45.2 — runtime threat detection (modern_ebpf driver, eBPF syscall visibility) + Falcosidekick(+UI, server-local)
+- **Kubescape** — Kubernetes posture: CLI (Day 5) + Operator **1.42.0** scan-only (Day 9); NSA 20/20 → 100.00%
+- **SonarQube** — SAST + quality gate (report-only + Gitleaks hard gate)
+- **Gitleaks** — secret detection hard gate · **Trivy** — image CVE gate (consumer-side, RED→GREEN proven)
+- Vault (server mode) — secrets management, JWT/OIDC auth for CI → deploy, KV v2
+- Default-deny NetworkPolicies · least-privilege RBAC (scoped grants) · seccomp RuntimeDefault · UID 10001 · read-only rootfs
+
+**Applications & languages**
+
+- Python / FastAPI — `python-order-service` (live) · `python-auth-service`
+- Java / Spring Boot / Maven — `java-payment-service`
+- Go (stdlib, `FROM scratch`) — `go-inventory-service`
+
+**Testing & quality**
+
+- pytest (Python services) · Maven/JUnit (Java, Tests tab) · `/health` smoke tests (NodePort dev :31081)
+- Merge-request approval flows · protected `main` · digest-provenance pins everywhere
+
+**Observability (lab-grade)**
+
+- Pipeline evidence, smoke checks, Kubescape scan results, Falco event logs, break-it drills — evidence lives in `lab/day-N/`
+
 ## Architecture (as built)
 
 ```
