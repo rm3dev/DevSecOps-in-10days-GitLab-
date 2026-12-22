@@ -550,7 +550,7 @@ registry-mirrords on stage/prod app deploys (Day-7 will reuse the same kind conf
 
 ### Errata / corrections applied during execution (2026-12-16→17)
 
-1. **Topology drift corrected.** Initial script created 1 control-plane node per cluster (later "1 CP lab reality" drift in older prompts/runbook text). Project decision D4 (`docs/DevSecOps-Project-Discussion.md`) is authoritative: **3 clusters × 3 nodes (1 CP + 2 workers) = 9 nodes**. Script + docs aligned 2026-12-16/17 (commit `43a7663`).
+1. **Topology drift corrected.** Initial script created 1 control-plane node per cluster (later "1 CP lab reality" drift in older prompts/runbook text). Project decision D4 (`docs/DevSecOps-Project-Discussion.md`) is authoritative: **3 clusters × 3 nodes (1 CP + 2 workers) = 9 nodes**. Script + docs aligned 2026-12-16/17 (commit `cf80f05`).
 2. **Node-image drift corrected.** `kind` v0.34.0-alpha defaults to the current stable node image (observed **v1.37.0**, Debian trixie) — clusters were initially created at v1.37.0, then **deleted and recreated pinned to `kindest/node:v1.31.4`**. Script now passes `--image kindest/node:v1.31.4` explicitly and waits for `Ready nodes --all`. Do not float the image.
 3. Script gained `kubectl wait --for=condition=Ready nodes --all --timeout=300s` before namespace creation.
 
@@ -570,7 +570,7 @@ registry-mirrords on stage/prod app deploys (Day-7 will reuse the same kind conf
 
 - First run: created dev/stage/prod at **v1.37.0** (unpinned default), single control-plane node each → **rejected**, clusters deleted via `kind delete cluster --name {dev,stage,prod}`
 - Second run (pinned, 3 nodes each): all nodes Ready, kubelet **v1.31.4**; namespaces `ci dev stage prod security argocd` present in each cluster; API ports 6443/6444/6445 and NodePorts 31081/31082/31083 listening; `cluster-info` answers on 6443
-- Commit `43a7663` carries the script pin/topology fix + doc alignment (pushed 2026-12-17)
+- Commit `cf80f05` carries the script pin/topology fix + doc alignment (pushed 2026-12-17)
 
 ### Part C — RBAC (executed, RBAC-only; token/kubeconfig/Vault steps NOT run)
 

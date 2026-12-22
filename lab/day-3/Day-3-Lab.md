@@ -61,7 +61,7 @@ Learning: consumers now pin an immutable tag — rename a job in a new template 
 the real runs corrected two assumptions — see "Observed results" per experiment.
 
 ### Experiment D1 — external CI/CD configuration file (replace, not include) — **DONE ✅**
-Setup: `experiments/standalone-demo.yml` added to central-ci-templates (commit `ee745be`,
+Setup: `experiments/standalone-demo.yml` added to central-ci-templates (commit `36c6ee3`,
 self-contained: stage `demo`, job `external_demo`, echoes "EXTERNAL CONFIG ACTIVE...").
 Consumer `.gitlab-ci.yml` untouched; consumers pinned to `v1.0.0` unaffected.
 UI: python-order-service → Settings → CI/CD → General pipelines → **CI/CD configuration file** =

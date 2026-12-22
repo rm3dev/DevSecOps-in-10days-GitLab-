@@ -75,7 +75,7 @@ Baseline alert list → pick a HIGH (e.g. XSS / missing headers) → show instan
 ## Evidence (minimal, 2026-12-19)
 
 - `deploy_dev` on `d612901a`: GREEN after RBAC widen (`allow-zap-ingress created`); Service → NodePort 31081; deployment rollout OK; smoke OK. Deployed digest `sha256:8990fd8cfe52fc9ad4cd16f2ae10ce367851e1a7b423ef9400a0f23f34bc28a9`.
-- `dast / zap_api_scan_dev`: GREEN (report-only) — ZAP target reached via `ZAP_TARGET` env var (dev, Protected); wrapper confirmed present at `/zap/zap-api-scan.py`; `/zap/wrk` mkdir fix applied (`31471a9`); artifacts `zap-api-report.html` + `zap-warnings.md` uploaded; scan findings triaged (rows 1-5 above). Pipeline/job numbers not recorded this session.
+- `dast / zap_api_scan_dev`: GREEN (report-only) — ZAP target reached via `ZAP_TARGET` env var (dev, Protected); wrapper confirmed present at `/zap/zap-api-scan.py`; `/zap/wrk` mkdir fix applied (`d0df62e`); artifacts `zap-api-report.html` + `zap-warnings.md` uploaded; scan findings triaged (rows 1-5 above). Pipeline/job numbers not recorded this session.
 - Digest caveat: kaniko rebuilds change digest every build (`959e59ff…` → `8990fd8c…`) — never hardcode `KANIKO_DIGEST`.
 
 ## Part E — break-it drill results (juice-shop, 2026-12-19)

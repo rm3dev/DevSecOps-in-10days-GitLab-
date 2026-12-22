@@ -7,10 +7,10 @@ GitLab CE) — steps run server-side by you; I verify + fix + push templates fro
 
 **Final state (fill as we go):**
 
-- **Templates:** central-ci-templates `python/maven/go` + `kaniko-push` + `trivy` + `kubescape` + `gitleaks` + `sonarqube`, SemVer tags v1.0.0 → v1.1.0 (Day 4 gates) → v1.2.3 (kubescape v4.0.21) → **v1.3.0** (kubescape_scan optional `KUBESCAPE_EXCEPTIONS`). Tags live on intranet (verified `git ls-remote`: v1.2.3 = a87a5e1…, v1.3.0 = 38a8684…) + github main `77d53d7`.
+- **Templates:** central-ci-templates `python/maven/go` + `kaniko-push` + `trivy` + `kubescape` + `gitleaks` + `sonarqube`, SemVer tags v1.0.0 → v1.1.0 (Day 4 gates) → v1.2.3 (kubescape v4.0.21) → **v1.3.0** (kubescape_scan optional `KUBESCAPE_EXCEPTIONS`). Tags live on intranet (verified `git ls-remote`: v1.2.3 = a87a5e1…, v1.3.0 = 38a8684…) + github main `99b51a3`.
 - **Kaniko daemonless builds** of python-order-service on <lab-host> runner; **digest captured** — #56 job 190: `sha256:fca2ee7c…` — CURRENT Day-7 input; #53 job 166: `sha256:940d115c…` (superseded).
 - **Trivy image scan:** findings triaged (Part C: base bump via `apt-get upgrade -y` + fastapi 0.168.0/starlette 1.10.0 + full vendored transitive set). Consumer-level **hard gate** (`allow_failure: false`) proven RED (part-E, intranet squash `227c0eb0`, 9 HIGH deb13u5) → restored → GREEN (#56, job 194, 0 findings, gate binding). Template stays report-only.
-- **Kubescape NSA scan:** v3.0.0→v4.0.21 (v1.2.3/v1.3.0). Exception mechanism demo (#53 job 171: C-0057 suppressed w/ ticket DAY5-LAB-001, 60.00%) → hardening round (commit be23f40 → intranet `9a6aa27b`: non-root UID 10001, RO rootfs, drop ALL, no priv-esc, `automountServiceAccountToken: false`, limits, default-deny NetworkPolicy) → **95.00%, 19/20, zero Highs**, no exceptions. Residual: Linux hardening (Medium) — accepted, ticket DAY5-LAB-002, Day-9 revisit.
+- **Kubescape NSA scan:** v3.0.0→v4.0.21 (v1.2.3/v1.3.0). Exception mechanism demo (#53 job 171: C-0057 suppressed w/ ticket DAY5-LAB-001, 60.00%) → hardening round (commit 51b0704 → intranet `9a6aa27b`: non-root UID 10001, RO rootfs, drop ALL, no priv-esc, `automountServiceAccountToken: false`, limits, default-deny NetworkPolicy) → **95.00%, 19/20, zero Highs**, no exceptions. Residual: Linux hardening (Medium) — accepted, ticket DAY5-LAB-002, Day-9 revisit.
 - **Day-7 inputs:** final digest (job 190 vs 940d115c…) + trivy green + kubescape residual note.
 
 ## Verified pins (2026-12-13, live registry checks)
@@ -224,7 +224,7 @@ TICKET: DAY5-LAB-002 (expires with Day-9 scope review; revisit then).
 
 ## Part E — RED proof evidence (2026-12-15, intranet squash commit `227c0eb0`)
 
-Consumer `trivy_image: allow_failure: false` (template default stays true) + `apt-get upgrade -y` temporarily removed from runtime stage (`ea23206`).
+Consumer `trivy_image: allow_failure: false` (template default stays true) + `apt-get upgrade -y` temporarily removed from runtime stage (`48b7377`).
 Trivy 0.58.1, `--exit-code 1 --severity $TRIVY_SEVERITY --ignore-unfixed --insecure`, image scanned:
 `gitlab:3050/devsecops-platform/project-alpha/python-order-service:227c0eb02c5127c827c7d75ba3dc0b7da5ed4be2` (debian 13.8)
 
@@ -266,5 +266,5 @@ block → revert. Only if time permits; not required for lab closure.
 - Falco re-detection verified WITH the fix (2026-12-19T13:28:04Z): "A shell was spawned in a container with an attached terminal", user_uid=10001, container a9d62fbdbabd — RuntimeDefault does not blunt detection.
 - Live Kubescape Operator (1.42.0) re-scan: compliance-score **73 → 74** (13:29:35Z) — supporting signal only; operator scores the live cluster, not the manifest.
 - Authoritative control flip evidence = intranet CI `kubescape_scan` (report-only) — **PIPELINE #89 (commit day9-seccomp-base merge): NSA 20/20 controls PASSED; Linux hardening 0/5 failed → 100%; Resource Summary 11 objects, 0 failed, 100.00%.**
-- Journey: #88 (base gap) 96.00% (Linux hardening 4/5 @ 20%) → added seccompProfile RuntimeDefault to `k8s/base/deployment.yaml` (journal `bc93386` → day9-seccomp-base MR merge) → #89 100.00%.
+- Journey: #88 (base gap) 96.00% (Linux hardening 4/5 @ 20%) → added seccompProfile RuntimeDefault to `k8s/base/deployment.yaml` (journal `ecfb091` → day9-seccomp-base MR merge) → #89 100.00%.
 TICKET: DAY5-LAB-002 → **CLOSED 2026-12-19 (fix applied + CI-verified at 100.00%, pipeline #89).**
