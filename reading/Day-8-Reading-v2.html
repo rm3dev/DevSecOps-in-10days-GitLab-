@@ -221,7 +221,7 @@ deploy_prod (manual) → smoke_prod ONLY (active-scan prod pe KABHI NAHI — got
 <h1>TOPIC 2: ZAP-in-CI on Our Stack — Target Reachability, API Scan, NodePort Path</h1>
 <hr />
 <h2>2.1 The Target Reachability Path (job-container → NodePort → pod)</h2>
-<pre><code>KIND NODE (container on <lab-host>, host network mapped)
+<pre><code>KIND NODE (container on &lt;lab-host&gt;, host network mapped)
 ┌──────────────────────────────────────────────────────────────┐
 │  kind node &quot;dev&quot; (control-plane, kindest/node:v1.31.4)       │
 │  ┌──────────────────────────────┐                            │
@@ -232,7 +232,7 @@ deploy_prod (manual) → smoke_prod ONLY (active-scan prod pe KABHI NAHI — got
 │  extraPortMappings (kind config):           │                │
 │    host 30080 → node 30080 ─────────────────┘                │
 └──────────────────────────────────────────────────────────────┘
-        ▲ host port 30080 (<lab-host>:30080)
+        ▲ host port 30080 (&lt;lab-host&gt;:30080)
         │
         │ job container: extra_hosts: gitlab:host-gateway (Day 1/7)
         │ → 30080 host-gateway IP pe mapped
@@ -254,7 +254,7 @@ nodes:
   # (stage: 30081, prod: 30082 — jab stage/prod pe bhi smoke/endpoint chahiye)
 </code></pre>
 <ul>
-<li><strong>ZAP_TARGET environment-scoped variable</strong> (non-secret — Day 7 2.5 pattern): <code>dev</code> scope = <code>http://<lab-host>:30080</code>, <code>stage</code> scope = <code>http://<lab-host>:30081</code> ( jab stage cluster upar ho).</li>
+<li><strong>ZAP_TARGET environment-scoped variable</strong> (non-secret — Day 7 2.5 pattern): <code>dev</code> scope = <code>http://&lt;lab-host&gt;:30080</code>, <code>stage</code> scope = <code>http://&lt;lab-host&gt;:30081</code> ( jab stage cluster upar ho).</li>
 <li><strong>Verify this path in the Lab:</strong> <code>curl -fsS http://&lt;host-gateway&gt;:30080/health</code> from a job container — yehi pehli sanity check hai. Agar fail: <code>kind get clusters</code>, extraPortMappings, host firewall (3 layers — job → host → node → pod).</li>
 </ul>
 <hr />
@@ -452,7 +452,7 @@ Phase 3 (later):     allow_failure: false — SIRF tab jab zero untriaged HIGHs
 <p><strong>False-positive suppression (ZAP config file me, ticket ke saath):</strong></p>
 <pre><code class="language-text"># zap-rules.conf — IGNORE = documented suppression (ticket DAY8-LAB-001)
 # owner: platform/ci-core, expires: 2027-03-01, review: weekly
-10035   IGNORE   https://<lab-host>:30080     # e.g. header deliberately off in dev-only
+10035   IGNORE   https://&lt;lab-host&gt;:30080     # e.g. header deliberately off in dev-only
 </code></pre>
 <ul>
 <li><strong>Path-level vs global:</strong> ZAP config me context/regex scope hota hai — <strong>poore rule ko globally ignore karna = package-family suppression jaisa galat</strong> (Day 5 Trivy DNA).</li>
@@ -461,7 +461,7 @@ Phase 3 (later):     allow_failure: false — SIRF tab jab zero untriaged HIGHs
 <hr />
 <h2>3.4 Metrics &amp; Reporting — DAST Debt Burndown</h2>
 <p><strong>Per-pipeline ZAP summary line (report-only phase me bhi print karo):</strong></p>
-<pre><code>ZAP SUMMARY | target=http://<lab-host>:30080 | digest=sha256:abc123 | pipeline=#1234
+<pre><code>ZAP SUMMARY | target=http://&lt;lab-host&gt;:30080 | digest=sha256:abc123 | pipeline=#1234
   alerts: HIGH=2 MEDIUM=5 LOW=14 INFO=9 | confidence-high=11 | untriaged=2
   trend: HIGH 3→2 ▼ | debt: 2 tickets open (DAY8-LAB-001, DAY8-LAB-002)
 </code></pre>

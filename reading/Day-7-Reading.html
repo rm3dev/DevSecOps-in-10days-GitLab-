@@ -1534,7 +1534,7 @@ deploy_dev:
       artifacts: false
   environment:
     name: dev
-    url: http://<lab-host>:31081/
+    url: http://&lt;lab-host&gt;:31081/
   resource_group: dev
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -1549,7 +1549,7 @@ deploy_stage:
     - job: deploy_dev
   environment:
     name: stage
-    url: http://<lab-host>:31082/
+    url: http://&lt;lab-host&gt;:31082/
   resource_group: stage
   when: manual
   allow_failure: false
@@ -1566,7 +1566,7 @@ deploy_prod:
     - job: deploy_stage
   environment:
     name: prod
-    url: http://<lab-host>:31083/
+    url: http://&lt;lab-host&gt;:31083/
   resource_group: prod
   when: manual
   allow_failure: false
@@ -1652,7 +1652,7 @@ Union of permissions kabhi shared nahi — teeno kubeconfigs ek hi file mein mat
 <p>Bind per-env policies to separate JWT roles (<code>ci-gitlab-prod</code>) if you want per-env claim binding; Day-6 lab ka single <code>ci-gitlab</code> role + env-scoped path matching kaam karta hai agar policy mein paths enumerated hon.</p>
 <hr />
 <h2>3.4 kind realities on <lab-host></h2>
-<pre><code class="language-text">Server: <lab-host> — 62 GB RAM, 16 cores, Ubuntu
+<pre><code class="language-text">Server: &lt;lab-host&gt; — 62 GB RAM, 16 cores, Ubuntu
 
 Clusters:
   kind-dev    API :6443   1 control-plane node   kindest/node:v1.31.4
@@ -1691,13 +1691,13 @@ Har naya kind cluster banate hi mirror apply karo, warna pods ImagePullBackOff m
 <hr />
 <h2>3.5 Smoke test stage per env</h2>
 <pre><code class="language-bash"># dev — verbose
-curl -fsS -w &quot;\nHTTP %{http_code} in %{time_total}s\n&quot; http://<lab-host>:31081/health
+curl -fsS -w &quot;\nHTTP %{http_code} in %{time_total}s\n&quot; http://&lt;lab-host&gt;:31081/health
 
 # stage — standard
-curl -fsS http://<lab-host>:31082/health &gt; /dev/null &amp;&amp; echo OK
+curl -fsS http://&lt;lab-host&gt;:31082/health &gt; /dev/null &amp;&amp; echo OK
 
 # prod — minimal, output masked in logs
-curl -fsS http://<lab-host>:31083/health &gt; /dev/null &amp;&amp; echo &quot;prod smoke OK&quot;
+curl -fsS http://&lt;lab-host&gt;:31083/health &gt; /dev/null &amp;&amp; echo &quot;prod smoke OK&quot;
 </code></pre>
 <p>Rollout gate:</p>
 <pre><code class="language-bash">kubectl rollout status deployment/python-order-service -n &lt;ns&gt; --timeout=180s
@@ -1863,7 +1863,7 @@ Legend:
                       (optional) deploy_prod_rollback (manual, KUBE_IMAGE_DIGEST override)
 </code></pre>
 <h2>Diagram 3 — Three clusters isolation map</h2>
-<pre><code class="language-text"><lab-host> — 62 GB RAM / 16 cores / Ubuntu
+<pre><code class="language-text">&lt;lab-host&gt; — 62 GB RAM / 16 cores / Ubuntu
 │
 │  GitLab CE :3000 (web)  gitlab:3050 (HTTP registry)
 │  SonarQube :3100        Vault :3200
@@ -1871,15 +1871,15 @@ Legend:
 │
 ├── kind-dev     API :6443   ns: dev     SA: gitlab-deployer
 │      Vault KV: secret/data/ci/kubeconfig/dev
-│      Deploy: http://<lab-host>:31081  (NodePort)
+│      Deploy: http://&lt;lab-host&gt;:31081  (NodePort)
 │
 ├── kind-stage   API :6444   ns: stage   SA: gitlab-deployer
 │      Vault KV: secret/data/ci/kubeconfig/stage
-│      Deploy: http://<lab-host>:31082
+│      Deploy: http://&lt;lab-host&gt;:31082
 │
 └── kind-prod    API :6445   ns: prod    SA: gitlab-deployer
        Vault KV: secret/data/ci/kubeconfig/prod
-       Deploy: http://<lab-host>:31083
+       Deploy: http://&lt;lab-host&gt;:31083
 
 Job container (per deploy):
   id_token (aud=https://vault.internal)
