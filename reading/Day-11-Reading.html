@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAY 11 READING — Metrics Foundations, kube-prometheus-stack, Rules &amp; Alertmanager</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 11 Guide </div>
+  <h1>DAY 11 READING — Metrics Foundations, kube-prometheus-stack, Rules &amp; Alertmanager</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>DAY 11 READING — Metrics Foundations, kube-prometheus-stack, Rules &amp; Alertmanager</h1>
+<p><strong>Assumed done:</strong> Day 1–10 by name only.<br />
+<strong>Goal in one line:</strong> Day 11 = metrics samajhna, <code>kube-prometheus-stack</code> ko lean tareeke se dev-first install karna, aur Alertmanager ko phone-exchange ki tarah discipline se wire karna.</p>
+<hr />
+<h2>Pins / verify block</h2>
+<p>Write-time: 2026-12-25. Lab execution se pehle har pin ko verify karo. Unknown values <code>&lt;placeholders&gt;</code> rahenge — guess nahi.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pin</th>
+<th>Rule / value</th>
+<th>Verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kube-prometheus-stack chart</td>
+<td><code>prometheus-community/kube-prometheus-stack</code>, chart version <code>&lt;chart-version&gt;</code></td>
+<td><code>helm show chart</code> on lab — verify on docs</td>
+</tr>
+<tr>
+<td>Prometheus line</td>
+<td>Prometheus 3.x line is current; exact image tag chart-pinned</td>
+<td>verify on lab</td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td><code>&gt;= 0.27</code>; <code>matchers:</code> list syntax primary; legacy <code>match</code> / <code>match_re</code> note-only LEGACY</td>
+<td>verify on docs</td>
+</tr>
+<tr>
+<td><code>promtool</code> / <code>amtool</code></td>
+<td>Ship inside Prometheus / Alertmanager images pinned by chart</td>
+<td>verify on lab</td>
+</tr>
+<tr>
+<td>Kubernetes node image</td>
+<td><code>kindest/node:v1.31.4</code> unless lab host deliberately refreshed</td>
+<td>verify actual cluster version</td>
+</tr>
+<tr>
+<td>kind / Helm CLI</td>
+<td>Versions float; owner re-verifies locally; no floating install in production scripts</td>
+<td>verify on lab</td>
+</tr>
+<tr>
+<td>Chart repo honesty</td>
+<td><code>kube-prometheus-stack</code> stays in <code>prometheus-community</code>; Loki/Tempo/Grafana charts moved to <code>grafana-community/helm-charts</code>; Alloy stays in <code>grafana</code> repo</td>
+<td>Day-11 installs kube-prometheus-stack only; Loki/Tempo/Alloy hands-on are Day-13 — Day-13 detail</td>
+</tr>
+<tr>
+<td>Exemplars</td>
+<td><code>enableFeatures: [exemplar-storage]</code> is pointer-only today</td>
+<td>Full exemplar mechanics are Day-13 — Day-13 detail</td>
+</tr>
+<tr>
+<td>TSDB caps</td>
+<td>dev <code>48h / 2GB</code>; stage + prod <code>24h / 1GB</code></td>
+<td>enforce time AND size — verify on docs</td>
+</tr>
+<tr>
+<td><code>external_labels</code></td>
+<td><code>cluster: kind-dev</code> / <code>kind-stage</code> / <code>kind-prod</code> set Day-11 on all 3 clusters</td>
+<td>verify on lab</td>
+</tr>
+<tr>
+<td>Grafana</td>
+<td>3× per-cluster Grafana; cross-cluster single pane is later, not hands-on</td>
+<td>Day-14 detail</td>
+</tr>
+<tr>
+<td>CPU budget</td>
+<td>Prometheus requests <code>&lt;= 100m</code>; single replicas</td>
+<td>verify on lab</td>
+</tr>
+<tr>
+<td>Network exposure</td>
+<td>No host ports ever; port-forward is the only UI path</td>
+<td>Grafana default <code>:3000</code> clashes with GitLab web <code>:3000</code> → local alt port <code>3001</code></td>
+</tr>
+<tr>
+<td>kind absent targets</td>
+<td><code>kubeEtcd</code>, <code>kubeScheduler</code>, <code>kubeControllerManager</code>, <code>kubeProxy</code> scrapes disabled</td>
+<td>this is a fact, not a hedge</td>
+</tr>
+<tr>
+<td>ServiceMonitor selection</td>
+<td><code>serviceMonitorSelectorNilUsesHelmValues: false</code> OR release-label the app ServiceMonitor</td>
+<td>verify exact key for <code>&lt;chart-version&gt;</code></td>
+</tr>
+<tr>
+<td>Retention size</td>
+<td><code>--storage.tsdb.retention.size</code> must be enforced; chart maps <code>retentionSize</code></td>
+<td>verify on docs</td>
+</tr>
+<tr>
+<td>Drill target</td>
+<td><code>python-order-service</code> is name-only today</td>
+<td>Full app instrumentation is Day-12 — Day-12 detail</td>
+</tr>
+<tr>
+<td>Watchdog / meta-monitoring</td>
+<td>Mention-only today</td>
+<td>Implementation is Day-14 — Day-14 detail</td>
+</tr>
+<tr>
+<td>Evidence discipline</td>
+<td>Placeholders only; no secrets, hostnames, IPs, tokens, kubeconfigs</td>
+<td>reading ≠ execution evidence</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>Table of Contents</h2>
+<ul>
+<li><a href="#glossary">Read-me-first glossary</a></li>
+<li><a href="#preflight">PRE-FLIGHT / CE HONESTY</a></li>
+<li><a href="#topic-1">TOPIC 1 — Metrics Foundations</a></li>
+<li><a href="#topic-2">TOPIC 2 — kube-prometheus-stack</a></li>
+<li><a href="#topic-3">TOPIC 3 — Rules &amp; Alertmanager</a></li>
+<li><a href="#gotchas">Top 5 Gotchas for Day 11</a></li>
+<li><a href="#lab">Lab Pointer</a></li>
+<li><a href="#closing">Closing Mental Model</a></li>
+<li><a href="#recap">One-page Recap</a></li>
+</ul>
+<hr />
+<h2><a id="glossary"></a>Read-me-first glossary</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Plain meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metric</td>
+<td>Ek number jo time ke saath change hota hai, jaise requests/sec ya memory used</td>
+</tr>
+<tr>
+<td>Label</td>
+<td>Metric ka dimension, jaise <code>namespace=&quot;dev&quot;</code>, <code>pod=&quot;order-abc&quot;</code></td>
+</tr>
+<tr>
+<td>Series</td>
+<td>Metric name + exact label set; Prometheus ki atomic time-line</td>
+</tr>
+<tr>
+<td>Cardinality</td>
+<td>Total active series count; labels jitne zyada, series utni zyada</td>
+</tr>
+<tr>
+<td>Counter</td>
+<td>Sirf badhne wala number; restart pe reset; <code>_total</code> naming</td>
+</tr>
+<tr>
+<td>Gauge</td>
+<td>Abhi ka value; badh bhi sakta hai, ghat bhi; jaise memory</td>
+</tr>
+<tr>
+<td>Histogram</td>
+<td>Requests ko buckets mein ginta hai; <code>_bucket</code>, <code>_sum</code>, <code>_count</code></td>
+</tr>
+<tr>
+<td>Summary</td>
+<td>Client-side quantiles; usually SLO ke liye galat tool</td>
+</tr>
+<tr>
+<td>Scrape</td>
+<td>Prometheus ka target ke <code>/metrics</code> pe jaana aur sample lena</td>
+</tr>
+<tr>
+<td>Pull</td>
+<td>Model jisme Prometheus target se data poochta hai</td>
+</tr>
+<tr>
+<td>Push</td>
+<td>Model jisme target data bhejta hai; Day-11 mein limited use</td>
+</tr>
+<tr>
+<td>Exporter</td>
+<td>Woh process jo metrics ko <code>/metrics</code> format mein expose karta hai</td>
+</tr>
+<tr>
+<td><code>/metrics</code></td>
+<td>HTTP endpoint jahan Prometheus text-format samples padhta hai</td>
+</tr>
+<tr>
+<td>Prometheus</td>
+<td>Metrics scraper + store + query engine + alert rule evaluator</td>
+</tr>
+<tr>
+<td>TSDB</td>
+<td>Prometheus ka local time-series database</td>
+</tr>
+<tr>
+<td>WAL</td>
+<td>Write-ahead log; crash se samples bachata hai</td>
+</tr>
+<tr>
+<td>Head</td>
+<td>RAM/mmap ka recent data region; active series yahan rehti hain</td>
+</tr>
+<tr>
+<td>Block</td>
+<td>Compacted on-disk TSDB chunk</td>
+</tr>
+<tr>
+<td>Compaction</td>
+<td>Head samples ko disk blocks mein pack karna</td>
+</tr>
+<tr>
+<td>Retention</td>
+<td>Kitna data rakhna hai: time aur size dono se</td>
+</tr>
+<tr>
+<td>PromQL</td>
+<td>Prometheus ka query language; vectors aur functions</td>
+</tr>
+<tr>
+<td><code>rate()</code></td>
+<td>Counter ka per-second average over range vector</td>
+</tr>
+<tr>
+<td>ServiceMonitor</td>
+<td>CRD jo batata hai Prometheus ko kaunse Service ko scrape karna hai</td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td>Alerts ko group, route, inhibit, silence, send karta hai</td>
+</tr>
+<tr>
+<td>Grafana</td>
+<td>Dashboarding UI; Prometheus ko store nahi karta</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="preflight"></a>PRE-FLIGHT / CE HONESTY</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Lock</th>
+<th>What it means</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab CE has no native observability plane</td>
+<td>Prometheus / Grafana / Alertmanager self-managed software hain</td>
+<td>CE pe “click to enable monitoring” ka illusion mat rakho</td>
+</tr>
+<tr>
+<td>Day-11 scope</td>
+<td><code>kube-prometheus-stack</code> only</td>
+<td>Loki / Tempo / Alloy hands-on are Day-13 — Day-13 detail</td>
+</tr>
+<tr>
+<td>Cluster plan</td>
+<td>All 3 clusters get metrics foundation, but Day-11 install dev-first</td>
+<td>stage/prod expansion explicit, silent nahi</td>
+</tr>
+<tr>
+<td>GitOps status</td>
+<td>Phase-2 GitOps untouched by Day-11</td>
+<td>Day-13 monitoring stack ko dev-only GitOps karega — Day-13 detail</td>
+</tr>
+<tr>
+<td>Grafana topology</td>
+<td>3× per-cluster Grafana</td>
+<td>ek cluster ka Grafana doosre ka data nahi dekhta unless later design</td>
+</tr>
+<tr>
+<td>Network exposure</td>
+<td>No host ports; port-forward only</td>
+<td>GitLab web <code>:3000</code> clash avoid; lab UI local alt port <code>3001</code></td>
+</tr>
+<tr>
+<td><code>external_labels</code></td>
+<td>`cluster: kind-dev</td>
+<td>kind-stage</td>
+</tr>
+<tr>
+<td>TSDB caps</td>
+<td>dev <code>48h / 2GB</code>; stage/prod <code>24h / 1GB</code></td>
+<td>shared host pe disk/RAM surprise nahi chahiye</td>
+</tr>
+<tr>
+<td>CPU / replicas</td>
+<td>requests <code>&lt;= 100m</code>; single replicas</td>
+<td>lean per-env; production HA later, not Day-11</td>
+</tr>
+<tr>
+<td>kind absent targets</td>
+<td>etcd / scheduler / controller-manager / proxy scrapes disabled</td>
+<td>kind nodes pe ye static-targets nahi hain; DOWN noise permanent ban sakta hai</td>
+</tr>
+<tr>
+<td>ServiceMonitor discovery</td>
+<td><code>serviceMonitorSelectorNilUsesHelmValues: false</code> OR release-label app SM</td>
+<td>app metrics discover ho, par control clear rahe</td>
+</tr>
+<tr>
+<td>Falco / Kubescape namespaces</td>
+<td>Untouched</td>
+<td>Day-9 runtime security plane separate hai</td>
+</tr>
+<tr>
+<td>Budget honesty</td>
+<td>62 GB / 16-core shared host; <code>free -g</code> before install</td>
+<td>Prometheus + Grafana + Alertmanager per cluster add cost karte hain</td>
+</tr>
+<tr>
+<td>Full triad budget</td>
+<td>Day-11 = Prometheus / Grafana / Alertmanager only</td>
+<td>Loki + Tempo + Alloy incremental budget ≤ 2 GB is Day-13 — Day-13 detail</td>
+</tr>
+<tr>
+<td>Rollout DNA</td>
+<td>report-only → 1-week baseline → hard gate</td>
+<td>same curve as Day-4 Sonar / Day-5 Trivy</td>
+</tr>
+<tr>
+<td>Silencing DNA</td>
+<td>permanent silencing forbidden</td>
+<td>silences expire; permanent problems get permanent fixes</td>
+</tr>
+<tr>
+<td>Evidence DNA</td>
+<td>placeholders only; evidence-first</td>
+<td>reading ≠ execution evidence</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="topic-1"></a>TOPIC 1 — Metrics Foundations: why metrics, the pillar, the math</h2>
+<h3>1.1 Why “green on my machine” dies silently</h3>
+<p><strong>Analogy / story:</strong><br />
+Subah 2 baje <code>python-order-service</code> ka pod chal raha hai. Logs mein ek error aaya. Koi nahi dekh raha. Metrics nahi the, isliye koi graph nahi gira, koi alert nahi baja. App “green” dikha, par users ke liye 5% requests fail ho rahi thi.</p>
+<p><strong>Plain definition:</strong><br />
+Metric = ek named number + labels, jo time ke saath collect hota hai. App ko metric expose karna padta hai kyunki Prometheus ko pata chale ki app ke andar kya chal raha hai.</p>
+<p><strong>Exact mechanism / config:</strong><br />
+App ek HTTP endpoint expose karta hai, usually <code>/metrics</code>. Prometheus us endpoint ko periodically scrape karta hai. Example shape:</p>
+<pre><code class="language-text">http_requests_total{method=&quot;GET&quot;,status=&quot;200&quot;,endpoint=&quot;/orders&quot;} 1042
+http_requests_total{method=&quot;GET&quot;,status=&quot;500&quot;,endpoint=&quot;/orders&quot;} 12
+</code></pre>
+<p><strong>Worked numeric example:</strong><br />
+Agar 1 minute mein 1,000 requests aayi aur 12 fail hui:</p>
+<pre><code class="language-text">requests/min = 1000
+errors/min   = 12
+error ratio  = 12 / 1000 = 1.2%
+</code></pre>
+<p>Per-second:</p>
+<pre><code class="language-text">1000 / 60 ≈ 16.7 req/s
+12 / 60   = 0.2 err/s
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Log batata hai “ek request fail hui”; metric batata hai “1.2% requests fail ho rahi hain”.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina metrics ke tum incident ko tab jaante ho jab customer bolta hai. Metrics = first pulse.</p>
+<hr />
+<h3>1.2 Metrics vs logs vs traces — Day-11 only metrics</h3>
+<p><strong>Analogy:</strong><br />
+Metrics = doctor ka BP/heartbeat. Logs = patient ka bolna “dar raha hai”. Traces = ek specific request ka pura hospital tour.</p>
+<p><strong>Plain definition:</strong><br />
+Metrics aggregated numbers hain. Logs events/text hain. Traces ek request ki causal path dikhate hain.</p>
+<p><strong>Table:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pillar</th>
+<th>Answer</th>
+<th>Cost</th>
+<th>Day-11?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metrics</td>
+<td>“Kitni requests, kitni errors, kitni latency?”</td>
+<td>cheapest aggregated signal</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Logs</td>
+<td>“Exactly kya hua?”</td>
+<td>high volume, text heavy</td>
+<td>later</td>
+</tr>
+<tr>
+<td>Traces</td>
+<td>“Ye ek request kyun slow hui?”</td>
+<td>sampling/storage complexity</td>
+<td>later</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example:</strong><br />
+1 million log lines se “kitne errors” nikalna mehnga hai. 10 counter series se error rate turant nikal jaata hai.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Metrics se “what changed” pata chalta hai; logs/traces se “why” — logs/traces depth Day-13 — Day-13 detail.</p>
+<p><strong>What breaks in prod:</strong><br />
+Sirf logs rakho to dashboard har roz re-query karega; sirf metrics rakho to root cause missing; Day-11 metrics plane pehle khada karo.</p>
+<hr />
+<h3>1.3 Four golden signals — latency / traffic / errors / saturation</h3>
+<p><strong>Analogy:</strong><br />
+Car dashboard: speed (traffic), engine temp (saturation), check-engine (errors), trip time (latency).</p>
+<p><strong>Plain definition:</strong><br />
+Golden signals ek quick health frame hain request-driven service ke liye.</p>
+<p><strong>python-order-service one-liners:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Question</th>
+<th>Example metric idea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latency</td>
+<td>Request kitni der mein complete hui?</td>
+<td>request duration histogram</td>
+</tr>
+<tr>
+<td>Traffic</td>
+<td>Kitne requests/sec aa rahe hain?</td>
+<td><code>http_requests_total</code> rate</td>
+</tr>
+<tr>
+<td>Errors</td>
+<td>Kitne requests fail hue?</td>
+<td>status=<code>5xx</code> counter rate</td>
+</tr>
+<tr>
+<td>Saturation</td>
+<td>Service kitni stressed hai?</td>
+<td>CPU throttle, queue depth, memory pressure</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">traffic = 16.7 req/s
+errors  = 0.2 err/s
+error ratio = 0.2 / 16.7 ≈ 1.2%
+latency p95 ≈ 0.31s from histogram buckets
+saturation = CPU throttling 8% of periods
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Utilization = kitna use ho raha hai; saturation = kitna overflow/wait ho raha hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Sirf CPU % dekh ke lagta hai sab theek hai, par queue saturate ho chuka hai aur latency badh rahi hai.</p>
+<hr />
+<h3>1.4 RED vs USE — service vs resource</h3>
+<p><strong>Analogy:</strong><br />
+RED = customer counter par line. USE = server room ki transformer health.</p>
+<p><strong>Plain definition:</strong><br />
+RED request-driven services ke liye hai. USE resources (node, disk, memory) ke liye hai.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Applies to</th>
+<th>Components</th>
+<th>Day-11 example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RED</td>
+<td><code>python-order-service</code></td>
+<td>Rate, Errors, Duration</td>
+<td>req/s, 5xx/s, p95</td>
+</tr>
+<tr>
+<td>USE</td>
+<td>node / pod resources</td>
+<td>Utilization, Saturation, Errors</td>
+<td>CPU%, memory pressure, disk IO errors</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example:</strong><br />
+RED:</p>
+<pre><code class="language-text">rate(requests) = 16.7/s
+rate(errors)   = 0.2/s
+error ratio    = 1.2%
+</code></pre>
+<p>USE:</p>
+<pre><code class="language-text">node CPU utilization = 85%
+node load = 18 on 16 cores
+=&gt; saturation: load &gt; cores
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+RED service ko dekhta hai; USE platform ko. Dono mix mat karo.</p>
+<p><strong>What breaks in prod:</strong><br />
+App RED green hai, lekin node USE saturated hai — tab requests slow hongi even if app code “fine” hai.</p>
+<hr />
+<h3>1.5 Metric types — counter, gauge, histogram, summary</h3>
+<h4>Counter</h4>
+<p><strong>Analogy:</strong><br />
+Gaadi ka odometer. Sirf badhta hai. Reset sirf restart pe.</p>
+<p><strong>Plain definition:</strong><br />
+Counter cumulative events ginti hai. Naming convention: <code>_total</code>.</p>
+<p><strong>Exact mechanism / config:</strong></p>
+<pre><code class="language-text">http_requests_total{method=&quot;GET&quot;,status=&quot;200&quot;} 1042
+</code></pre>
+<p>Restart ke baad value 0/low se start ho sakti hai. Prometheus <code>rate()</code> resets handle karta hai.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">t=0s   counter=1042
+t=15s  counter=1058
+increase = 1058 - 1042 = 16
+rate     = 16 / 15 ≈ 1.07/s
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Counter ka raw value kabhi alert mat karo; rate/increase karo.</p>
+<p><strong>What breaks in prod:</strong><br />
+Pod restart hone par counter reset hota hai; agar tum absolute counter pe alert lagoge, har restart pe galat signal milega.</p>
+<hr />
+<h4>Gauge</h4>
+<p><strong>Analogy:</strong><br />
+Bathroom scale. Abhi ka weight. Kal kam, aaj zyada.</p>
+<p><strong>Plain definition:</strong><br />
+Gauge current value hai; badh/ghat sakta hai.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-text">process_resident_memory_bytes 512000000
+node_load1 12.4
+kube_deployment_status_replicas 3
+</code></pre>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">memory t0 = 512 MiB
+memory t1 = 780 MiB
+delta = 268 MiB
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Events ginne ke liye gauge mat use karo; counter use karo.</p>
+<p><strong>What breaks in prod:</strong><br />
+Agar errors ko gauge mein rakhoge, restart pe history kho jayegi aur rate calculation galat hogi.</p>
+<hr />
+<h4>Histogram</h4>
+<p><strong>Analogy:</strong><br />
+Class mein marks ke buckets: 0–30, 31–50, 51–70, 71–100. Har bucket cumulative hai.</p>
+<p><strong>Plain definition:</strong><br />
+Histogram observations ko predefined buckets mein ginta hai. Exposed parts:</p>
+<pre><code class="language-text">http_request_duration_seconds_bucket{le=&quot;0.3&quot;} 940
+http_request_duration_seconds_sum 250
+http_request_duration_seconds_count 1000
+</code></pre>
+<p><code>le</code> = “less than or equal to”. Bucket cumulative hai.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">total = 1000
+bucket le=&quot;0.3&quot; = 940
+=&gt; 94% requests under 300 ms
+</code></pre>
+<p>Agar:</p>
+<pre><code class="language-text">le=&quot;0.3&quot; = 940
+le=&quot;0.5&quot; = 980
+</code></pre>
+<p>to p95 approximately <code>0.3</code> aur <code>0.5</code> ke beech interpolate hoga. Exact bucket boundaries aur latency SLI math Day-12 — Day-12 detail.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Histogram server-side buckets deta hai; summary client-side quantiles.</p>
+<p><strong>What breaks in prod:</strong><br />
+Agar SLI boundary ke paas bucket hi nahi hai, p95/p99 galat niklega.</p>
+<hr />
+<h4>Summary</h4>
+<p><strong>Analogy:</strong><br />
+Har student khud apna average bata de, phir class ka average nikalna mushkil ho jaata hai.</p>
+<p><strong>Plain definition:</strong><br />
+Summary client-side quantiles precompute karta hai. Usually SLOs ke liye galat choice.</p>
+<p><strong>Why:</strong><br />
+Pods ke summaries ko accurately aggregate nahi kar sakte. Ek pod ka p95 aur doosre pod ka p95 milakar true fleet p95 nahi banta.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">pod A p95 = 0.2s
+pod B p95 = 0.8s
+average = 0.5s, but true combined p95 may be closer to 0.8s if B has more traffic
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Summary “already quantile” deta hai, isliye safe lagta hai — par aggregatable nahi.</p>
+<p><strong>What breaks in prod:</strong><br />
+Multi-pod service mein summary se SLO galat pass/fail ho sakta hai.</p>
+<hr />
+<h4>Staleness and <code>rate()</code> across resets</h4>
+<p><strong>Analogy:</strong><br />
+Odometer reset ho gaya, par tumhe pata hai gaadi naya din shuru kar rahi hai.</p>
+<p><strong>Plain definition:</strong><br />
+<code>rate()</code> range vector ke andar counter diffs nikalta hai, resets adjust karta hai, aur missing samples ko stale maanta hai.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">samples:
+t=0    1042
+t=15   1058
+rate = (1058-1042)/15 = 1.07/s
+</code></pre>
+<p>Agar restart:</p>
+<pre><code class="language-text">t=0    1058
+t=15   3
+</code></pre>
+<p><code>rate()</code> reset ko handle karta hai, par config/behaviour details pinned version pe verify karo — verify on docs.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+<code>irate()</code> last two points ka instantaneous rate hai; spikes ke liye, alerts ke liye usually nahi.</p>
+<p><strong>What breaks in prod:</strong><br />
+Target scrape nahi ho raha to series stale ho jaati hai; query empty return kar sakti hai, aur <code>absent()</code> ka role yahan aata hai.</p>
+<hr />
+<h3>1.6 Labels and cardinality — slow teach</h3>
+<p><strong>Analogy:</strong><br />
+Filing cabinet. Metric name = drawer. Labels = dividers. Har unique divider combination ek naya file folder (series) hai.</p>
+<p><strong>Plain definition:</strong><br />
+Series = metric name + exact label-value set. Cardinality = active series count.</p>
+<p><strong>Mechanism:</strong></p>
+<pre><code class="language-text">http_requests_total{method=&quot;GET&quot;,status=&quot;200&quot;,endpoint=&quot;/orders&quot;,pod=&quot;order-1&quot;}
+</code></pre>
+<p>Ye ek series hai. <code>pod=&quot;order-2&quot;</code> doosri series.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">method:   4 values
+status:   5 values
+endpoint: 20 values
+pod:      10 values
+
+series = 4 × 5 × 20 × 10 = 4,000
+</code></pre>
+<p>Ab ek fatal label add karo:</p>
+<pre><code class="language-text">request_id: 100,000 values
+
+series = 4,000 × 100,000 = 400,000,000
+</code></pre>
+<p>Prometheus mar jayega.</p>
+<p><strong>Raw-path footgun:</strong></p>
+<pre><code class="language-text">bad label: endpoint=&quot;/orders/12345&quot;
+good label: endpoint=&quot;/orders/{id}&quot;
+</code></pre>
+<p>Har order ID naya label value banata hai. Cardinality explode.</p>
+<p><strong>Defence mechanisms:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Where</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>relabel_configs</code></td>
+<td>scrape target labels before scrape</td>
+<td>target labels fix/drop karo</td>
+</tr>
+<tr>
+<td><code>metric_relabel_configs</code></td>
+<td>samples after scrape</td>
+<td>bad metric/label ko store hone se pehle drop karo</td>
+</tr>
+<tr>
+<td><code>keep</code> / <code>drop</code> / <code>replace</code> / <code>hashmod</code></td>
+<td>relabel actions</td>
+<td>normalize or shard</td>
+</tr>
+<tr>
+<td><code>sample_limit</code></td>
+<td>per-scrape guardrail</td>
+<td>runaway target ko rokne ki koshish</td>
+</tr>
+</tbody>
+</table></div>
+<p>Exact YAML keys for chart-pinned Prometheus — verify on docs.</p>
+<p><strong>Worked numeric example:</strong><br />
+Agar ek target 100k series expose karta hai aur <code>sample_limit=50k</code>, scrape fail/block ho sakta hai — diagnosis ke liye better is to fix labels, not just raise limit.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Label low-cardinality dimension hona chahiye; unique ID high-cardinality poison hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Cardinality explosion = RAM/disk/query latency death. <code>bytes/sample × active series</code> ka seedha asar.</p>
+<p><strong>ASCII cardinality tree:</strong></p>
+<pre><code class="language-text">http_requests_total
+  ├─ method      4
+  ├─ status      5
+  ├─ endpoint   20
+  └─ pod        10
+       = 4 × 5 × 20 × 10 = 4,000 series
+
+add request_id 100,000
+       = 4,000 × 100,000 = 400,000,000 series  ☠
+</code></pre>
+<hr />
+<h3>1.7 TSDB internals — WAL, head, blocks, retention</h3>
+<p><strong>Analogy:</strong><br />
+Library: naye books desk par (head), daily register (WAL), raft mein compact bundles (blocks).</p>
+<p><strong>Plain definition:</strong><br />
+Prometheus local TSDB samples ko pehle WAL/head mein rakhta hai, phir compact karke disk blocks banata hai.</p>
+<p><strong>ASCII lifecycle:</strong></p>
+<pre><code class="language-text">scrape samples
+   │
+   ▼
+WAL (crash safety)
+   │
+   ▼
+Head (RAM/mmap, recent hours)
+   │
+   ▼
+Compaction
+   │
+   ▼
+Persistent blocks on disk
+   │
+   ▼
+Retention: time AND size
+</code></pre>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">active series = 4,000
+scrape interval = 15s
+48h scrapes per series = 48 × 60 × 60 / 15 = 11,520
+samples = 4,000 × 11,520 = 46,080,000
+</code></pre>
+<p>Illustrative byte math:</p>
+<pre><code class="language-text">if 50 bytes/sample =&gt; ~2.3 GB  → size cap 2GB hits first
+if 10 bytes/sample =&gt; ~460 MB  → time cap 48h hits first
+</code></pre>
+<p>Real compression varies; use <code>/status</code> and TSDB metrics for diagnosis. Deep TSDB Stats drills are Day-13 — Day-13 detail.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Retention sirf time nahi hai; size cap bhi utna hi important hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Agar size cap enforce nahi kiya, disk full. Agar cardinality badh gayi, head RAM full.</p>
+<hr />
+<h3>1.8 PromQL — tiny vector language</h3>
+<p><strong>Analogy:</strong><br />
+Excel formulas, but columns are time-series and functions slide over windows.</p>
+<p><strong>Plain definition:</strong><br />
+PromQL queries instant vectors aur range vectors. Range vector example:</p>
+<pre><code class="language-promql">http_requests_total[5m]
+</code></pre>
+<p>Ye last 5 minutes ke samples ka set hai. <code>rate()</code> us par chalta hai.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-promql">rate(http_requests_total[15s])
+</code></pre>
+<p>Agar counter 1042 → 1058 in 15s:</p>
+<pre><code class="language-text">rate ≈ 1.07/s
+</code></pre>
+<p><code>increase(http_requests_total[15s])</code> ≈ 16.</p>
+<p><strong><code>by</code> / <code>without</code>:</strong><br />
+SQL <code>GROUP BY</code> analogy.</p>
+<pre><code class="language-promql">sum by (namespace) (rate(http_requests_total[5m]))
+</code></pre>
+<p>Har namespace ka total req/s.</p>
+<p><strong>Binary ops + vector matching:</strong><br />
+SQL JOIN analogy.</p>
+<pre><code class="language-promql">rate(http_errors_total[5m])
+/
+rate(http_requests_total[5m])
+</code></pre>
+<p>Agar labels match karte hain, ratio nikalta hai. <code>on(...)</code>, <code>ignoring(...)</code>, <code>group_left(...)</code> se matching control karo — exact semantics verify on docs.</p>
+<p>Worked:</p>
+<pre><code class="language-text">errors rate = 0.2/s
+requests rate = 16.7/s
+ratio = 0.2 / 16.7 ≈ 0.012 = 1.2%
+</code></pre>
+<p><strong><code>histogram_quantile</code> — 3 baby steps:</strong></p>
+<ol>
+<li>Bucket rates:</li>
+</ol>
+<pre><code class="language-promql">rate(http_request_duration_seconds_bucket[5m])
+</code></pre>
+<ol start="2">
+<li>Sum by bucket boundary:</li>
+</ol>
+<pre><code class="language-promql">sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
+</code></pre>
+<ol start="3">
+<li>Quantile:</li>
+</ol>
+<pre><code class="language-promql">histogram_quantile(0.95,
+  sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
+)
+</code></pre>
+<p>Worked intuition:</p>
+<pre><code class="language-text">94% under 0.3s
+98% under 0.5s
+p95 lies between 0.3 and 0.5
+</code></pre>
+<p><strong>Subquery one-liner:</strong><br />
+<code>rate(...[5m:1m])</code> = rate-of-rate jaisa nested window; advanced, use sparingly.</p>
+<p><strong><code>absent()</code> — silence ≠ absence:</strong></p>
+<pre><code class="language-promql">absent(up{job=&quot;python-order-service&quot;})
+</code></pre>
+<p><code>1</code> matlab koi series hi nahi aa rahi. Target down ho sakta hai ya scrape missing. <code>up == 0</code> aur <code>absent()</code> alag hain.</p>
+<p><strong>Cheatsheet — 12 rows:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Query</th>
+<th>What it answers</th>
+<th>When you’ll use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up == 0</code></td>
+<td>Kaunsa target down hai</td>
+<td>install triage</td>
+</tr>
+<tr>
+<td><code>rate(x[5m])</code></td>
+<td>Per-second average</td>
+<td>traffic/error rate</td>
+</tr>
+<tr>
+<td><code>increase(x[1h])</code></td>
+<td>1 hour mein total</td>
+<td>capacity review</td>
+</tr>
+<tr>
+<td><code>irate(x[2m])</code></td>
+<td>Recent spike</td>
+<td>debug only</td>
+</tr>
+<tr>
+<td><code>sum by (namespace)(...)</code></td>
+<td>Grouped rate</td>
+<td>multi-tenant view</td>
+</tr>
+<tr>
+<td><code>histogram_quantile(0.95, ...)</code></td>
+<td>p95 from buckets</td>
+<td>latency dashboards</td>
+</tr>
+<tr>
+<td><code>topk(5, ...)</code></td>
+<td>Hottest series</td>
+<td>cardinality debug</td>
+</tr>
+<tr>
+<td><code>absent(up{...})</code></td>
+<td>No data at all</td>
+<td>scrape missing detection</td>
+</tr>
+<tr>
+<td><code>avg_over_time(x[10m])</code></td>
+<td>Average over window</td>
+<td>trend smoothing</td>
+</tr>
+<tr>
+<td><code>x offset 1d</code></td>
+<td>Yesterday same time</td>
+<td>deploy regression compare</td>
+</tr>
+<tr>
+<td><code>x @ &lt;timestamp&gt;</code></td>
+<td>Anchor to timestamp</td>
+<td>reproducible point lookup</td>
+</tr>
+<tr>
+<td><code>rate(x[5m:1m])</code></td>
+<td>Rate of rate</td>
+<td>advanced subquery</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Common confusion one-liner:</strong><br />
+Grafana PromQL nahi likhta; Prometheus PromQL evaluate karta hai, Grafana bas dikhata hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Expensive queries har dashboard refresh pe Prometheus ko pit sakti hain — recording rules ka reason Topic 2.</p>
+<p><strong>ASCII request flow:</strong></p>
+<pre><code class="language-text">App exposes /metrics
+        │
+        │ pull/scrape every 15s
+        ▼
+Prometheus TSDB
+        │
+        ├── PromQL queries ──► Grafana dashboards ──► you
+        │
+        └── rule evaluation ─► Alertmanager ─► receivers
+</code></pre>
+<hr />
+<h3>Topic 1 — Key Takeaways</h3>
+<ol>
+<li>Metric = named number + labels; app ko <code>/metrics</code> expose karna padta hai.</li>
+<li>Pull = Prometheus scrapes; push = target sends data.</li>
+<li>Counter cumulative, gauge current, histogram buckets, summary usually SLO ke liye galat.</li>
+<li>Cardinality = product of label values; unique IDs death.</li>
+<li>TSDB retention time AND size dono se chalta hai.</li>
+<li>PromQL rate/increase/histogram_quantile core hain; Grafana sirf visualization layer hai.</li>
+</ol>
+<h3>Topic 1 — Interview Questions</h3>
+<p><strong>Q1. Prometheus push karta hai ya pull?</strong><br />
+Pull: Prometheus target ke <code>/metrics</code> ko scrape karta hai. Push gateway/batch cases ke liye hota hai, default model nahi.</p>
+<p><strong>Q2. Counter aur gauge mein basic difference?</strong><br />
+Counter sirf badhta hai aur restart pe reset hota hai; gauge current value hai jo badh/ghat sakti hai.</p>
+<p><strong>Q3. p95 kaise nikalte hain?</strong><br />
+Histogram buckets se <code>histogram_quantile()</code> use karo; summary client-side quantiles aggregatable nahi hote.</p>
+<p><strong>Q4. Cardinality kyun dangerous hai?</strong><br />
+Har unique label combination ek series hai; series badhne se RAM/disk/query cost badhta hai aur Prometheus crash ho sakta hai.</p>
+<hr />
+<h2><a id="topic-2"></a>TOPIC 2 — kube-prometheus-stack: anatomy, the 3-cluster lean install, retention honesty</h2>
+<h3>2.1 What the one release installs</h3>
+<p><strong>Analogy:</strong><br />
+Ek city surveillance kit: operator = city planner, Prometheus = record room, Grafana = TV wall, Alertmanager = phone exchange, exporters = sensors.</p>
+<p><strong>Plain definition:</strong><br />
+<code>kube-prometheus-stack</code> ek Helm release hai jo Prometheus ecosystem ke core components ko CRDs + defaults ke saath install karta hai.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Role</th>
+<th>Day-11 note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Operator</td>
+<td>CRDs reconcile karta hai: <code>Prometheus</code>, <code>ServiceMonitor</code>, <code>PrometheusRule</code>, etc.</td>
+<td>config-as-code base</td>
+</tr>
+<tr>
+<td>Prometheus</td>
+<td>scrape, store, query, rules</td>
+<td>per-cluster</td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td>route/group/inhibit/silence alerts</td>
+<td>per-cluster</td>
+</tr>
+<tr>
+<td>Grafana</td>
+<td>dashboards</td>
+<td>per-cluster; 3× total</td>
+</tr>
+<tr>
+<td>kube-state-metrics</td>
+<td>Kubernetes objects ko metric banata hai</td>
+<td>app metrics nahi</td>
+</tr>
+<tr>
+<td>node-exporter</td>
+<td>node CPU/mem/disk metrics</td>
+<td>USE pattern</td>
+</tr>
+<tr>
+<td>kubelet / cAdvisor</td>
+<td>container/resource metrics</td>
+<td>kind pe verify</td>
+</tr>
+<tr>
+<td>pushgateway / blackbox</td>
+<td>default OFF unless needed</td>
+<td>Day-11 lean</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example:</strong><br />
+3 clusters × 1 Grafana = 3 Grafana UIs. Port-forward local alt ports se alag alag dekho; host ports mat lagao.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Grafana Prometheus ka data store nahi hai; wo sirf query/display karta hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Agar Grafana ko “monitoring database” samjho, to data retention/query logic galat jagah dhundoge.</p>
+<hr />
+<h3>2.2 Operator vs naked Prometheus — CRDs matter</h3>
+<p><strong>Analogy:</strong><br />
+Naked Prometheus = ek notebook mein sab likhna. Operator = forms/templates jo validated, versioned, Git-able hain.</p>
+<p><strong>Plain definition:</strong><br />
+Operator CRDs ke through Prometheus config ko Kubernetes objects mein convert karta hai.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Naked Prometheus config</td>
+<td>direct</td>
+<td>less Kubernetes-native, harder review</td>
+</tr>
+<tr>
+<td>Operator CRDs</td>
+<td>versioned, GitOps-able, selectors</td>
+<td>learning curve, chart values matter</td>
+</tr>
+</tbody>
+</table></div>
+<p>CRDs GitOps-able hain; monitoring stack GitOps dev-only Day-13 — Day-13 detail.</p>
+<p><strong>Annotated minimal ServiceMonitor YAML:</strong></p>
+<pre><code class="language-yaml">apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: python-order-service
+  namespace: dev
+  labels:
+    release: kps # verify selector strategy
+spec:
+  selector:
+    matchLabels:
+      app: python-order-service # Service labels, not Deployment labels
+  endpoints:
+    - port: http-metrics # Service port NAME, not number
+      path: /metrics
+      interval: 15s
+</code></pre>
+<p>Verify exact API group/version for installed chart.</p>
+<p><strong>Worked numeric example:</strong><br />
+Agar 10 pods match hote hain aur har pod ka Service endpoint discover hota hai, target count 10 ho sakta hai — exact discovery Service/endpoints pe depend karta hai.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+ServiceMonitor Service ko select karta hai, Deployment ko nahi.</p>
+<p><strong>What breaks in prod:</strong><br />
+Port number daal diya jahan port name chahiye, ya label mismatch — target scrape nahi hoga.</p>
+<hr />
+<p><strong>Annotated minimal PrometheusRule YAML:</strong></p>
+<pre><code class="language-yaml">apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: platform.rules
+      rules:
+        - record: service:http_requests:rate5m
+          expr: sum by (namespace, service) (rate(http_requests_total[5m]))
+
+        - alert: TargetDown
+          expr: up == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: &quot;Target down in {{ $labels.cluster }}&quot;
+            description: &quot;{{ $labels.job }}/{{ $labels.instance }} has been down for 5m.&quot;
+            runbook_url: &quot;&lt;runbook-placeholder&gt;&quot;
+</code></pre>
+<p>Verify exact CRD fields and label propagation.</p>
+<p><strong>Worked numeric example:</strong><br />
+<code>TargetDown</code> 4m59s pending rahega, 5m pe firing. Agar target 30s down hua aur wapas aa gaya, page nahi aayega.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Recording rule alert nahi hai; alert notification rule hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina <code>for:</code> ke har micro-flap page karega; alert fatigue.</p>
+<hr />
+<h3>2.3 Recording rules — pre-compute expensive math</h3>
+<p><strong>Analogy:</strong><br />
+Har guest ke aane pe pura khana banana nahi; prep karke rakho.</p>
+<p><strong>Plain definition:</strong><br />
+Recording rule PromQL expression ko naye metric name mein evaluate karke store karta hai.</p>
+<p>Naming convention:</p>
+<pre><code class="language-text">level:metric:operations
+service:http_requests:rate5m
+</code></pre>
+<p><strong>Why:</strong><br />
+Dashboard refresh × expensive query = Prometheus CPU pain. Recording rule fixed interval pe evaluate hoti hai.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">100 dashboard refreshes/min
+each query costs 2s CPU
+= 200s CPU/min
+
+recording rule evaluates every 15s
+= 4 evaluations/min
+</code></pre>
+<p>Exact cost varies; direction clear hai.</p>
+<p><strong>Tooling:</strong></p>
+<pre><code class="language-bash">promtool check rules &lt;rules-file&gt;
+promtool test rules &lt;test-file&gt;
+</code></pre>
+<p><code>promtool test rules</code> unit-tests the math; SLO burn math usage is Day-12 — Day-12 detail.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Recording rule alert ko silent nahi karti; wo query cost kam karti hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina recording rules ke same expensive query har panel refresh pe dobara chalti hai.</p>
+<hr />
+<h3>2.4 kind-fix lean values block</h3>
+<p>Plan locks: dev 48h/2GB, stage/prod 24h/1GB, single replicas, CPU ≤100m, external_labels, no host ports, kind absent disabled.</p>
+<pre><code class="language-yaml"># verify exact keys for &lt;chart-version&gt;
+kubeEtcd:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeControllerManager:
+  enabled: false
+
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    replicas: 1
+    externalLabels:
+      cluster: kind-dev
+    retention: &quot;48h&quot;
+    retentionSize: &quot;2GB&quot;
+    resources:
+      requests:
+        cpu: 100m
+        memory: &lt;memory-request-placeholder&gt;
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+
+grafana:
+  enabled: true
+  service:
+    type: ClusterIP
+</code></pre>
+<p>Stage/prod sample:</p>
+<pre><code class="language-yaml">prometheus:
+  prometheusSpec:
+    externalLabels:
+      cluster: kind-stage # or kind-prod
+    retention: &quot;24h&quot;
+    retentionSize: &quot;1GB&quot;
+</code></pre>
+<p>Comments:</p>
+<ul>
+<li><code>retentionSize</code> maps to <code>--storage.tsdb.retention.size</code> — verify on docs.</li>
+<li><code>serviceMonitorSelectorNilUsesHelmValues: false</code> allows broader ServiceMonitor discovery; alternative is release-label strategy.</li>
+<li>Grafana service ClusterIP; no NodePort/hostPort.</li>
+<li>Memory request placeholder: lab pe right-size karo; plan CPU cap lock hai.</li>
+</ul>
+<p><strong>Worked numeric example:</strong><br />
+3 clusters × Prometheus CPU request 100m = 300m CPU total request, plus Grafana/Alertmanager/exporters. Budget <code>free -g</code> se verify karo.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Helm values chart version ke saath change ho sakti hain; render before install.</p>
+<p><strong>What breaks in prod:</strong><br />
+Galat key ya missing disabled kind targets = permanent DOWN noise ya resource surprise.</p>
+<hr />
+<h3>2.5 Helm discipline, ordered</h3>
+<pre><code class="language-bash">helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+helm show chart prometheus-community/kube-prometheus-stack \
+  --version &lt;chart-version&gt;
+
+helm template kps prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace \
+  --version &lt;chart-version&gt; \
+  -f &lt;values-file&gt; | less
+
+helm install kps prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace \
+  --version &lt;chart-version&gt; \
+  -f &lt;values-file&gt;
+</code></pre>
+<p>Why <code>helm show chart</code>: artifacthub cached pages stale ho sakti hain — verify on lab.<br />
+Why <code>helm template</code>: render before install; CRDs/values surprises dekho.</p>
+<p><strong>Worked numeric example:</strong><br />
+Agar rendered manifest mein <code>kubeEtcd</code> ServiceMonitor abhi bhi hai, values galat lage — install se pehle pakda gaya.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+<code>helm install</code> se pehle <code>helm template</code> dekhna shame nahi, discipline hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Blind install ke baad DOWN targets, wrong selectors, ya resource caps surprise dete hain.</p>
+<hr />
+<h3>2.6 Port-forward only — UI path</h3>
+<p>No host ports. Grafana default container/service port <code>3000</code> GitLab web <code>3000</code> se clash karta hai, isliye local alt port <code>3001</code>.</p>
+<pre><code class="language-bash">kubectl port-forward -n monitoring svc/&lt;prometheus-svc&gt; 9090:9090
+kubectl port-forward -n monitoring svc/&lt;alertmanager-svc&gt; 9093:9093
+kubectl port-forward -n monitoring svc/&lt;grafana-svc&gt; 3001:3000
+</code></pre>
+<p>Then browse:</p>
+<pre><code class="language-text">Prometheus:     http://&lt;local-loopback&gt;:9090
+Alertmanager:   http://&lt;local-loopback&gt;:9093
+Grafana:        http://&lt;local-loopback&gt;:3001
+</code></pre>
+<p>Service names chart/version pe depend — verify on lab.</p>
+<p><strong>Worked numeric example:</strong><br />
+Ek terminal mein 3 port-forwards = 3 local URLs; koi NodePort/hostPort nahi.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Port-forward session tootne pe UI band; cluster service down nahi hota.</p>
+<p><strong>What breaks in prod:</strong><br />
+Host ports expose karna lab security boundary tod sakta hai; Day-11 rule no host ports.</p>
+<hr />
+<h3>2.7 Targets healthy checklist</h3>
+<p>Prometheus UI → Status → Targets, or query:</p>
+<pre><code class="language-promql">count(up == 1)
+count(up == 0)
+</code></pre>
+<p>Checklist:</p>
+<ol>
+<li><code>up == 1</code> for expected targets.</li>
+<li>No red from kind-absent slots (<code>etcd</code>, <code>scheduler</code>, <code>controller-manager</code>, <code>proxy</code>) — ye disabled hone chahiye.</li>
+<li>Spot check:</li>
+</ol>
+<pre><code class="language-promql">up{cluster=&quot;kind-dev&quot;}
+</code></pre>
+<ol start="4">
+<li>DOWN triage order:
+<ul>
+<li>Service exists?</li>
+<li>ServiceMonitor port name matches Service port name?</li>
+<li><code>/metrics</code> reachable from Prometheus pod network?</li>
+<li>NetworkPolicy block?</li>
+<li>Selector match?</li>
+</ul>
+</li>
+</ol>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">expected targets = 30
+up == 1 = 30
+up == 0 = 0
+=&gt; healthy
+
+if up == 0 = 2 and those are kubeEtcd/kubeScheduler, values fix missing
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+DOWN target hamesha “broken install” nahi hota; kind absent components ka DOWN expected noise tha, isliye disable kiya.</p>
+<p><strong>What breaks in prod:</strong><br />
+Permanent DOWN noise alert fatigue paidati hai; trust khatam.</p>
+<hr />
+<h3>2.8 Retention honesty — time AND size</h3>
+<p>Dev:</p>
+<pre><code class="language-text">48h / 2GB
+</code></pre>
+<p>Stage/prod:</p>
+<pre><code class="language-text">24h / 1GB
+</code></pre>
+<p>Whichever hits first.</p>
+<p>Worked mental math:</p>
+<pre><code class="language-text">4,000 series × 15s interval × 48h = 46,080,000 samples
+if ~50 bytes/sample =&gt; ~2.3GB =&gt; size cap hits first
+if ~10 bytes/sample =&gt; ~460MB =&gt; time cap hits first
+</code></pre>
+<p>Stage/prod:</p>
+<pre><code class="language-text">4,000 series × 24h = 23,040,000 samples
+if ~50 bytes/sample =&gt; ~1.15GB =&gt; size cap hits first
+</code></pre>
+<p>Diagnosis:</p>
+<pre><code class="language-text">Prometheus /status
+TSDB metrics
+disk usage
+</code></pre>
+<p><code>sample_limit</code> glimpse as guardrail is Day-13 drill — Day-13 detail.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Retention config do knobs hai: time aur size; dono ka interaction samjho.</p>
+<p><strong>What breaks in prod:</strong><br />
+Sirf time retention rakho aur cardinality badh jaye → disk full.</p>
+<hr />
+<h3>2.9 ASCII stack anatomy</h3>
+<pre><code class="language-text">kind cluster
+├── monitoring namespace
+│   ├── operator
+│   ├── prometheus
+│   │     ├── scrapes /metrics targets
+│   │     ├── TSDB: WAL -&gt; head -&gt; blocks
+│   │     └── rule evaluator
+│   ├── alertmanager
+│   │     └── routes/groups/inhibits/silences
+│   ├── grafana
+│   │     └── dashboards via Prometheus datasource
+│   ├── kube-state-metrics
+│   ├── node-exporter
+│   └── kubelet/cAdvisor targets
+│
+└── port-forward only
+      Prometheus :9090
+      Alertmanager :9093
+      Grafana local :3001 -&gt; container :3000
+</code></pre>
+<h3>Topic 2 — Key Takeaways</h3>
+<ol>
+<li>kube-prometheus-stack = operator + Prometheus + Alertmanager + Grafana + exporters.</li>
+<li>CRDs (<code>ServiceMonitor</code>, <code>PrometheusRule</code>) config ko Kubernetes-native banate hain.</li>
+<li>kind pe absent control-plane targets disable karna fact hai, optional nahi.</li>
+<li>Port-forward only; no host ports; Grafana local alt <code>3001</code>.</li>
+<li>Retention time + size both enforced; dev 48h/2GB, stage/prod 24h/1GB.</li>
+<li>Render Helm before install; verify chart version on lab.</li>
+</ol>
+<h3>Topic 2 — Interview Questions</h3>
+<p><strong>Q1. Operator kyun chahiye naked Prometheus config ke bajaye?</strong><br />
+CRDs se config versioned, validated, Kubernetes-native, aur GitOps-able banti hai.</p>
+<p><strong>Q2. ServiceMonitor kya select karta hai?</strong><br />
+Kubernetes Service ko, uske port name/path/interval ke basis pe; Deployment ko direct nahi.</p>
+<p><strong>Q3. kind cluster pe etcd/scheduler DOWN targets kyun disable karte hain?</strong><br />
+kind mein wo traditional static targets ke tarah scrape-friendly nahi hain; DOWN noise permanent ban jaata hai.</p>
+<p><strong>Q4. Retention 48h/2GB ka matlab kya hai?</strong><br />
+Data 48 hour tak rahega, par 2GB size cap pehle hit ho to blocks purge/limit honge — whichever first.</p>
+<hr />
+<h2><a id="topic-3"></a>TOPIC 3 — Rules &amp; Alertmanager: the phone, its wiring, its discipline</h2>
+<h3>3.1 Alert rule anatomy — expr, for, labels, annotations</h3>
+<p><strong>Analogy:</strong><br />
+Fire alarm: sensor (<code>expr</code>), delay to avoid toast-smoke panic (<code>for:</code>), label = which floor, annotation = what to do.</p>
+<p><strong>Plain definition:</strong><br />
+Prometheus alert rule evaluates expression; if true for <code>for:</code> duration, alert fires and goes to Alertmanager.</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-yaml">- alert: TargetDown
+  expr: up == 0
+  for: 5m
+  labels:
+    severity: critical
+  annotations:
+    summary: &quot;Target down in {{ $labels.cluster }}&quot;
+    description: &quot;{{ $labels.job }}/{{ $labels.instance }} down for 5m.&quot;
+    runbook_url: &quot;&lt;runbook-placeholder&gt;&quot;
+</code></pre>
+<p>Annotations 3 AM human ke liye hote hain; <code>runbook_url</code> mandatory rakho.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">t=0m    up=0  pending
+t=4m59s up=0  pending
+t=5m    up=0  firing
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Labels routing/inheritance ke liye; annotations display/action ke liye.</p>
+<p><strong>What breaks in prod:</strong><br />
+Non-actionable annotation = alert aaya par kya karein koi nahi jaanta.</p>
+<hr />
+<h3>3.2 <code>for:</code> semantics — pending → firing</h3>
+<p><strong>Analogy:</strong><br />
+Dost ne 2 baar call kiya, turant panic mat karo; 5 minute lagataar band raha to seriously jaao.</p>
+<p><strong>Plain definition:</strong><br />
+<code>for:</code> alert ko pending rakhta hai jab tak condition continuously true na ho.</p>
+<p><strong>ASCII timeline:</strong></p>
+<pre><code class="language-text">condition true
+   │
+   ▼
+pending ──(for duration)──► firing ──► Alertmanager
+   │                         │
+   └─ condition false        └─ resolved after condition false + timing
+</code></pre>
+<p>Why exists: flap dampening. Cause-based alerts pe lagao.</p>
+<blockquote>
+<p>Burn-rate/SLO alerts MUST NOT carry <code>for:</code> — the Workbook omits duration there; the short window does the job.</p>
+</blockquote>
+<p>Full SLO burn table lives Day-12 — Day-12 detail.</p>
+<p><code>keep_firing_for</code>: condition false hone ke baad bhi kuch der firing rakhta hai; flapping recovery kam karta hai — verify on docs.</p>
+<p><code>ALERTS</code> metric: alerts bhi time series ki tarah observable hain, jaise <code>ALERTS{alertname=&quot;TargetDown&quot;}</code> — one line meta.</p>
+<p><strong>Worked numeric example:</strong><br />
+Target 20s down, 40s up, 20s down: <code>for: 5m</code> ki wajah se firing nahi. 5m lagataar down: firing.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+<code>for:</code> detection delay nahi, false-positive dampener hai — cause-based alerts ke liye.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina <code>for:</code> ke har blip page; <code>for:</code> galat jagah (burn alert) par SLO signal delay kar sakta hai.</p>
+<hr />
+<h3>3.3 promtool — check and test rules</h3>
+<p><strong>Analogy:</strong><br />
+Grammar check (<code>check rules</code>) + unit test (<code>test rules</code>).</p>
+<p><strong>Plain definition:</strong><br />
+<code>promtool check rules</code> syntax/structure verify karta hai. <code>promtool test rules</code> input series se expected alerts test karta hai.</p>
+<p>Commands:</p>
+<pre><code class="language-bash">promtool check rules &lt;rules-file&gt;
+promtool test rules &lt;test-file&gt;
+</code></pre>
+<p>Tiny fixture sketch — top-level <code>rule_files:</code> + <code>evaluation_interval:</code> + <code>tests:</code>; values are space-separated literal samples; verify exact schema on docs:</p>
+<pre><code class="language-yaml"># sketch — promtool test needs rule_files + evaluation_interval + tests
+rule_files:
+  - &lt;rules-file&gt;
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job=&quot;target-x&quot;, cluster=&quot;kind-dev&quot;}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+</code></pre>
+<p>Worked numeric example:</p>
+<pre><code class="language-text">interval 15s
+20 zero samples
+20 × 15s = 300s = 5m
+eval_time 5m =&gt; TargetDown expected firing
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Rule syntax sahi ho sakta hai par math galat; test rules math pakadta hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Jo team rules test nahi karti, wo 2 AM khud ko page karti hai by accident.</p>
+<hr />
+<h3>3.4 Alertmanager = routing brain</h3>
+<p><strong>Analogy:</strong><br />
+Phone exchange: alerts incoming calls hain; routing tree decide karti hai kis team ka phone bajega, kitni baar, aur kab mute.</p>
+<p><strong>Plain definition:</strong><br />
+Alertmanager receives alerts from Prometheus, groups them, routes by matchers, applies inhibition/silence, sends to receivers.</p>
+<p><strong>ASCII routing tree:</strong></p>
+<pre><code class="language-text">Incoming alerts
+      │
+      ▼
+root receiver: null-default
+      │
+      ├── matchers: severity=&quot;critical&quot;
+      │        ▼
+      │   team-platform
+      │
+      └── matchers: severity=~&quot;warning|info&quot;
+               ▼
+          team-dev
+</code></pre>
+<p>Root <code>null-default</code> matlab unmatched alerts deliberately swallowed. Ye lab baseline/report-only pattern ho sakta hai, par prod critical ke liye careful review chahiye.</p>
+<p>Config sketch — verify exact syntax for Alertmanager <code>&gt;=0.27</code>:</p>
+<pre><code class="language-yaml">route:
+  receiver: null-default
+  group_by: ['alertname', 'cluster', 'namespace']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity=&quot;critical&quot;
+      receiver: team-platform
+    - matchers:
+        - severity=~&quot;warning|info&quot;
+      receiver: team-dev
+
+receivers:
+  - name: null-default
+  - name: team-platform
+    # webhook_configs: [&lt;receiver-placeholder&gt;]
+  - name: team-dev
+    # webhook_configs: [&lt;receiver-placeholder&gt;]
+</code></pre>
+<p>No real webhook URLs. Placeholders only.</p>
+<p>Timing knobs:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Knob</th>
+<th>One line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>group_by</code></td>
+<td>Kaunsi alerts ek group banengi</td>
+</tr>
+<tr>
+<td><code>group_wait</code></td>
+<td>Initial group notification se pehle kitna wait</td>
+</tr>
+<tr>
+<td><code>group_interval</code></td>
+<td>Same group mein naye/updated alerts kitni der baad</td>
+</tr>
+<tr>
+<td><code>repeat_interval</code></td>
+<td>Unresolved alert ko kitni baar repeat karna hai</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example — Slack noise saved:</strong></p>
+<pre><code class="language-text">12 PodNotReady warnings same namespace/alertname
+group_by: alertname, namespace
+group_wait: 30s
+=&gt; 1 notification instead of 12
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Alertmanager route matchers alert labels pe chalte hain; annotations pe routing mat karo.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bad grouping/repeat = notification storm; root null-default careless = alerts disappear.</p>
+<hr />
+<h3>3.5 Inhibition — storm preventer</h3>
+<p><strong>Analogy:</strong><br />
+Agar pura building power down hai, har flat ka light switch alert mat bhejo.</p>
+<p><strong>Plain definition:</strong><br />
+Inhibition rule ek alert ko doosre related alert ko mute kar deta hai jab source condition true ho.</p>
+<p>Example:</p>
+<pre><code class="language-yaml">inhibit_rules:
+  - source_matchers:
+      - alertname=&quot;NodeDown&quot;
+      - severity=&quot;critical&quot;
+    target_matchers:
+      - alertname=&quot;PodNotReady&quot;
+      - severity=&quot;warning&quot;
+    equal: ['node']
+</code></pre>
+<p>Verify exact field names for installed Alertmanager.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">1 NodeDown critical
+8 PodNotReady warnings on same node
+inhibition equal node
+=&gt; 1 page, 8 child warnings suppressed
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Inhibition related alerts ko smartly mute karta hai; silence manually/time-bound hoti hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina inhibition ke node failure pe 50 alerts ek saath aayenge; incident ka signal drown ho jayega.</p>
+<hr />
+<h3>3.6 Silences — expire, never permanent</h3>
+<p><strong>Analogy:</strong><br />
+Maintenance notice: “is phone line pe 2 ghante calls mat karo”.</p>
+<p><strong>Plain definition:</strong><br />
+Silence Alertmanager ko specific matching alerts bhejne se temporary rokta hai.</p>
+<p>UI ya <code>amtool</code>:</p>
+<pre><code class="language-bash">amtool silence add \
+  --alertmanager.url=http://&lt;local-loopback&gt;:9093 \
+  cluster=&quot;kind-dev&quot; \
+  alertname=&quot;TargetDown&quot; \
+  --duration=2h \
+  --comment=&quot;&lt;ticket-placeholder&gt;&quot;
+</code></pre>
+<p>Verify exact flags.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">repeat_interval = 1h
+maintenance = 2h
+without silence =&gt; 2 repeat pages
+with silence =&gt; 0 pages during window
+</code></pre>
+<p>Silences expire. Permanent problems get permanent fixes.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Silence alert ko delete nahi karti; notification temporarily rok deti hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Permanent silence = incident blindfold. Day-4/5 ticket+expiry DNA yahan bhi.</p>
+<hr />
+<h3>3.7 <code>matchers:</code> vs legacy <code>match</code> / <code>match_re</code></h3>
+<p>Alertmanager <code>&gt;=0.27</code> mein <code>matchers:</code> primary hai. Legacy <code>match</code> / <code>match_re</code> note-only.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Example</th>
+<th>Status</th>
+<th>Gotcha</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>modern matchers</td>
+<td><code>- severity=&quot;critical&quot;</code></td>
+<td>primary</td>
+<td>quoted values YAML mein careful</td>
+</tr>
+<tr>
+<td>legacy match</td>
+<td><code>match: severity: critical</code></td>
+<td>LEGACY</td>
+<td>avoid new configs</td>
+</tr>
+<tr>
+<td>legacy match_re</td>
+<td>`match_re: severity: &quot;critical</td>
+<td>warning&quot;`</td>
+<td>LEGACY</td>
+</tr>
+<tr>
+<td>matcher list</td>
+<td>`matchers: [ 'severity=~&quot;warning</td>
+<td>info&quot;' ]`</td>
+<td>preferred</td>
+</tr>
+</tbody>
+</table></div>
+<p>YAML gotcha:</p>
+<pre><code class="language-yaml">matchers:
+  - severity=&quot;critical&quot;
+</code></pre>
+<p>Quotes/escaping galat ho to route match nahi karega.</p>
+<p><strong>Worked numeric example:</strong><br />
+Agar <code>severity=critical</code> bina quoting/expected syntax ke likha aur parser ne label alag samjha, route miss ho sakta hai.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+<code>matchers:</code> label matchers hain, PromQL expressions nahi.</p>
+<p><strong>What breaks in prod:</strong><br />
+Legacy syntax chal bhi sakta hai, par future config drift aur confusion badhata hai.</p>
+<hr />
+<h3>3.8 <code>time_intervals</code> vs <code>mute_time_intervals</code></h3>
+<p><strong>Plain definition:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Where</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>time_intervals</code></td>
+<td>top-level definition</td>
+<td>reusable time window define karta hai</td>
+</tr>
+<tr>
+<td><code>mute_time_intervals</code></td>
+<td>route field</td>
+<td>us route ko specified windows mein mute karta hai</td>
+</tr>
+</tbody>
+</table></div>
+<p>Example sketch — verify exact schema:</p>
+<pre><code class="language-yaml">time_intervals:
+  - name: deploy-window
+    time_intervals:
+      - weekdays: ['saturday']
+        times:
+          - start_time: &quot;02:00&quot;
+            end_time: &quot;03:00&quot;
+
+route:
+  receiver: null-default
+  routes:
+    - matchers:
+        - severity=&quot;warning&quot;
+      receiver: team-dev
+      mute_time_intervals:
+        - deploy-window
+</code></pre>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">Saturday 02:00–03:00 deploy window
+warning alerts route muted for 1h
+critical still routes unless separately muted
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Definition aur usage alag keys hain; <code>time_intervals</code> khud mute nahi karta.</p>
+<p><strong>What breaks in prod:</strong><br />
+Galat mute window = real incident maintenance shadow mein kho jayega.</p>
+<hr />
+<h3>3.9 amtool toolkit</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>amtool check-config &lt;config-file&gt;</code></td>
+<td>config syntax/route sanity before reload</td>
+</tr>
+<tr>
+<td><code>amtool silence add ...</code></td>
+<td>create silence</td>
+</tr>
+<tr>
+<td><code>amtool silence query ...</code></td>
+<td>existing silences inspect</td>
+</tr>
+<tr>
+<td><code>amtool silence expire ...</code></td>
+<td>silence end/expire</td>
+</tr>
+<tr>
+<td>routing-tree inspect command</td>
+<td>route structure debug — verify exact command on docs</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked numeric example:</strong><br />
+<code>check-config</code> 1 typo pakad leta hai; reload ke baad 12 routes break hone se pehle.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+<code>amtool</code> Alertmanager API se baat karta hai; Prometheus rule testing <code>promtool</code> hai.</p>
+<p><strong>What breaks in prod:</strong><br />
+Untested Alertmanager config reload routing black hole bana sakta hai.</p>
+<hr />
+<h3>3.10 Watchdog + meta-monitoring — mention only</h3>
+<p>Always-firing canary alert hota hai jo prove karta hai Alertmanager pipeline zinda hai. “Who watches Prometheus?” ka answer: <code>up == 0</code>, self-scrape, meta rules. Implementation is Day-14 — Day-14 detail.</p>
+<p><strong>Worked numeric example:</strong><br />
+Agar watchdog 15m se nahi dikha, notification path dead hai.</p>
+<p><strong>Common confusion one-liner:</strong><br />
+Meta-monitoring = monitoring ka monitoring; Day-11 mein sirf concept.</p>
+<p><strong>What breaks in prod:</strong><br />
+Bina meta-monitoring ke Alertmanager khud dead ho sakta hai aur koi page nahi aayega.</p>
+<hr />
+<h3>3.11 Rollout DNA table</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Behavior</th>
+<th>Alertmanager stance</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Report-only</td>
+<td>Alerts generate, but no page</td>
+<td>route to <code>null-default</code> or dashboard-only receiver</td>
+<td>1-week baseline</td>
+</tr>
+<tr>
+<td>Baseline</td>
+<td>Noise count, flaps, missing targets</td>
+<td>silence only time-bound</td>
+<td>fix root causes</td>
+</tr>
+<tr>
+<td>Hard gate</td>
+<td>Actionable alerts page correct team</td>
+<td>matchers + inhibition + repeat tuned</td>
+<td>permanent silencing forbidden</td>
+</tr>
+</tbody>
+</table></div>
+<p>Same curve as Day-4 Sonar / Day-5 Trivy.</p>
+<p><strong>Worked numeric example:</strong></p>
+<pre><code class="language-text">Week 1: 42 TargetDown flaps
+Root cause: wrong port name
+Fix ServiceMonitor
+Week 2: 2 real downs
+Now page critical only
+</code></pre>
+<p><strong>Common confusion one-liner:</strong><br />
+Alert hard gate ka matlab “sab page karo” nahi; “sirf act-able page karo”.</p>
+<p><strong>What breaks in prod:</strong><br />
+Jaldi paging = alert fatigue; der se paging = missed incident. Baseline discipline both avoids.</p>
+<hr />
+<h3>Topic 3 — Key Takeaways</h3>
+<ol>
+<li>Alert rule = <code>expr</code> + <code>for:</code> + labels + annotations; annotations act-able hone chahiye.</li>
+<li><code>for:</code> cause-based alerts ke liye; burn-rate/SLO alerts MUST NOT carry <code>for:</code>.</li>
+<li>Alertmanager routing brain hai: group, route, inhibit, silence, repeat.</li>
+<li><code>matchers:</code> modern syntax; legacy <code>match</code>/<code>match_re</code> note-only.</li>
+<li>Silences expire; permanent problems get permanent fixes.</li>
+<li>Rollout: report-only → baseline → hard gate.</li>
+</ol>
+<h3>Topic 3 — Interview Questions</h3>
+<p><strong>Q1. <code>for:</code> kya karta hai?</strong><br />
+Alert ko pending rakhta hai jab tak condition continuously true rahe; flap dampening ke liye.</p>
+<p><strong>Q2. Alertmanager grouping kyun important hai?</strong><br />
+12 related alerts ko 1 notification mein convert karke noise kam karta hai.</p>
+<p><strong>Q3. Inhibition aur silence mein difference?</strong><br />
+Inhibition related alerts ko automatically mute karta hai (e.g. NodeDown suppresses PodNotReady); silence manual/time-bound maintenance mute hai.</p>
+<p><strong>Q4. Burn-rate alert pe <code>for:</code> kyun nahi lagate?</strong><br />
+Burn-rate/SLO alerts MUST NOT carry <code>for:</code> — the Workbook omits duration there; the short window does the job.</p>
+<hr />
+<h2><a id="gotchas"></a>Top 5 Gotchas for Day 11</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Beginner question</th>
+<th>Wrong answer</th>
+<th>Right answer</th>
+<th>Why it matters in prod</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>kind install ke baad etcd/scheduler DOWN hain, broken?</td>
+<td>“Helm install fail hua”</td>
+<td>kind absent targets disable karo; DOWN noise expected tha if not disabled</td>
+<td>Permanent false red alerts trust khatam karte hain</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Prometheus app se push karwata hai?</td>
+<td>“App Prometheus ko bhejta hai”</td>
+<td>Default pull: Prometheus <code>/metrics</code> scrape karta hai</td>
+<td>Target discovery/auth/network model galat samajhne se scrape fail</td>
+</tr>
+<tr>
+<td>3</td>
+<td>p95 directly metric mein milta hai?</td>
+<td>“<code>p95</code> naam ka metric hota hai”</td>
+<td>Histogram buckets + <code>histogram_quantile()</code>; summary aggregatable nahi</td>
+<td>SLO latency galat pass/fail ho sakti hai</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Alertmanager <code>match</code> use karoon?</td>
+<td>“Legacy syntax sab jagah chalega”</td>
+<td><code>&gt;=0.27</code> mein <code>matchers:</code> primary; legacy note-only</td>
+<td>Future config drift aur routing surprises</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Burn alert pe <code>for: 5m</code> laga do?</td>
+<td>“Har alert pe for: safe hai”</td>
+<td>Burn-rate/SLO alerts MUST NOT carry <code>for:</code> — the Workbook omits duration there; the short window does the job</td>
+<td>SLO burn signal delay ho jayega</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="lab"></a>Lab Pointer</h2>
+<p>Outline only — execution on lab host required; reading ≠ execution evidence.</p>
+<ol>
+<li>Preflight ×3: <code>free -g</code>, verify contexts <code>kind-dev</code> / <code>kind-stage</code> / <code>kind-prod</code>, confirm no host ports and Day-9 namespaces untouched.</li>
+<li>Pin verify: <code>helm repo add prometheus-community ...</code>, <code>helm show chart prometheus-community/kube-prometheus-stack --version &lt;chart-version&gt;</code>.</li>
+<li>kind-fix values: disable <code>kubeEtcd|kubeScheduler|kubeControllerManager|kubeProxy</code>; set <code>externalLabels.cluster</code>; dev <code>48h/2GB</code>, stage/prod <code>24h/1GB</code>; CPU requests <code>&lt;=100m</code>; single replicas.</li>
+<li>Render then install dev: <code>helm template ... | less</code>, then <code>helm install ... --version &lt;chart-version&gt; -f &lt;values-file&gt;</code>.</li>
+<li>Port-forward only: Prometheus <code>9090</code>, Alertmanager <code>9093</code>, Grafana local <code>3001</code> → container <code>3000</code>; run Targets UP checklist (<code>up == 1</code>, no kind-absent DOWN).</li>
+<li>Stage/prod later: helm-manual installs with same lean pattern and correct <code>cluster</code> external label; GitOps monitoring stack dev-only is Day-13 — Day-13 detail.</li>
+<li>Rule drill: add recording rule <code>service:http_requests:rate5m</code>, <code>TargetDown</code> alert with <code>for: 5m</code>, run <code>promtool check rules</code> and <code>promtool test rules</code>; drill UI silence + <code>amtool silence add --duration 2h</code>.</li>
+<li>Close: capture evidence with placeholders only; no secrets/IPs/hostnames; permanent silences forbidden.</li>
+</ol>
+<hr />
+<h2><a id="closing"></a>Commute Tip + Closing Mental Model</h2>
+<p><strong>🎧 Commute Tip — 3 passes:</strong></p>
+<ol>
+<li>Pass 1: glossary + topic heads + preflight locks. Objective: vocabulary aur boundaries clear.</li>
+<li>Pass 2: ASCII diagrams + worked numbers. Objective: TSDB lifecycle, cardinality, rate math, grouping math.</li>
+<li>Pass 3: gotchas + lab pointer. Objective: production traps aur execution checklist.</li>
+</ol>
+<p><strong>Closing mental model:</strong></p>
+<blockquote>
+<p>Day 11 = apna pulse khud expose karwao — Prometheus poochta hai, TSDB yaad rakhta hai, Grafana dikhta hai, Alertmanager phone bajaya hai.</p>
+</blockquote>
+<hr />
+<h2><a id="recap"></a>One-page Recap</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>One line</th>
+<th>Yaad rakho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metric</td>
+<td>Named number + labels over time</td>
+<td>app ko <code>/metrics</code> expose karna padta hai</td>
+</tr>
+<tr>
+<td>Pull vs push</td>
+<td>Prometheus scrapes; push target bhejta hai</td>
+<td>default pull</td>
+</tr>
+<tr>
+<td>Grafana vs Prometheus</td>
+<td>Grafana displays; Prometheus stores/queries</td>
+<td>Grafana database nahi hai</td>
+</tr>
+<tr>
+<td>Counter</td>
+<td>Odometer; monotonic</td>
+<td><code>_total</code>; rate/increase use karo</td>
+</tr>
+<tr>
+<td>Gauge</td>
+<td>Current value</td>
+<td>memory/replicas</td>
+</tr>
+<tr>
+<td>Histogram</td>
+<td>Buckets + sum + count</td>
+<td>p95 <code>histogram_quantile()</code> se</td>
+</tr>
+<tr>
+<td>Summary</td>
+<td>Client-side quantiles</td>
+<td>SLO ke liye usually galat</td>
+</tr>
+<tr>
+<td>Label</td>
+<td>Series dimension</td>
+<td>low-cardinality rakho</td>
+</tr>
+<tr>
+<td>Cardinality</td>
+<td>Product of label values</td>
+<td>request_id death</td>
+</tr>
+<tr>
+<td>Raw path label</td>
+<td><code>/orders/12345</code></td>
+<td><code>/orders/{id}</code> normalize karo</td>
+</tr>
+<tr>
+<td>Relabel</td>
+<td>Target/metric labels fix/drop</td>
+<td><code>relabel_configs</code> vs <code>metric_relabel_configs</code></td>
+</tr>
+<tr>
+<td><code>sample_limit</code></td>
+<td>Runaway guardrail</td>
+<td>fix labels better than raise limit</td>
+</tr>
+<tr>
+<td>TSDB</td>
+<td>WAL → head → blocks</td>
+<td>retention time AND size</td>
+</tr>
+<tr>
+<td><code>rate()</code></td>
+<td>Counter per-second average</td>
+<td>resets handle karta hai</td>
+</tr>
+<tr>
+<td><code>increase()</code></td>
+<td>Range vector counter delta</td>
+<td>capacity windows</td>
+</tr>
+<tr>
+<td><code>histogram_quantile()</code></td>
+<td>Bucket interpolation</td>
+<td>boundaries matter</td>
+</tr>
+<tr>
+<td><code>absent()</code></td>
+<td>No series</td>
+<td>silence ≠ absence</td>
+</tr>
+<tr>
+<td>ServiceMonitor</td>
+<td>Service scrape CRD</td>
+<td>port name, not number</td>
+</tr>
+<tr>
+<td>PrometheusRule</td>
+<td>Recording/alert rules CRD</td>
+<td>Git-able config</td>
+</tr>
+<tr>
+<td>Recording rule</td>
+<td>Expensive query precompute</td>
+<td><code>level:metric:operations</code></td>
+</tr>
+<tr>
+<td><code>promtool</code></td>
+<td>Rule check/test</td>
+<td>math unit-test</td>
+</tr>
+<tr>
+<td><code>for:</code></td>
+<td>Pending → firing dampener</td>
+<td>cause-based only</td>
+</tr>
+<tr>
+<td>Burn/SLO alert</td>
+<td>Short window signal</td>
+<td>MUST NOT carry <code>for:</code></td>
+</tr>
+<tr>
+<td>Alertmanager</td>
+<td>Route/group/inhibit/silence</td>
+<td>phone exchange</td>
+</tr>
+<tr>
+<td>Silence</td>
+<td>Time-bound mute</td>
+<td>expires; no permanent silence</td>
+</tr>
+</tbody>
+</table></div>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-11-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>
