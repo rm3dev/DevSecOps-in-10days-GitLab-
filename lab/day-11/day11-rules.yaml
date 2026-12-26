@@ -1,0 +1,25 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: day11-lab-rules
+  namespace: monitoring
+  labels:
+    release: kps            # MANDATORY — operator ruleSelector matchLabels {release: kps} (render-verified)
+spec:
+  groups:
+    - name: day11.recording
+      interval: 30s
+      rules:
+        - record: service:http_requests:rate5m
+          expr: sum by (service) (rate(http_requests_total[5m]))
+    - name: day11.alerts
+      rules:
+        - alert: TargetDown
+          expr: up == 0
+          for: 5m                          # cause-based dampener — allowed here
+          labels:
+            severity: warning
+          annotations:
+            summary: "target down: {{ $labels.job }}/{{ $labels.instance }}"
+            description: "job {{ $labels.job }}, instance {{ $labels.instance }} has had up == 0 for 5m."
+            runbook_url: "https://<runbook-host>/day-11-target-down"
