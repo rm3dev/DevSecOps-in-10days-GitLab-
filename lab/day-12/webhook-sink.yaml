@@ -1,0 +1,105 @@
+# day12-webhook-sink.yaml — in-cluster DAY-12 alert sink (kind-dev, monitoring ns)
+# ClusterIP only. No credentials, no external egress. Body dumped to stdout => `kubectl logs` is the evidence.
+# Teardown (if not kept for runbook): kubectl -n monitoring delete -f day12-webhook-sink.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: day12-webhook-sink
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: day12-webhook-sink
+    day: "12"
+data:
+  sink.py: |
+    import json, http.server, datetime
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get('Content-Length', '0') or 0)
+            body = self.rfile.read(n)
+            ts = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+            try:
+                data = json.loads(body or b'{}')
+                alerts = data.get('alerts', [])
+                print(f"[{ts}] POST {self.path} alerts={len(alerts)} recv={data.get('receiver')}", flush=True)
+                for a in alerts:
+                    lab = a.get('labels', {})
+                    print("  - alertname=%s severity=%s status=%s cluster=%s instance=%s ns=%s" % (
+                        lab.get('alertname'), lab.get('severity'), a.get('status'),
+                        lab.get('cluster'), lab.get('instance'), lab.get('namespace')), flush=True)
+            except Exception as e:
+                print(f"[{ts}] POST {self.path} UNPARSEABLE: {e} raw={body[:400]!r}", flush=True)
+            self.send_response(200)
+            self.send_header('Content-Length', '2')
+            self.end_headers()
+            self.wfile.write(b'ok')
+        def log_message(self, fmt, *args):
+            pass
+    http.server.HTTPServer(('0.0.0.0', 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: day12-webhook-sink
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: day12-webhook-sink
+    day: "12"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: day12-webhook-sink
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: day12-webhook-sink
+        day: "12"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+        - name: sink
+          image: docker.io/library/python:3.12-alpine
+          args: ["python", "/cfg/sink.py"]
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: cfg
+              mountPath: /cfg
+              readOnly: true
+      volumes:
+        - name: cfg
+          configMap:
+            name: day12-webhook-sink
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: day12-webhook-sink
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: day12-webhook-sink
+    day: "12"
+spec:
+  type: ClusterIP                 # NO NodePort / hostPort — in-cluster only
+  selector:
+    app.kubernetes.io/name: day12-webhook-sink
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

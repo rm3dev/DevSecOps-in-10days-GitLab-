@@ -1,0 +1,32 @@
+# values-day12.yaml — DAY-12 OVERLAY on top of lab/day-11/values-kind-dev.yaml (release `kps`)
+# Apply with BOTH files (deep merge; alertmanager.config absent from base → chart defaults were live):
+#   helm upgrade kps prometheus-community/kube-prometheus-stack --version 96.10.0 -n monitoring \
+#     -f lab/day-11/values-kind-dev.yaml -f lab/day-12/values-day12.yaml --wait --timeout 6m
+# What changes vs Day-11:
+#   - root route receiver: "null" -> "webhook-sink" (CLUSTER-INTERNAL sink only; zero external egress)
+#   - Watchdog child route PRESERVED to "null" (dead-man's-switch stays quiet)
+#   - lab timings (group_wait 10s, group_interval 1m, repeat_interval 1h) so the drill produces
+#     evidence quickly; restore chart defaults (30s/5m/12h) at Day-12 close-out if preferred
+#   - NEW receiver "webhook-sink" with send_resolved: true (both firing and resolved posts land in sink logs)
+#   - chart global / inhibit_rules / templates UNCHANGED (deep merge keeps them)
+alertmanager:
+  config:
+    route:
+      receiver: "webhook-sink"
+      group_by:
+        - namespace
+      continue: false
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname="Watchdog"
+          continue: false
+    receivers:
+      - name: "null"               # retained — Watchdog child route depends on it
+      - name: "webhook-sink"
+        webhook_configs:
+          - url: "http://day12-webhook-sink.monitoring.svc:8080/alert"
+            send_resolved: true

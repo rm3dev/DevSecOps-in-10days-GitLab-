@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAY 12 READING — absent() Problem Class, Alertmanager Internals &amp; In-Cluster Notification Wiring</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #0969da;
+  --code-bg: #f6f8fa; --border: #d1d9e0; --card: #f6f8fa; --ok: #1a7f37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --accent: #58a6ff;
+    --code-bg: #161b22; --border: #3d444d; --card: #161b22; --ok: #3fb950;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 48rem; padding: 1.25rem 1.1rem 4rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header.top {
+  border-bottom: 2px solid var(--border); padding-bottom: .75rem; margin-bottom: 1.25rem;
+}
+header.top .app { font-size: .8rem; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+header.top h1 { font-size: 1.15rem; margin: .2rem 0 .35rem; color: var(--accent); }
+header.top .meta { font-size: .78rem; color: var(--muted); }
+h1,h2,h3,h4 { line-height: 1.3; margin-top: 1.6em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: .1em .35em; font-size: .88em; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: .8rem .9rem; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre code { background: none; border: 0; padding: 0; font-size: .78rem; line-height: 1.5; display: block; white-space: pre; }
+blockquote { margin: 1rem 0; padding: .6rem 1rem; border-left: 4px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; color: var(--fg); }
+blockquote p { margin: .25em 0; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; margin: 1rem 0; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 1rem 0; }
+.table-wrap table { margin: 0; min-width: 100%; }
+th, td { border: 1px solid var(--border); padding: .4rem .6rem; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.badge { display: inline-block; background: var(--accent); color: var(--bg); border-radius: 999px; padding: .15em .7em; font-size: .72rem; font-weight: 700; letter-spacing: .05em; }
+@media print { body { max-width: none; font-size: 11pt; } pre { overflow: visible; } .no-print { display: none; } }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: .8rem; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="app">DevSecOps · Day 12 Guide </div>
+  <h1>DAY 12 READING — absent() Problem Class, Alertmanager Internals &amp; In-Cluster Notification Wiring</h1>
+  <div class="meta">DevSecOps · commute reading · offline-friendly</div>
+</header>
+<main>
+<h1>DAY 12 READING — <code>absent()</code> Problem Class, Alertmanager Internals &amp; In-Cluster Notification Wiring</h1>
+<p><strong>Corrections applied while saving (2026-12-26, validated against live kind-dev state):</strong> pins filled (AM image <code>v0.35.1-distroless</code> in chart 96.10.0; kps <strong>stock</strong> AM config captured verbatim; <code>amtool cluster show</code> verified); loaded-vs-recorded helm config erratum added (Day-12 live finding); Day-11 empirical anchors kept (firing <strong>06:55:05Z</strong>; both silences expired; final query empty); lab commands renamed to actual kps resource names; <code>day12-rules.yaml</code> documented <strong>as applied</strong> (explicit <code>job</code>/<code>cluster</code> labels recommendation is <strong>not yet applied</strong> — next rules revision); &quot;Day-14 lock&quot; softened to roadmap follow-up (unverifiable here); runbook placeholder unified to <code>https://&lt;runbook-host&gt;/day-12-…</code>.</p>
+<p><strong>Assumed done:</strong> Day 1–11 by name only. Day 11 ke do gaps — <code>absent()</code> missing rule + AM receiver unwired — Day 12 close karta hai. Day 11 decisions reopen nahi karta; Day 12 <strong>augments</strong> Day 11.</p>
+<p><strong>Goal in one line:</strong> Day 12 = <code>absent()</code> ka problem class samajhna, Alertmanager ko in-pod <code>amtool</code> se read-only audit karna, aur ek honest in-cluster webhook sink ke saath notification path prove karna — bina kisi external SaaS ke, bina permanent silence ke, bina double alert plane ke.</p>
+<blockquote>
+<p><strong>Validation status at save time (2026-12-26):</strong> sections marked &quot;verified live 2026-12-26&quot; were observed on the shared server / port-forwarded UIs today. Sections marked &quot;verify on docs&quot; were not verifiable at write time — never guess them in the lab. Day-12 drills (A: scale-to-0; B: targetPort 9999) are <strong>not executed yet</strong> at save time; timeline anchors marked T_fire/T_resolve are captured during the drill, not asserted.</p>
+</blockquote>
+<hr />
+<h2>Pins / verify block</h2>
+<p>Write-time: 2026-12-26. Lab execution se pehle har pin verify karo. <strong>Bold</strong> = verified live this session; the rest need verify-on-lab.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Pin</th>
+<th>Value / rule</th>
+<th>Verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kube-prometheus-stack chart</td>
+<td><strong>96.10.0</strong></td>
+<td><code>helm show chart</code> on lab</td>
+</tr>
+<tr>
+<td>Prometheus app</td>
+<td><code>prom/prometheus:v3.17.0</code> (ships in chart 96.10.0)</td>
+<td><code>kubectl -n monitoring get sts kps-kube-prometheus-stack-prometheus -o jsonpath='{.spec.template.spec.containers[0].image}'</code></td>
+</tr>
+<tr>
+<td>Alertmanager app</td>
+<td><strong><code>quay.io/prometheus/alertmanager:v0.35.1-distroless</code></strong> — verified live 2026-12-26 (chart default dump)</td>
+<td><code>kubectl -n monitoring exec &lt;am-sts&gt;-0 -c alertmanager -- amtool --version</code></td>
+</tr>
+<tr>
+<td><code>promtool</code></td>
+<td>Inside Prometheus image (chart-pinned)</td>
+<td><code>kubectl -n monitoring exec -i prometheus-kps-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool --version</code></td>
+</tr>
+<tr>
+<td><code>amtool</code></td>
+<td>Inside Alertmanager image (chart-pinned)</td>
+<td><code>kubectl -n monitoring exec -i alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --version</code></td>
+</tr>
+<tr>
+<td><code>--alertmanager.url</code></td>
+<td><strong>Mandatory</strong> for <code>amtool</code> subcommands incl. <code>silence query</code> — verified live 2026-12-26 (<code>required flag --alertmanager.url not provided</code>)</td>
+<td>carry-forward verified</td>
+</tr>
+<tr>
+<td><code>--active</code> flag</td>
+<td><strong>Unsupported</strong> in shipped amtool — verified live 2026-12-26 (<code>unknown long flag '--active'</code>)</td>
+<td>carry-forward verified</td>
+</tr>
+<tr>
+<td><code>amtool cluster show</code></td>
+<td><strong>Works</strong> — verified live 2026-12-26 (<code>Cluster Status: disabled</code>, single-node AM)</td>
+<td>with <code>--alertmanager.url=http://127.0.0.1:9093</code></td>
+</tr>
+<tr>
+<td><code>amtool silence add/query/expire</code></td>
+<td><strong>Works</strong> — Day-11 UI+amtool twin silences created, queried, expired; final query empty</td>
+<td>carry-forward verified</td>
+</tr>
+<tr>
+<td><code>amtool config show</code></td>
+<td><strong>Works</strong> — prints loaded (not desired!) config; stock route captured 2026-12-26</td>
+<td>carry-forward verified</td>
+</tr>
+<tr>
+<td><code>amtool check-config &lt;file&gt;</code></td>
+<td>Unverified in shipped build</td>
+<td>verify on docs before relying</td>
+</tr>
+<tr>
+<td>Silence hygiene</td>
+<td>create → use → <strong>expire</strong> (empty final query = closing proof)</td>
+<td>Day-11 standard</td>
+</tr>
+<tr>
+<td>promtool CR→rulefmt extraction</td>
+<td><strong>Verified 2026-12-26</strong> (Day-11 + Day-12): extract <code>.spec.groups</code> → <code>promtool check rules /dev/stdin</code> → <code>SUCCESS: N rules found</code></td>
+<td>carry-forward verified</td>
+</tr>
+<tr>
+<td>kps stock AM config</td>
+<td><strong>Verified live 2026-12-26</strong> (see Topic 2.2 block)</td>
+<td><code>amtool config show</code></td>
+</tr>
+<tr>
+<td>Node image</td>
+<td><code>kindest/node:v1.31.4</code></td>
+<td><code>kubectl get nodes -o wide</code></td>
+</tr>
+<tr>
+<td>kind CNI</td>
+<td>kindnet; <strong>NetworkPolicy NOT enforced</strong></td>
+<td>Day-11 fact carry-forward</td>
+</tr>
+<tr>
+<td>Release name / namespace</td>
+<td><code>kps</code> / <code>monitoring</code></td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>ruleSelector</td>
+<td><code>matchLabels: release: kps</code> — PrometheusRules MUST carry it</td>
+<td>Day-11 render-verified</td>
+</tr>
+<tr>
+<td>Day-11 rules</td>
+<td><code>day11-rules.yaml</code> already applied; <strong>do not edit in place</strong></td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>Day-12 rules</td>
+<td><code>day12-rules.yaml</code> → CR <code>day12-lab-rules</code>, group <code>day12.alerts</code>, rule <strong>TargetAbsent</strong> (<code>absent(up{job=&quot;kube-state-metrics&quot;})</code>, <code>for: 5m</code>) — <strong>applied 2026-12-26</strong> (07:26:58Z reload, <code>SUCCESS: 1 rules found</code>); severity <strong>info → warning</strong> (bumped 2026-12-26 after stock InfoInhibitor suppressed the info alert — see §LIVE-FINDING + journal)</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>Stage/prod</td>
+<td><strong>Out of scope</strong></td>
+<td>kind-dev only</td>
+</tr>
+<tr>
+<td>Host ports</td>
+<td><strong>No new host listening ports</strong></td>
+<td>port-forward only</td>
+</tr>
+<tr>
+<td>Redaction</td>
+<td>No raw IPs/hostnames; silence IDs OK; AM config = summary table / as-found route block only (no secrets inside anyway)</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>CE honesty</td>
+<td>No GitLab-native alert-intelligence plane; lab receiver in-cluster only</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>Scale-to-0 drill</td>
+<td>Acceptable in dev; restore immediately</td>
+<td>deliberate, reversible</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>Table of Contents</h2>
+<ul>
+<li><a href="#glossary">Read-me-first glossary</a></li>
+<li><a href="#preflight">PRE-FLIGHT / CE HONESTY</a></li>
+<li><a href="#topic-1">TOPIC 1 — The <code>absent()</code> Problem Class</a></li>
+<li><a href="#topic-2">TOPIC 2 — Alertmanager Internals</a></li>
+<li><a href="#topic-3">TOPIC 3 — Notification Wiring + Day-12 Operational Model</a></li>
+<li><a href="#gotchas">Top 5 Interview Gotchas for Day 12</a></li>
+<li><a href="#lab">Lab Pointer</a></li>
+<li><a href="#closing">Closing Mental Model</a></li>
+<li><a href="#recap">One-page Recap</a></li>
+</ul>
+<hr />
+<h2><a id="glossary"></a>Read-me-first glossary</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Plain meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up</code></td>
+<td>Per-scrape binary metric (1/0) from Prometheus scrape engine</td>
+</tr>
+<tr>
+<td>Staleness marker</td>
+<td>TSDB signal that a series stopped receiving samples</td>
+</tr>
+<tr>
+<td>Service Discovery (SD)</td>
+<td>Dynamic target discovery (ServiceMonitors/PodMonitors)</td>
+</tr>
+<tr>
+<td><code>absent()</code></td>
+<td>Returns 1 if NO matching series exists at the evaluation instant</td>
+</tr>
+<tr>
+<td><code>absent_over_time()</code></td>
+<td>Returns 1 if NO matching series exists across the whole range window</td>
+</tr>
+<tr>
+<td>Equality-selector labels</td>
+<td><code>absent()</code> copies only <code>=</code> matcher labels from the selector (live-verified); no metric name/dynamic labels</td>
+</tr>
+<tr>
+<td>Dampener</td>
+<td><code>for:</code> in the rule — never inside the expression</td>
+</tr>
+<tr>
+<td>Watchdog</td>
+<td>Always-firing alert proving the alerting pipeline is alive</td>
+</tr>
+<tr>
+<td>Null receiver</td>
+<td>Receiver that deliberately swallows alerts (blackhole)</td>
+</tr>
+<tr>
+<td><code>send_resolved</code></td>
+<td>Whether resolved notifications are sent (webhook default true — verify on docs)</td>
+</tr>
+<tr>
+<td>Inhibition</td>
+<td>Automatic state-based muting of child alerts</td>
+</tr>
+<tr>
+<td>Silence</td>
+<td>Manual time-bound mute; expires automatically</td>
+</tr>
+<tr>
+<td><code>mute_time_intervals</code></td>
+<td>Route-level scheduled mute window</td>
+</tr>
+<tr>
+<td><code>group_by</code></td>
+<td>Labels defining a notification group</td>
+</tr>
+<tr>
+<td><code>group_wait</code></td>
+<td>Initial delay before first notification for a new group</td>
+</tr>
+<tr>
+<td><code>group_interval</code></td>
+<td>Batch delay for subsequent notifications in an existing group</td>
+</tr>
+<tr>
+<td><code>repeat_interval</code></td>
+<td>Re-notification cadence for unresolved alerts</td>
+</tr>
+<tr>
+<td><code>continue: true</code></td>
+<td>After this route matches, also evaluate sibling routes</td>
+</tr>
+<tr>
+<td>rulefmt</td>
+<td>Prometheus rule-file format <code>promtool</code> validates</td>
+</tr>
+<tr>
+<td>CR→rulefmt extraction</td>
+<td>Pulling <code>.spec.groups</code> out of the PrometheusRule CR for <code>promtool</code></td>
+</tr>
+<tr>
+<td><code>amtool</code></td>
+<td>Alertmanager CLI; ships in AM image; needs <code>--alertmanager.url</code></td>
+</tr>
+<tr>
+<td>External labels</td>
+<td>Added at Prometheus egress (AM/remote_write); NOT in rules page</td>
+</tr>
+<tr>
+<td>Sink</td>
+<td>Receiver endpoint that actually consumes the notification</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="preflight"></a>PRE-FLIGHT / CE HONESTY (the &quot;read this before the lab&quot; block)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Lock</th>
+<th>What it means</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab CE has no native alert-intelligence plane</td>
+<td>No GitLab-managed routing; (b) option needs verification, never assumed</td>
+<td>&quot;Click to enable alerting&quot; ka illusion mat rakho</td>
+</tr>
+<tr>
+<td>Intranet-only</td>
+<td>Receiver in-cluster only; external SaaS rejected</td>
+<td>payload contents + intranet constraint</td>
+</tr>
+<tr>
+<td>kind-dev only</td>
+<td>Stage/prod out of scope</td>
+<td>augments Day 11, never redoes it</td>
+</tr>
+<tr>
+<td>No new host ports</td>
+<td>Port-forward only; shared-host policy intact</td>
+<td>Day-11 lock carry-forward</td>
+</tr>
+<tr>
+<td>Scale-to-0 acceptable in dev</td>
+<td>absent-path drill only; restore immediately</td>
+<td>deliberate, reversible — never called a &quot;break&quot;</td>
+</tr>
+<tr>
+<td>kindnet</td>
+<td>NetworkPolicy NOT enforced (Day-11 live finding)</td>
+<td>Down-injection = Service <code>targetPort</code> patch</td>
+</tr>
+<tr>
+<td>Rule separation</td>
+<td><code>day11-rules.yaml</code> stays; Day-12 adds <code>day12-rules.yaml</code> (CR <code>day12-lab-rules</code>, group <code>day12.alerts</code>)</td>
+<td>do not edit Day-11 CR in place</td>
+</tr>
+<tr>
+<td>ruleSelector</td>
+<td><code>release: kps</code> on every PrometheusRule</td>
+<td>chart-managed selector</td>
+</tr>
+<tr>
+<td>Journals after execution</td>
+<td>Day-11 journal committed/staged with Day-12 batch; Day-12 journal AFTER drills</td>
+<td>evidence-first</td>
+</tr>
+<tr>
+<td>AM config hygiene</td>
+<td>Chart values → <code>helm upgrade</code>; never <code>kubectl edit</code>; <strong>always verify loaded config after upgrade</strong></td>
+<td>see Topic 2.7 (Day-12 REVISION 3 live finding)</td>
+</tr>
+<tr>
+<td>No double alert plane</td>
+<td>Grafana unified alerting NOT enabled in parallel</td>
+<td>Topic 3 decision matrix</td>
+</tr>
+<tr>
+<td>Silence governance</td>
+<td>Expiry mandatory; ticket in comment; expire post-drill; empty final query</td>
+<td>Day-11 standard</td>
+</tr>
+<tr>
+<td>Ticket discipline</td>
+<td><code>DAY12-LAB-001</code> if any suppression introduced; expect none</td>
+<td>carry-forward</td>
+</tr>
+<tr>
+<td>Evidence redaction</td>
+<td>No raw IPs/hostnames; AM config = as-found route block, no URLs committed</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>helm <code>--set</code> hygiene</td>
+<td>Install-time <code>--set</code> persists in release metadata; <code>helm get values</code> echoes it (adminPassword printed 2026-12-26) — rotate if echoed; never re-run those commands</td>
+<td>Day-12 live finding</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="topic-1"></a>TOPIC 1 — The <code>absent()</code> Problem Class: Why <code>up == 0</code> Is Not Enough</h2>
+<h3>1.1 <code>up</code> semantics — precisely</h3>
+<p><strong>Analogy / story:</strong>
+Prometheus ek security guard hai jo har scrape interval (<strong>30s</strong> in kps-plan-lock; 15s reading-pedagogy was an erratum) pe har darwaze (target) pe knock karta hai. Darwaza khula → <code>up=1</code>. Darwaza band → <code>up=0</code>. Lekin agar darwaza hi gayab ho gaya (building demolished), guard ko pata hi nahi chalta ki darwaza tha. Wo sirf listed darwazon ka log rakhta hai.</p>
+<p><strong>Plain definition:</strong>
+<code>up</code> per-scrape binary metric from the scrape engine. One series per target: <code>up{job=&quot;…&quot;, instance=&quot;…&quot;, …}</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th><code>up</code> behavior</th>
+<th>Series state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Target healthy, scrape OK</td>
+<td><code>up = 1</code></td>
+<td>series present, fresh</td>
+</tr>
+<tr>
+<td>Target in SD, scrape refused (conn refused/timeout/5xx)</td>
+<td><code>up = 0</code></td>
+<td>series present, value 0</td>
+</tr>
+<tr>
+<td>Target removed from SD (scale-to-0, svc/selector deleted)</td>
+<td><strong>NO <code>up</code> series emitted</strong></td>
+<td>series goes stale; queries return empty</td>
+</tr>
+<tr>
+<td>Target never in SD</td>
+<td>NO <code>up</code> series</td>
+<td>nothing to query</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Staleness markers:</strong> When a target disappears from SD, Prometheus marks its series stale. The default <strong>5m lookback</strong> bounds how long stale samples are visible to queries. (Exact v3.17.0 behavior/config keys: verify on docs — do not hard-assert minute-precision in the journal; record observed T-series disappearance during the drill.)</p>
+<p><strong>Day-11 empirical anchors (verified live 2026-12-26):</strong></p>
+<pre><code class="language-text">9999 targetPort drill:  T0 06:49:16Z → TargetDown firing 06:55:05Z (~5m49s = for:5m + eval alignment)
+                        (first short window 06:46:13Z never fired — pre-dampener)
+scale-to-0 experiment:  NO up series observed at all → up == 0 could never match
+</code></pre>
+<p><strong>Common confusion one-liner:</strong>
+<code>up == 0</code> matlab target list mein hai, scrape fail ho raha hai. Dono hi absent hain to koi row nahi.</p>
+<p><strong>What breaks in prod:</strong>
+Sirf <code>up == 0</code> wala stack SD-removal events (Scale-to-0, misconfigured ServiceMonitor, wrong labels) pe <strong>blind</strong> — series hi nahi, alert hi nahi. Day-11 live proof.</p>
+<hr />
+<h3>1.2 The three queries and what each fires on</h3>
+<p><strong>Analogy:</strong> Teen alarm types — darwaza khulne se inkaar karta hai (<code>up == 0</code>), darwaza hi list se gayab (<code>absent()</code>), poore window se gayab (<code>absent_over_time()</code>).</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Query</th>
+<th>Fires when</th>
+<th>Result labels</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up == 0</code></td>
+<td>In SD, scrape failed</td>
+<td>Full original labels</td>
+<td>scrape-refused</td>
+</tr>
+<tr>
+<td><code>absent(up{job=&quot;kube-state-metrics&quot;})</code></td>
+<td>Zero matching series at instant</td>
+<td>equality-selector labels only (<code>{job=…}</code>)</td>
+<td>target vanished</td>
+</tr>
+<tr>
+<td><code>absent_over_time(up{job=&quot;kube-state-metrics&quot;}[5m])</code></td>
+<td>Zero matching series over whole 5m window</td>
+<td>equality-selector labels only</td>
+<td>sustained absence</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Critical trap — what labels does <code>absent()</code> actually carry?</strong>
+<code>absent()</code> copies <strong>only the equality (<code>=</code>) matchers from the selector</strong> (verified live 2026-12-26: <code>absent(up{job=&quot;kube-state-metrics&quot;})</code> → <code>{job=&quot;kube-state-metrics&quot;}</code>) — and <strong>nothing else</strong>: no metric name, no <code>instance</code>/<code>pod</code>/<code>namespace</code>, and <code>=~</code> matchers do <strong>not</strong> pass through. <code>{{ $labels.job }}</code> therefore renders (it was matched), but <code>{{ $labels.instance }}</code>/<code>namespace</code> render <strong>empty</strong>, and routing must never lean on more than what you matched with <code>=</code>. Safest: explicit <code>labels:</code> in the rule; annotations shouldn't depend on labels the selector didn't match:</p>
+<pre><code class="language-yaml">- alert: TargetAbsent
+  expr: absent(up{job=&quot;kube-state-metrics&quot;})
+  for: 5m
+  labels:
+    severity: info
+    job: kube-state-metrics      # ← explicit (improvement — NOT yet applied; see as-applied note)
+    cluster: kind-dev            # ← explicit
+  annotations:
+    summary: &quot;target absent: job kube-state-metrics&quot;
+    description: &quot;absent(up{job=\&quot;kube-state-metrics\&quot;}) active for 5m — target gone from SD.&quot;
+    runbook_url: &quot;https://&lt;runbook-host&gt;/day-12-target-absent&quot;
+</code></pre>
+<blockquote>
+<p><strong>As applied 2026-12-26</strong> (<code>lab/day-12/day12-rules.yaml</code>, CR <code>day12-lab-rules</code>, group <code>day12.alerts</code>, <code>interval: 30s</code>):</p>
+<ul>
+<li><strong>07:26:58Z</strong> — applied with <code>severity: info</code> (annotations use no template vars).</li>
+<li><strong>12:20:30Z</strong> — TargetAbsent fires (info); AM swallows it — stock chart <strong><code>InfoInhibitor</code></strong> (inhibits <code>severity=&quot;info&quot;</code>) holds it suppressed for ~76 min. Sink: silence.</li>
+<li><strong>13:36:46Z</strong> — rule reload (apply) drops the info alert → InfoInhibitor exits → TargetAbsent delivered <strong>un-inhibited, status=firing</strong> (firing POST #1, info).</li>
+<li><strong>13:39:46Z</strong> — info fingerprint hits <code>endsAt</code> → AM expires it → <strong>resolved POST</strong> (<code>send_resolved: true</code> proven).</li>
+<li><strong>~13:43Z</strong> — bump to <strong><code>severity: warning</code></strong> (after two label-value typos, self-corrected on host), apply, CR generation 4.</li>
+<li><strong>13:47:40Z</strong> — <strong>clean firing POST #3</strong> (warning) after dampener re-arm; <strong>13:52:40Z</strong> — ksm restored → <code>up</code> returns → <strong>resolved POST #4</strong>. Rules page clear; AM empty.</li>
+<li>Still missing: rule-side explicit <code>job</code>/<code>cluster</code>/<code>namespace</code> labels (annotations carry no <code>{{ }}</code> vars by design). Follow-up when the rules set is iterated.</li>
+</ul>
+</blockquote>
+<p><strong>Common confusion one-liner:</strong>
+<code>absent()</code> sirf selector ke equality (<code>=</code>) labels daata hai (<code>{job=&quot;…&quot;}</code> — verified); metric name aur dynamic labels missing — routing ke liye explicit <code>labels:</code> daalo, annotations dynamic labels pe na bharosa karo.</p>
+<p><strong>What breaks in prod:</strong>
+No <code>job</code>/<code>cluster</code> on the alert → AM route matchers fail → alert lands in root receiver (today: <strong>null</strong> — i.e. nowhere).</p>
+<hr />
+<h3>1.3 <code>for:</code> interaction with each query</h3>
+<p><strong>Day-11 lesson restated:</strong> dampener lives in the rule (<code>for:</code>), not inside the expression.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Query</th>
+<th><code>for:</code> behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up == 0</code>, <code>for: 5m</code></td>
+<td>Fires only if <code>up == 0</code> continuously for 5m</td>
+</tr>
+<tr>
+<td><code>absent(...)</code>, <code>for: 5m</code></td>
+<td>Fires only if zero-series holds continuously for 5m</td>
+</tr>
+<tr>
+<td><code>absent_over_time(...[5m])</code></td>
+<td>Window already in expr; adding <code>for: 5m</code> on top ≈ double delay — pick one</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Worked example (honest, no invented precision):</strong></p>
+<pre><code class="language-text">scale-to-0 at T0
+  → SD drops target; no new up samples
+  → series marked stale (propagation on following eval cycles — typically fast for SD-removed targets; measure, don't assume)
+  → absent(up{job=&quot;kube-state-metrics&quot;}) returns 1 once zero series exist
+  → for: 5m → pending → firing (T_fire recorded in the Day-12 drill)
+Contrast anchor: Day-11 up==0 route T0 06:49:16Z → firing 06:55:05Z
+</code></pre>
+<p><strong>Common confusion one-liner:</strong>
+<code>absent_over_time(...[5m])</code> + <code>for: 5m</code> = effective ~10m delay. Choose one dampener.</p>
+<p><strong>What breaks in prod:</strong>
+Double-dampening: real absence invisible for 10 minutes. Excessive <code>for:</code> on <code>absent()</code> is not &quot;safer&quot; — it's slower.</p>
+<hr />
+<h3>1.4 Day-11 empirical evidence — what we learned</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Drill</th>
+<th>Method</th>
+<th>Result</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scrape-refused</td>
+<td>Service <code>targetPort</code> → 9999 (kindnet: NP is a no-op)</td>
+<td><code>up == 0</code> present; <strong>TargetDown firing 06:55:05Z</strong></td>
+<td><code>up == 0</code> works for refused scrapes</td>
+</tr>
+<tr>
+<td>Pre-dampener hold</td>
+<td>First window 06:46:13Z restored within seconds</td>
+<td>never fired</td>
+<td>Hold the broken state for the full <code>for:</code></td>
+</tr>
+<tr>
+<td>SD-absent</td>
+<td><code>kubectl scale deploy/kps-kube-state-metrics --replicas=0</code></td>
+<td><strong>NO <code>up</code> series at all</strong></td>
+<td><code>absent()</code> required</td>
+</tr>
+<tr>
+<td>Notification</td>
+<td>AM affected-alerts list showed <code>cluster=&quot;kind-dev&quot;</code></td>
+<td>external labels visible at AM egress only</td>
+<td>rules page ≠ AM payload</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Rules-page labels vs AM labels:</strong> The rules page shows rule <code>labels:</code> (+ severity) only; <code>external_labels</code> (<code>cluster: kind-dev</code>) are stamped at egress (AM / remote_write / federation). PromQL filters on <code>cluster</code> return <strong>empty</strong> — verified 2026-12-26. The AM affected-alerts list is the proof surface for external labels.</p>
+<p><strong>Common confusion one-liner:</strong>
+<code>cluster</code> label rules page pe nahi dikhega; AM payload mein dikhega.</p>
+<p><strong>What breaks in prod:</strong>
+Debugging &quot;where is cluster label?&quot; when it's egress-stamped — ends in false escalation to chart changes. It was never in the local query path.</p>
+<hr />
+<h3>1.5 Recording-rule hygiene</h3>
+<p><strong>Analogy:</strong> Recording rule = spreadsheet me pre-calculated column. Alert rule = conditional formatting jo page karta hai.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Recording rule</th>
+<th>Alert rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Purpose</td>
+<td>Pre-compute for dashboards/other rules</td>
+<td>Detect → notify</td>
+</tr>
+<tr>
+<td>Output</td>
+<td>New time series</td>
+<td>Alert state</td>
+</tr>
+<tr>
+<td>Naming</td>
+<td><code>level:metric:operation</code></td>
+<td>PascalCase</td>
+</tr>
+<tr>
+<td>Example</td>
+<td><code>service:http_requests:rate5m</code></td>
+<td><code>TargetDown</code>, <code>TargetAbsent</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Day-11 pattern carry-forward:</strong></p>
+<pre><code class="language-yaml">- record: service:http_requests:rate5m
+  expr: sum by (service) (rate(http_requests_total[5m]))
+</code></pre>
+<p>(Day-11 as-applied used <code>sum by (service)</code>; <code>by (namespace, service)</code> is the richer variant — prefer it in the next revision; decide, don't drift.)</p>
+<p><strong>Interval alignment:</strong> scrape 30s; rule group interval aligned at 30s (<code>day12.alerts</code> is explicit <code>interval: 30s</code>; Day-11 group relied on the effective 30s default). Misaligned rule intervals = query lag/doubling.</p>
+<p><strong>Common confusion one-liner:</strong>
+Recording rule kisi ko page nahi karta; sirf query cost kam karta hai.</p>
+<p><strong>What breaks in prod:</strong>
+Bina recording rules ke har dashboard refresh pe expensive <code>rate()+sum by()</code> doobara — Prometheus CPU burn.</p>
+<hr />
+<h3>1.6 Alert design checklist — what belongs in every stack</h3>
+<p><strong>Analogy:</strong> Fire alarm (TargetDown), CO detector (TargetAbsent), heartbeat (Watchdog). Ek bhi missing → silent disaster class.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Alert</th>
+<th>Query</th>
+<th>Severity</th>
+<th><code>for:</code></th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TargetDown</td>
+<td><code>up == 0</code></td>
+<td>warning (Day-11 as-applied) / critical if pager exists</td>
+<td>5m</td>
+<td>Scraped but refusing</td>
+</tr>
+<tr>
+<td>TargetAbsent</td>
+<td><code>absent(up{job=&quot;…&quot;})</code></td>
+<td><strong>info (as applied)</strong></td>
+<td>5m</td>
+<td>Gone from SD</td>
+</tr>
+<tr>
+<td>Watchdog</td>
+<td><code>vector(1)</code>-style always-true (chart-managed)</td>
+<td>info</td>
+<td>none</td>
+<td>Pipeline alive proof</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Severity taxonomy:</strong> info = observe, never page · warning = investigate, team channel · critical = human action <strong>with a pager path</strong> — critical bina path ke decoration hai.</p>
+<p><strong><code>runbook_url</code> mandatory</strong> (placeholder <code>https://&lt;runbook-host&gt;/day-12-…</code> until real pages exist).</p>
+<p><strong><code>for:</code> for dampeners only</strong> — cause-based alerts. SLO/burn-rate alerts pe NOT (Day-11 prohibition carried forward).</p>
+<p><strong>Suppression ticket discipline:</strong> <code>DAY12-LAB-001</code>+ if anything must be suppressed — expiry + owner mandatory; permanent silencing forbidden. Expect none in Day-12.</p>
+<p><strong>Common confusion one-liner:</strong>
+<code>up == 0</code> aur <code>absent()</code> complementary hain — redundant nahi.</p>
+<p><strong>What breaks in prod:</strong>
+Only-<code>up==0</code> stack = blind to SD-removal — exactly the Day-11 gap.</p>
+<hr />
+<h3>1.7 ASCII: <code>absent()</code> vs <code>up == 0</code> state machine</h3>
+<pre><code class="language-text">┌───────────────────────────────────────────────────────────────────┐
+│                  TARGET STATE × QUERY BEHAVIOR                    │
+├──────────────────┬──────────────────┬──────────────────┬──────────┤
+│ State            │ up == 0          │ absent(up{…})    │ a_o_t[5m]│
+├──────────────────┼──────────────────┼──────────────────┼──────────┤
+│ Healthy          │ 0 (no fire)      │ 0 (no fire)      │ 0        │
+├──────────────────┼──────────────────┼──────────────────┼──────────┤
+│ Refused          │ 1 (FIRE)         │ 0                │ 0        │
+├──────────────────┼──────────────────┼──────────────────┼──────────┤
+│ SD-absent        │ 0 ⚠️ BLIND SPOT  │ 1 (FIRE)         │ 1 (FIRE) │
+├──────────────────┴──────────────────┴──────────────────┴──────────┤
+│ ⚠️ If only up == 0 is monitored, SD-removal is INVISIBLE.          │
+└───────────────────────────────────────────────────────────────────┘
+</code></pre>
+<hr />
+<h3>Topic 1 — Key Takeaways</h3>
+<ol>
+<li><code>up</code> per-scrape; SD-removal → series stale → <code>up == 0</code> blind.</li>
+<li><code>absent()</code> carries only equality-selector labels (<code>{job=&quot;…&quot;}</code>); instance/namespace/dynamic labels are ** absent-by-design** — set explicit <code>labels:</code> for routing; annotations must not depend on dynamic labels.</li>
+<li><code>absent_over_time</code> already windowed — don't double with <code>for:</code>.</li>
+<li>Day-11 live proof: scale-to-0 → zero <code>up</code> series → TargetDown un-firable.</li>
+<li>Recording rules: <code>level:metric:operation</code>, 30s-aligned.</li>
+<li>Every stack: TargetDown + TargetAbsent + Watchdog; critical ⇒ pager path.</li>
+<li><code>for:</code> dampener in the rule, never in the expression.</li>
+</ol>
+<h3>Topic 1 — Interview Questions</h3>
+<p><strong>Q1. <code>up == 0</code> kyun kaafi nahi?</strong> Target SD se hat jaye to series hi nahi rehti; <code>up == 0</code> ka match karne ke liye series present honi chahiye. <code>absent()</code> missing series detect karta hai.
+<strong>Q2. <code>absent()</code> ka result kaisa?</strong> Value 1 + sirf equality-selector labels (<code>{job=&quot;…&quot;}</code> — live-verified 2026-12-26); metric name/instance/namespace missing. Routing ke labels <code>labels:</code> block mein daalo.
+<strong>Q3. <code>absent()</code> vs <code>absent_over_time()</code>?</strong> Instant check vs window check; don't stack <code>for:</code> on the range version.
+<strong>Q4. Rules page pe <code>cluster</code> kyun nahi dikh ta?</strong> Egress-stamped external label; AM payload mein dikhta hai.</p>
+<hr />
+<h2><a id="topic-2"></a>TOPIC 2 — Alertmanager Internals: Routing, Grouping, Inhibition, Silencing</h2>
+<h3>2.1 Full AM lifecycle in pod (verified live 2026-12-26)</h3>
+<p><strong>Analogy:</strong> Phone exchange — calls aati hain, routing table dekhti hai, group banati hai, suppress karti hai, receiver pe bhejti hai. <code>amtool</code> = technician handset, hamesha <code>--alertmanager.url=http://127.0.0.1:9093</code> ke saath.</p>
+<p><strong>kps reality (chart 96.10.0):</strong></p>
+<ul>
+<li>AM app image: <strong><code>quay.io/prometheus/alertmanager:v0.35.1-distroless</code></strong> (chart default dump, 2026-12-26).</li>
+<li>AM pod sts: <code>alertmanager-kps-kube-prometheus-stack-alertmanager</code> (single replica, <code>replicas: 1</code>).</li>
+<li>Config comes from chart-rendered Secret consumed by the <code>Alertmanager</code> CR; verify live secret with <code>kubectl -n monitoring get secrets | grep -i alertmanager</code> — <strong>do not assume the name</strong> (Day-12 live finding).</li>
+<li>Chart reload path should be atomic (in-process), but <strong>REVISION 3 helm upgrade recorded new config in release values without AM loading it</strong> (see 2.7) — verify, don't trust.</li>
+<li><code>amtool cluster show --alertmanager.url=…</code> → <strong><code>Cluster Status: disabled</code></strong> — verified (single-node; HA off; expected for lean dev).</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Command (in-pod)</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Show loaded config</td>
+<td><code>amtool config show --alertmanager.url=http://127.0.0.1:9093</code></td>
+<td>✅ verified</td>
+</tr>
+<tr>
+<td>Query silences</td>
+<td><code>amtool silence query --alertmanager.url=http://127.0.0.1:9093</code></td>
+<td>✅ verified (empty = clean)</td>
+</tr>
+<tr>
+<td>Add silence</td>
+<td><code>amtool silence add … --duration=1h --comment='...' 'alertname=&quot;TargetDown&quot;'</code></td>
+<td>✅ verified (Day-11 twin <code>b42e720e-…</code>)</td>
+</tr>
+<tr>
+<td>Expire silence</td>
+<td><code>amtool silence expire --alertmanager.url=… &lt;id&gt;</code></td>
+<td>✅ verified</td>
+</tr>
+<tr>
+<td>Cluster status</td>
+<td><code>amtool cluster show --alertmanager.url=…</code></td>
+<td>✅ verified (<code>disabled</code>)</td>
+</tr>
+<tr>
+<td><code>amtool check-config</code></td>
+<td>—</td>
+<td>verify on docs (unverified)</td>
+</tr>
+<tr>
+<td><code>--active</code> flag</td>
+<td>—</td>
+<td><strong>unsupported</strong> (verified)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Common confusion one-liner:</strong>
+<code>amtool config show</code> <em>loaded</em> config dikhata hai, <em>desired</em> (helm-recorded) nahi. Ye do alag cheezen ho sakti hain.</p>
+<hr />
+<h3>2.2 Routing tree anatomy — and the verified kps stock route</h3>
+<p><strong>Analogy:</strong> Airport baggage: root conveyor → airline chutes → carousel. <code>continue: true</code> = ek bag do chutes se guzar sakti hai; default pehla match jeetata hai.</p>
+<p><strong>VERIFIED STOCK (amtool config show, 2026-12-26) — this is what every fresh kps install ships:</strong></p>
+<pre><code class="language-yaml">global:
+  resolve_timeout: 5m
+  # …chart defaults (smtp/slack/pagerduty URLs = empty defaults, no creds)
+route:
+  receiver: &quot;null&quot;                 # ← ROOT IS A BLACKHOLE
+  group_by: [namespace]
+  continue: false
+  routes:
+    - receiver: &quot;null&quot;
+      matchers:
+        - alertname=&quot;Watchdog&quot;     # ← Watchdog ALSO swallowed
+      continue: false
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+inhibit_rules:
+  - source_matchers: [severity=&quot;critical&quot;]
+    target_matchers: [severity=~&quot;warning|info&quot;]
+    equal: [namespace, alertname]
+  - source_matchers: [severity=&quot;warning&quot;]
+    target_matchers: [severity=&quot;info&quot;]
+    equal: [namespace, alertname]
+  - source_matchers: [alertname=&quot;InfoInhibitor&quot;]
+    target_matchers: [severity=&quot;info&quot;]
+    equal: [namespace]
+  - target_matchers: [alertname=&quot;InfoInhibitor&quot;]
+receivers:
+  - name: &quot;null&quot;
+    labels:
+      name: &quot;null&quot;
+templates:
+  - /etc/alertmanager/config/*.tmpl
+</code></pre>
+<p><strong>Read this plainly:</strong> fresh kps = <strong>nothing is ever notified to anyone</strong>. Alerts fire; the root route swallows them. That is a deliberate report-only baseline — acceptable for observing, <strong>never acceptable for <code>critical</code></strong>.</p>
+<p><strong>Stock inhibits</strong> (namespace+alertname equality — narrow; a critical elsewhere in the same namespace+alertname suppresses lower severities of the same alertname). A hand-rolled example (<code>equal: [instance, cluster]</code>) is the <em>pattern</em>, not chart truth.</p>
+<p><strong><code>matchers:</code> vs <code>match:</code>:</strong> modern key is <code>matchers:</code> (list, quoted values). <code>match:</code> is legacy — don't mix.</p>
+<p><strong><code>continue: true</code>:</strong> after a matching child route, sibling routes are still evaluated. Default false.</p>
+<p><strong>Worked example:</strong> <code>TargetDown severity=warning</code> → root (<code>receiver: null</code>) → <strong>swallowed</strong> as stock. With Day-12 wiring: root → <code>webhook-sink</code> → POST → sink logs.</p>
+<p><strong>Common confusion one-liner:</strong>
+<code>matchers:</code> PromQL nahi hain — label label literal match karte hain (<code>=</code>, <code>=~</code>).</p>
+<p><strong>What breaks in prod:</strong> Root null + no child coverage = <strong>silent alerting</strong> — everyone believes alerting works.</p>
+<hr />
+<h3>2.3 Grouping — <code>group_by</code>, <code>group_wait</code>, <code>group_interval</code>, <code>repeat_interval</code></h3>
+<p><strong>Analogy:</strong> 12 fire alarms ek building mein — <code>group_by: [building]</code> → 1 notification.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Knob</th>
+<th>Meaning</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>group_by</code></td>
+<td>Which labels define a group</td>
+<td>Same group → 1 notification</td>
+</tr>
+<tr>
+<td><code>group_wait</code></td>
+<td>Initial delay for NEW group</td>
+<td>Wait for more alerts to join</td>
+</tr>
+<tr>
+<td><code>group_interval</code></td>
+<td>Delay for SUBSEQUENT alerts in existing group</td>
+<td>Batching</td>
+</tr>
+<tr>
+<td><code>repeat_interval</code></td>
+<td>Re-notification for unresolved alerts</td>
+<td>Anti-forget</td>
+</tr>
+</tbody>
+</table></div>
+<p>kps stock: <code>group_by: [namespace]</code>, 30s / 5m / <strong>12h</strong>. Day-12 lab overlay (in <code>lab/day-12/values-day12.yaml</code>) tightens to <strong>10s / 1m / 1h</strong> for faster drill signal — restore chart defaults at close-out if preferred.</p>
+<p><strong>Worked example:</strong> 12 <code>PodNotReady</code> warnings, one namespace, same alertname → 1 group → 1 notification. <code>group_wait: 30s</code> → first send at t=30s; 13th alert joining at t=20s rides free.</p>
+<p><strong>am-formatter Go-templates</strong> (verify exact variable list on docs for AM v0.35):
+<code>.CommonLabels</code> · <code>.GroupLabels</code> · <code>.Alerts</code> (each: <code>.Status</code>, <code>.Labels</code>, <code>.Annotations</code>) · <code>.Status</code> · <code>.Receiver</code>. Default webhook payload is JSON carrying all of the above — the Day-12 sink parses exactly this.</p>
+<p><strong>Common confusion one-liner:</strong>
+<code>group_wait</code> ≠ <code>group_interval</code>. New-group join window vs existing-group batch delay.</p>
+<hr />
+<h3>2.4 Inhibition rules</h3>
+<p><strong>Analogy:</strong> Building ka main power gaya (critical) → har flat ka light switch alert mat bhejo (warnings).</p>
+<p><strong>Semantics:</strong> source alert active + target matches <code>target_matchers</code> + <code>equal:</code> labels match → target suppressed <strong>automatically</strong> while source is active.</p>
+<p><strong>Stock kps inhibits</strong> (verbatim in 2.2): critical→(warning|info), warning→info, InfoInhibitor pair — all <code>equal: [namespace, alertname]</code> (InfoInhibitor: <code>[namespace]</code>).</p>
+<p><strong>Canonical example (illustrative, not chart truth):</strong></p>
+<pre><code class="language-yaml">inhibit_rules:
+  - source_matchers: [severity=&quot;critical&quot;]
+    target_matchers: [severity=&quot;warning&quot;]
+    equal: [instance, cluster]
+</code></pre>
+<p><strong>Absent vs up==0 interplay:</strong> mutually exclusive failure modes (one needs the series, one needs its absence) — inhibition between them is unnecessary. Inhibit <strong>across</strong> related alerts on the same entity (NodeDown ⊃ PodNotReady), not across disjoint ones.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Inhibition</th>
+<th>Silence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automatic, state-based</td>
+<td>Manual, time-bound</td>
+</tr>
+<tr>
+<td>Disappears with the source alert</td>
+<td>Independent expiry clock</td>
+</tr>
+<tr>
+<td>Storm prevention</td>
+<td>Maintenance/drill windows</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Common confusion one-liner:</strong>
+Inhibition = &quot;ye alert us alert ki wajah se hai, suppress&quot; — silence = &quot;main jaanta hoon, abhi mat bhejo&quot;.</p>
+<p><strong>What breaks in prod:</strong>
+Overly broad inhibits (no/weak <code>equal:</code>) hide genuine warnings. Narrow always.</p>
+<hr />
+<h3>2.5 Silencing discipline (Day-11 standard carry-forward)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Matchers exact</td>
+<td><code>alertname=&quot;TargetDown&quot; instance=&quot;…&quot;</code> — never bare namespace-wide</td>
+</tr>
+<tr>
+<td>Expiry mandatory</td>
+<td><code>--duration=2h</code> style; never permanent</td>
+</tr>
+<tr>
+<td>Comment = drill/incident + ticket</td>
+<td><code>DAY11-DRILL</code> precedent</td>
+</tr>
+<tr>
+<td>Author</td>
+<td><code>--author=&lt;handle&gt;</code></td>
+</tr>
+<tr>
+<td>Post-drill expire</td>
+<td><code>amtool silence expire &lt;id&gt;</code></td>
+</tr>
+<tr>
+<td>Closing proof</td>
+<td>empty <code>silence query</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Day-11 executed standard (verified): UI silence <code>a5f1e166-…</code> (2h) + amtool twin <code>b42e720e-…</code> (1h) — both expired; final query empty.</p>
+<p><strong>Silences vs inhibition vs <code>mute_time_intervals</code>:</strong> one-off drill → silence · standing parent/child → inhibition · recurring window → mute_time_intervals · permanent noise → <strong>fix the root cause</strong>.</p>
+<p><strong>Common confusion one-liner:</strong>
+Silence alert delete nahi karti — sirf notification rokti hai; alert Prometheus mein zinda rehta hai.</p>
+<hr />
+<h3>2.6 Watchdog / dead-man's switch</h3>
+<p><strong>Analogy:</strong> Heartbeat monitor — agar heartbeat band, alarm baje. Watchdog = hamesha-firing alert.</p>
+<ul>
+<li>Stock route swallows it (<code>Watchdog → null</code>, verified 2026-12-26) — i.e. <strong>today nobody is paged even if AM dies</strong>; the &quot;who watches the watcher&quot; question is real.</li>
+<li>Design goal (roadmap follow-up, <strong>not</strong> Day-12 scope): Watchdog → real receiver; missing heartbeat = page. Don't fake this in Day-12; note it honestly.</li>
+</ul>
+<p><strong>Common confusion one-liner:</strong>
+Watchdog &quot;sab theek&quot; prove karta hai — uski aabhaav hi sabse bada signal hai.</p>
+<hr />
+<h3>2.7 Config hygiene — and the Day-12 live finding (read this twice)</h3>
+<p><strong>Anti-pattern list:</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Why bad</th>
+<th>Correct</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kubectl edit</code> on AM config Secret</td>
+<td>Operator/chart re-render overwrites</td>
+<td>Chart values → <code>helm upgrade</code></td>
+</tr>
+<tr>
+<td>Raw AM config in evidence/git</td>
+<td>URL/creds leak</td>
+<td>As-found route block / summary table only</td>
+</tr>
+<tr>
+<td>Grafana unified alerting as 2nd plane</td>
+<td>Double-paging, split silence state</td>
+<td>AM sole plane</td>
+</tr>
+<tr>
+<td>Inline webhook URLs in git</td>
+<td>Leak</td>
+<td>values file + (if secret) k8s Secret, never plaintext in repo</td>
+</tr>
+<tr>
+<td><strong><code>helm upgrade</code> said &quot;deployed&quot; → assuming AM reloaded</strong></td>
+<td><strong>REVISION 3 recorded the sink route in release values; AM still loaded stock config</strong> (verified 2026-12-26; root cause pending — Secret render vs reload path)</td>
+<td><strong>After every upgrade: <code>amtool config show</code> is the only truth</strong>; if stale → check generated Secret → <code>rollout restart sts/alertmanager-kps-kube-prometheus-stack-alertmanager</code></td>
+</tr>
+<tr>
+<td>install-time <code>--set</code> secrets assumed private</td>
+<td><code>helm get values</code> echoes them (Grafana adminPassword printed 2026-12-26)</td>
+<td>Treat release metadata as sensitive; rotate if echoed; avoid <code>--set</code> for secrets on repeat upgrades</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Persistence note:</strong> AM silences live in AM's own data (emptyDir in this lean install) — pod restart drops them. Day-11 drill silences were already expired; a restart loses nothing of value today. Plan drills accordingly; never restart AM mid-incident to &quot;fix&quot; config.</p>
+<p><strong>Validation:</strong> <code>amtool check-config &lt;rendered-file&gt;</code> — verify availability for v0.35.1 before relying.</p>
+<p><strong>Post-upgrade verify block (add to your muscle memory):</strong></p>
+<pre><code class="language-bash">helm upgrade … # whatever change you intend
+kubectl -n monitoring rollout status sts/alertmanager-kps-kube-prometheus-stack-alertmanager
+amtool --alertmanager.url=http://127.0.0.1:9093 config show   # ← MUST reflect the change
+kubectl -n monitoring logs sts/alertmanager-kps-kube-prometheus-stack-alertmanager --since=10m | tail -20
+</code></pre>
+<p><strong>Common confusion one-liner:</strong>
+<code>helm get values</code> = what was <em>recorded</em>; <code>amtool config show</code> = what AM <em>loaded</em>. Recording ≠ loading.</p>
+<p><strong>What breaks in prod:</strong>
+Trusting the upgrade message → alerting silently unchanged → incident meets a null receiver. This is the exact 2026-12-26 REVISION-3 scenario (still open at save time; see errata).</p>
+<hr />
+<h3>2.8 ASCII: AM request flow</h3>
+<pre><code class="language-text">Prometheus rule eval (pending → firing after for:)
+        │ POST /api/v2/alerts
+        ▼
+┌─────────────────────────────────┐
+│  ALERTMANAGER (v0.35.1)         │
+│  1. receive                     │
+│  2. inhibition rules            │
+│  3. silences                    │
+│  4. mute_time_intervals         │
+│  5. group_by                    │
+│  6. group_wait (10s lab / 30s)  │
+│  7. route tree match            │
+│  8. render (Go templates)       │
+│  9. receiver                    │
+│ 10. group_interval (1m lab)     │
+│ 11. repeat_interval (1h lab)    │
+│  ─ RESOLVED: resolve → receiver │
+│    (send_resolved: true)        │
+└───────────────┬─────────────────┘
+                ▼
+        webhook sink → 200 OK → stdout → kubectl logs = evidence
+</code></pre>
+<hr />
+<h3>Topic 2 — Key Takeaways</h3>
+<ol>
+<li>In-pod amtool; <code>--alertmanager.url</code> mandatory; <code>--active</code> unsupported.</li>
+<li><strong>Stock kps = root <code>null</code> (verified) — alerts notify nobody.</strong></li>
+<li>Chart default inhibits: critical→warning|info, warning→info, <code>equal: [namespace, alertname]</code>.</li>
+<li><code>group_*</code> knobs: new-group delay vs existing-group batch vs unresolved re-page.</li>
+<li>Inhibition (auto, state-based) ≠ silence (manual, time-bound, expirable).</li>
+<li>Watchdog stock-swallowed; delivery-based watchdog = follow-up, not Day-12.</li>
+<li><strong><code>amtool config show</code> after every helm upgrade — the only loaded-config truth (Day-12 live finding).</strong></li>
+<li><code>helm get values</code> echoes install-time <code>--set</code> secrets — treat as sensitive.</li>
+</ol>
+<h3>Topic 2 — Interview Questions</h3>
+<p><strong>Q1. kps default route kya hai?</strong> (verified) Root <code>receiver: &quot;null&quot;</code>, child Watchdog → null, 30s/5m/12h, <code>group_by: [namespace]</code> — nothing reaches a human.
+<strong>Q2. Inhibition vs silence?</strong> State-based automatic suppression vs manual time-boxed mute with expiry.
+<strong>Q3. <code>group_wait</code> vs <code>group_interval</code>?</strong> New-group join window vs existing-group batch delay.
+<strong>Q4. Config <code>kubectl edit</code> se kyun nahi?</strong> Operator/chart overwrite — drift + silent loss; chart values → <code>helm upgrade</code>, then verify with <code>amtool config show</code>.
+<strong>Q5. <code>helm upgrade</code> deployed bolne ke baad kya verify karoge?</strong> <code>amtool config show</code> (+ sts logs) — REVISION 3 ne config record kiya par AM stock par raha; recording ≠ loading.</p>
+<hr />
+<h2><a id="topic-3"></a>TOPIC 3 — Notification Wiring (In-Cluster, Honest) + Day-12 Operational Model</h2>
+<h3>3.1 The decision matrix for THIS lab — option (a) chosen</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Description</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(a) In-cluster webhook sink</td>
+<td>ConfigMap-run python stdlib <code>http.server</code> (<code>do_POST</code> → stdout dump → 200 OK); Deployment+ClusterIP Service in <code>monitoring</code></td>
+<td>✅ <strong>CHOSEN 2026-12-26</strong> (user decision) — <code>lab/day-12/webhook-sink.yaml</code>; evidence via <code>kubectl logs</code></td>
+</tr>
+<tr>
+<td>(b) GitLab CE Operations → Alerts</td>
+<td>Ticket-adjacent sink in intranet GitLab</td>
+<td>Not chosen — CE tier/availability never verified; revisit when wanted</td>
+</tr>
+<tr>
+<td>(c) Grafana unified alerting</td>
+<td>Parallel plane</td>
+<td>❌ REJECTED</td>
+</tr>
+<tr>
+<td>(d) External SaaS (Slack/PagerDuty/email/webhook.site)</td>
+<td>Outbound</td>
+<td>❌ REJECTED (intranet + payload contents)</td>
+</tr>
+<tr>
+<td>(e) Document-only (null receiver)</td>
+<td>Day-11 status quo</td>
+<td>Fallback; not needed once sink verified</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>Honesty note (2026-12-26, superseded same-day):</strong> at save time, AM served stock config after REVISION 3 (recording ≠ loading). <strong>Same day, after <code>rollout restart sts/alertmanager-kps-kube-prometheus-stack-alertmanager</code>: <code>amtool config show</code> → <code>receiver: webhook-sink</code> ✅ and delivery LIVE-PROVEN</strong> — Drill A firing (13:47:40Z) / resolved (13:52:40Z); Drill B firing (14:04:45Z) / grouped resolve (14:10:45Z) — see <code>lab/day-12/Day-12-Lab.md</code>.</p>
+</blockquote>
+<hr />
+<h3>3.2 In-cluster webhook sink — as built (sketch + applied artifact)</h3>
+<p>Applied: <code>lab/day-12/webhook-sink.yaml</code> — ConfigMap <code>day12-webhook-sink</code> (python stdlib <code>sink.py</code>) + Deployment (1 replica, <code>runAsUser 65534</code>, <code>readOnlyRootFilesystem</code>, drop ALL caps, 5–50m CPU / 32–64Mi) + <strong>ClusterIP</strong> Service <code>:8080</code>, image <code>docker.io/library/python:3.12-alpine</code>. No credentials, no external egress, no host ports.</p>
+<p>Core of the sink (trimmed):</p>
+<pre><code class="language-python">class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length', '0') or 0))
+        data = json.loads(body or b'{}')
+        print(f&quot;[{ts}] POST {self.path} alerts={len(data.get('alerts', []))} recv={data.get('receiver')}&quot;)
+        for a in data.get('alerts', []):
+            lab = a.get('labels', {})
+            print(&quot;  - alertname=%s severity=%s status=%s cluster=%s instance=%s ns=%s&quot;
+                  % (lab.get('alertname'), lab.get('severity'), a.get('status'),
+                     lab.get('cluster'), lab.get('instance'), lab.get('namespace')))
+        ...  → 200 OK, response 'ok'
+</code></pre>
+<p><strong>AM → sink route (chart values overlay, <code>lab/day-12/values-day12.yaml</code>):</strong></p>
+<pre><code class="language-yaml">alertmanager:
+  config:
+    route:
+      receiver: &quot;webhook-sink&quot;        # was: &quot;null&quot;
+      group_by: [namespace]
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+      routes:
+        - receiver: &quot;null&quot;            # Watchdog preserved quiet
+          matchers: [alertname=&quot;Watchdog&quot;]
+          continue: false
+    receivers:
+      - name: &quot;null&quot;
+      - name: &quot;webhook-sink&quot;
+        webhook_configs:
+          - url: &quot;http://day12-webhook-sink.monitoring.svc:8080/alert&quot;
+            send_resolved: true
+</code></pre>
+<p><strong>Common confusion one-liner:</strong> Sink ClusterIP hai — AM same namespace/cluster mein hai; DNS <code>day12-webhook-sink.monitoring.svc</code> resolves in-cluster; koi NodePort/hostPort nahi.</p>
+<p><strong>What breaks in prod:</strong>
+Sink permanently down → AM retries (verify backoff on docs). Watchdog-to-sink (follow-up) is &quot;who watches the sink&quot; answer.</p>
+<hr />
+<h3>3.3 <code>send_resolved</code> semantics</h3>
+<p><code>send_resolved: true</code> (webhook default true — verify on docs): alert clears → <code>.Status = &quot;resolved&quot;</code> POST. Capture <strong>both</strong> phases.</p>
+<pre><code class="language-text">FIRING:    […] POST /alert alerts=1 recv=webhook-sink
+           - alertname=TargetAbsent severity=info status=firing cluster=kind-dev …   (13:36:46 — un-inhibited on reload; side door)
+RESOLVED:  […] POST /alert alerts=1 recv=webhook-sink
+           - alertname=TargetAbsent severity=info status=resolved cluster=kind-dev …  (13:39:46 — AM endsAt expiry; send_resolved works)
+           - alertname=TargetAbsent severity=warning status=firing cluster=kind-dev …  (13:47:40 — clean run)
+           - alertname=TargetAbsent severity=warning status=resolved cluster=kind-dev … (13:52:40 — ksm restored; clean resolve)
+</code></pre>
+<p><strong>Common confusion one-liner:</strong>
+<code>send_resolved: false</code> → resolved message kabhi nahi; on-call thinks incident still open.</p>
+<hr />
+<h3>3.4 Alert → ticket narrative</h3>
+<p><code>runbook_url</code> placeholder (<code>https://&lt;runbook-host&gt;/day-12-target-absent</code>) until real pages exist. Suppressions/exceptions → <code>DAY12-LAB-00N</code> + expiry + owner. Expect <strong>none</strong> today. Placeholder → real URL rename = documented close-out step, not silent edit.</p>
+<hr />
+<h3>3.5 Operational model going forward</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Allowed severities</th>
+<th>Paging?</th>
+<th>Review</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev</td>
+<td>info + warning</td>
+<td>❌</td>
+<td>weekly &quot;what fired and why&quot;</td>
+</tr>
+<tr>
+<td>stage</td>
+<td>info + warning + critical (audit)</td>
+<td>team channel</td>
+<td>burndown</td>
+</tr>
+<tr>
+<td>prod</td>
+<td>critical ⇒ <strong>pager path mandatory</strong></td>
+<td>✅</td>
+<td>on-call</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>AM config flow:</strong> edit values → <code>helm template</code> (review) → <code>helm upgrade --version 96.10.0</code> → <strong><code>amtool config show</code></strong> (verify loaded) → sts logs (reload lines) → journal.</p>
+<p><strong>Silence governance:</strong> expiry mandatory · comment = <code>&lt;TICKET&gt; &lt;reason&gt;</code> · author set · weekly audit · permanent problems get permanent fixes.</p>
+<p><strong>Weekly review:</strong> firing history (Prometheus Status → Alerts) → silences currently active (<code>amtool silence query</code>) → sink logs (<code>kubectl logs deploy/day12-webhook-sink</code>) → classify true positive / noise / missing rule → fix, ticket, or inhibit.</p>
+<p><strong>AM self-monitoring:</strong> <code>amtool cluster show</code> (this install: <code>disabled</code> — single node, fine for lab) + real watchdog delivery = follow-up day. Do not fake completeness.</p>
+<hr />
+<h3>3.6 360° evidence chain update</h3>
+<pre><code class="language-text">DAY 1–11:  commit → digest → scan → deploy → runtime watch
+DAY 12:    commit → digest → scan → deploy → runtime watch → AM notification received
+                                                             (sink log: firing + resolved)
+</code></pre>
+<p>One sentence each: Day-5 Kaniko/Trivy (digest) → Day-7 dotenv handoff → Day-8 ZAP → Day-9 runtime watch → <strong>Day-12 last-mile &quot;a human knew&quot;</strong>. Day-10 ArgoCD and Day-12 AM config share one discipline: <strong>render → review → apply (helm) → verify loaded state (<code>amtool config show</code> / <code>argocd app get</code>)</strong> — never trust the &quot;deployed&quot; message alone.</p>
+<hr />
+<h3>3.7 ASCII: Day-11 → Day-12 drill comparison</h3>
+<pre><code class="language-text">DAY 11 — up==0 path (targetPort 9999)
+T0 06:49:16Z → firing 06:55:05Z → AM (receiver: null!) → swallowed
+LESSON: rule path works; nobody notified.
+
+DAY 12 — absent() path (scale-to-0; restore immediately after)
+T0    kubectl scale deploy/kps-kube-state-metrics --replicas=0
+T+    SD drop → NO up series → absent(up{…}) → 1
+T_f   TargetAbsent PENDING → (for: 5m) → FIRING   [T_fire = drill timestamp]
+      AM → webhook-sink → sink POST (if loaded-config verified)
+T_r   scale --replicas=1 → up=1 → TargetAbsent RESOLVED → resolved POST
+LESSONS: absent() closes SD-removal class; sink proves last-mile; verify loaded config.
+</code></pre>
+<hr />
+<h3>Topic 3 — Key Takeaways</h3>
+<ol>
+<li>In-cluster sink chosen (option a) — no external SaaS, ever, for this lab.</li>
+<li><code>send_resolved: true</code> — capture firing AND resolved.</li>
+<li>dev = info+warning, no pager; prod critical ⇒ pager path.</li>
+<li>Config via values + <code>helm upgrade</code>; <strong>verify loaded</strong> via <code>amtool config show</code>.</li>
+<li>Silences: expiry + ticket + expire + empty final query.</li>
+<li>360°: …→ runtime watch → <strong>notification received</strong>.</li>
+<li>ArgoCD (Day-10) and AM (Day-12): same render-review-apply-verify discipline.</li>
+<li>Helm release metadata echoes install-time <code>--set</code> secrets — treat as sensitive.</li>
+</ol>
+<h3>Topic 3 — Interview Questions</h3>
+<p><strong>Q1. External SaaS kyun reject?</strong> Intranet + payload (pod/instance identities). Option (a) only.
+<strong>Q2. <code>send_resolved</code> false kiya to?</strong> Resolved kabhi nahi jayega; on-call confused.
+<strong>Q3. Prod critical bina pager path?</strong> Decoration — document or fix, never pretend.
+<strong>Q4. AM config change ke baad sabse pehla verification?</strong> <code>amtool config show</code> (+ sts logs) — upgrade success ≠ loaded config.
+<strong>Q5. 360° chain me Day 12 ka link?</strong> &quot;AM notification received&quot; — metrics exist → human knew; sink logs are the evidence.</p>
+<hr />
+<h2><a id="gotchas"></a>Top 6 Interview Gotchas for Day 12</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Beginner confusion</th>
+<th>Wrong answer</th>
+<th>Right answer</th>
+<th>Why in prod</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>&quot;Alert fired, alerting works&quot;</td>
+<td>Rule hai, AM mein gaya, sab theek</td>
+<td>Receiver <code>null</code> → void. <strong><code>amtool config show</code> verifies loaded route</strong></td>
+<td>Everyone believes alerting works; rot compounds</td>
+</tr>
+<tr>
+<td>2</td>
+<td>&quot;<code>absent()</code> labels deta hai&quot;</td>
+<td><code>{{ $labels.job }}</code> kaam karega</td>
+<td>equality-selector labels only; metric/dynamic labels missing — explicit <code>labels:</code> for routing</td>
+<td>Route/annotations silently break</td>
+</tr>
+<tr>
+<td>3</td>
+<td>&quot;Silence = problem solved&quot;</td>
+<td>Permanent mute</td>
+<td>Silences <strong>expire</strong>; permanent problems get permanent fixes; <code>expire</code> + empty query = proof</td>
+<td>Blindfold incidents</td>
+</tr>
+<tr>
+<td>4</td>
+<td>&quot;Grafana alerting bhi on karo&quot;</td>
+<td>Double coverage</td>
+<td>Double paging, split silences — AM sole plane</td>
+<td>Trust erosion, MTTR up</td>
+</tr>
+<tr>
+<td>5</td>
+<td>&quot;in-pod amtool bina flags chalega&quot;</td>
+<td>Auto-detects AM</td>
+<td><code>--alertmanager.url=http://127.0.0.1:9093</code> <strong>mandatory</strong>; <code>--active</code> unsupported (v0.35.1 — verified)</td>
+<td>Drill evidence incomplete</td>
+</tr>
+<tr>
+<td>6</td>
+<td>&quot;helm upgrade → done&quot;</td>
+<td>deployed = reloaded</td>
+<td><strong>REVISION 3 (2026-12-26): overlay recorded, AM loaded stock.</strong> <code>amtool config show</code> alag check hai</td>
+<td>Silent config no-op; incident vs null receiver</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2><a id="lab"></a>Lab Pointer — 30–45 min, dev-first, reproducible</h2>
+<blockquote>
+<p><strong>Execution honesty:</strong> Reading ≠ execution. Journals AFTER execution. Day-12 drills are <strong>pending at save time</strong>.</p>
+</blockquote>
+<h3>Step 1 — Preflight</h3>
+<pre><code class="language-bash">kubectl config current-context          # kind-dev
+kubectl -n monitoring get pods          # all Running
+kubectl -n monitoring get prometheuses,alertmanagers,prometheusrules -o yaml &gt; /tmp/day12-pre.yaml
+</code></pre>
+<h3>Step 2 — <code>day12-rules.yaml</code> (as applied)</h3>
+<pre><code class="language-yaml">apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: day12-lab-rules
+  namespace: monitoring
+  labels:
+    release: kps
+spec:
+  groups:
+    - name: day12.alerts
+      interval: 30s
+      rules:
+        - alert: TargetAbsent
+          expr: absent(up{job=&quot;kube-state-metrics&quot;})
+          for: 5m
+          labels:
+            severity: warning   # applied 2026-12-26 (info suppressed by stock InfoInhibitor); NOTE: explicit job/cluster/namespace labels = recommended next revision (not applied)
+          annotations:
+            summary: &quot;target absent: job kube-state-metrics&quot;
+            description: &quot;absent(up{job=\&quot;kube-state-metrics\&quot;}) has held for 5m — target gone from SD (scaled to 0 / config removed), NOT merely refused.&quot;
+            runbook_url: &quot;https://&lt;runbook-host&gt;/day-12-target-absent&quot;
+</code></pre>
+<pre><code class="language-bash"># promtool via CR→rulefmt extraction (verified pattern)
+python3 -c &quot;import yaml,os; d=yaml.safe_load(open(os.path.expanduser('~/DevSecOps-in-10days-GitLab-/lab/day-12/day12-rules.yaml'))); open('/tmp/day12-rulefmt.yaml','w').write(yaml.safe_dump({'groups': d['spec']['groups']}))&quot;
+kubectl -n monitoring exec -i prometheus-kps-kube-prometheus-stack-prometheus-0 -c prometheus -- \
+  promtool check rules /dev/stdin &lt; /tmp/day12-rulefmt.yaml
+# → SUCCESS: 1 rules found   (verified 2026-12-26)
+kubectl apply -f ~/DevSecOps-in-10days-GitLab-/lab/day-12/day12-rules.yaml
+kubectl get prometheusrule -n monitoring day12-lab-rules    # created ✅ (2026-12-26)
+# verify: Status → Rules shows day12.alerts / TargetAbsent (state inactive while ksm up)
+#         reload log: &quot;Completed loading of configuration file … rules=93ms&quot; (07:26:58Z ✅)
+</code></pre>
+<h3>Step 3 — AM audit (read-only; baseline before changes)</h3>
+<pre><code class="language-bash">amtool() { kubectl -n monitoring exec -i alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://127.0.0.1:9093 &quot;$@&quot;; }
+amtool config show                      # as-found: root null route (block in Topic 2.2) — 2026-12-26 verified
+amtool silence query 'alertname=&quot;TargetDown&quot;'   # EMPTY — Day-11 silences expired ✅
+amtool cluster show                     # Cluster Status: disabled ✅
+</code></pre>
+<p>As-found summary table for the journal (no URLs/secrets — route block only). <strong>NO changes pushed yet at audit time.</strong></p>
+<h3>Step 4 — Wire (decision already made 2026-12-26: in-cluster sink)</h3>
+<pre><code class="language-bash">kubectl apply -f ~/DevSecOps-in-10days-GitLab-/lab/day-12/webhook-sink.yaml
+kubectl -n monitoring rollout status deploy/day12-webhook-sink
+helm get values kps -n monitoring &gt; /tmp/day12-values-pre.yaml    # backup
+helm list -n monitoring                                            # release kps, chart 96.10.0 ✅ (REV≥3)
+helm upgrade kps prometheus-community/kube-prometheus-stack --version 96.10.0 \
+  -n monitoring \
+  -f ~/DevSecOps-in-10days-GitLab-/lab/day-11/values-kind-dev.yaml \
+  -f ~/DevSecOps-in-10days-GitLab-/lab/day-12/values-day12.yaml \
+  --reuse-values --wait
+kubectl -n monitoring rollout status sts/alertmanager-kps-kube-prometheus-stack-alertmanager
+amtool config show    # ← REVISION 3: STILL STOCK (2026-12-26, open) — must pass before drills
+</code></pre>
+<p><strong>Do NOT proceed to drills until <code>config show</code> prints <code>receiver: webhook-sink</code>.</strong></p>
+<h3>Step 5 — Drill A (absent path)</h3>
+<pre><code class="language-bash">kubectl -n monitoring scale deploy/kps-kube-state-metrics --replicas=0   # deliberate, dev-only
+# verify: up{job=&quot;kube-state-metrics&quot;} → EMPTY (UI/API); TargetDown stays INACTIVE
+#         day12.alerts → TargetAbsent → pending → (for: 5m) → FIRING   (record T0/T_fire)
+kubectl -n monitoring logs deploy/day12-webhook-sink --tail=10           # expect firing POST (after verify fix)
+kubectl -n monitoring scale deploy/kps-kube-state-metrics --replicas=1   # restore immediately
+# verify: up → 1; TargetAbsent → resolved; sink logs resolved POST
+</code></pre>
+<h3>Step 6 — Drill B (up==0 through the notification path — NO silences)</h3>
+<pre><code class="language-bash">kubectl -n monitoring patch svc kps-kube-state-metrics --type=json \
+  -p='[{&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/ports/0/targetPort&quot;,&quot;value&quot;:9999}]'
+# up → 0; TargetDown pending → firing (~6m); sink POST; restore targetPort=&quot;http&quot;; resolve POST
+</code></pre>
+<h3>Step 7 — Teardown or keep (decision)</h3>
+<p>Keep sink (ClusterIP, internal, zero creds) if you want ongoing delivery evidence; else <code>kubectl -n monitoring delete -f webhook-sink.yaml</code> <strong>and</strong> revert the AM overlay via another <code>helm upgrade</code> (remove <code>-f values-day12.yaml</code>). Document the decision in the journal either way.</p>
+<h3>Step 8 — Evidence</h3>
+<p><code>lab/day-12/Day-12-Lab.md</code> — preflight/backup, rules applied + promtool output, AM as-found block, both drills with dual-base timestamps, sink log lines (instance labels redacted), keep/delete decision, <code>DAY12-LAB-001</code> (or none), README Day-12 row flip, <strong>commit pending explicit go</strong>.</p>
+<hr />
+<h2><a id="closing"></a>Commute Tip + Closing Mental Model</h2>
+<p><strong>🎧 3 passes:</strong> (1) Glossary + Topic 1 — <code>absent()</code> class; (2) Topic 2 — verified stock config + the REVISION-3 lesson; (3) Topic 3 — sink decision + lab steps.</p>
+<p><strong>Closing mental model:</strong></p>
+<blockquote>
+<p>Day 12 = <code>absent()</code> se SD-removal blind spot band karo, <code>amtool</code> se AM ke phone exchange ko as-found audit karo (root <code>null</code> — verified), aur in-cluster sink ke saath last-mile delivery prove karo — bina external SaaS, bina permanent silence, bina double plane. Metrics exist karna kaafi nahi; <strong>kisi ko pata chalna chahiye</strong> — aur &quot;deployed&quot; kabhi bhi &quot;loaded&quot; ka proof nahi hai.</p>
+</blockquote>
+<hr />
+<h2><a id="recap"></a>One-page Recap</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>One line</th>
+<th>Yaad rakho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up</code></td>
+<td>Scrape-engine binary</td>
+<td>SD-removal → series stale → no row</td>
+</tr>
+<tr>
+<td><code>up == 0</code></td>
+<td>Refused-but-present</td>
+<td>fires, needs series</td>
+</tr>
+<tr>
+<td><code>absent()</code></td>
+<td>No series ⇒ 1</td>
+<td><code>=</code> matcher labels only (<code>{job=…}</code>) — explicit <code>labels:</code> for routing</td>
+</tr>
+<tr>
+<td><code>absent_over_time()</code></td>
+<td>Windowed</td>
+<td>don't stack <code>for:</code></td>
+</tr>
+<tr>
+<td>Day-11 empirical</td>
+<td>9999 drill fired 06:55:05Z; silences expired</td>
+<td>first window 06:46:13Z = dampener lesson</td>
+</tr>
+<tr>
+<td>Day-12 rule</td>
+<td><code>day12-lab-rules</code> → TargetAbsent, severity <strong>warning</strong> (bumped 2026-12-26)</td>
+<td>explicit job/cluster/namespace labels; <strong>InfoInhibitor lessons</strong> in journal</td>
+</tr>
+<tr>
+<td>kps stock route</td>
+<td>root <strong>null</strong>, Watchdog→null, 30s/5m/12h (verified)</td>
+<td>nothing notifies anyone</td>
+</tr>
+<tr>
+<td>Stock inhibits</td>
+<td>crit→warn/info, warn→info, <code>[namespace,alertname]</code></td>
+<td>narrow by design</td>
+</tr>
+<tr>
+<td><code>amtool</code></td>
+<td><code>--alertmanager.url</code> mandatory; <code>--active</code> unsupported</td>
+<td>v0.35.1 verified</td>
+</tr>
+<tr>
+<td><code>amtool cluster show</code></td>
+<td><code>Cluster Status: disabled</code> (single-node)</td>
+<td>fine for lab</td>
+</tr>
+<tr>
+<td>Grouping</td>
+<td><code>group_by</code>=[namespace]; wait/interval/repeat = 30s/5m/12h stock</td>
+<td>Day-12 overlay: 10s/1m/1h</td>
+</tr>
+<tr>
+<td>Silences</td>
+<td>expiry + ticket + expire + empty query</td>
+<td>Day-11 standard</td>
+</tr>
+<tr>
+<td>Config hygiene</td>
+<td>values → <code>helm upgrade</code> → <strong><code>amtool config show</code></strong></td>
+<td>REVISION 3: recorded ≠ loaded</td>
+</tr>
+<tr>
+<td><code>helm get values</code></td>
+<td>echoes install-time <code>--set</code></td>
+<td>Grafana adminPassword printed — rotate if echoed</td>
+</tr>
+<tr>
+<td>Sink</td>
+<td>python stdlib echo-receiver, ClusterIP, 1/1 Running</td>
+<td>evidence = <code>kubectl logs</code></td>
+</tr>
+<tr>
+<td>360° chain</td>
+<td>…→ runtime watch → <strong>notification received</strong></td>
+<td>Day-10: same discipline as ArgoCD</td>
+</tr>
+<tr>
+<td>Redaction</td>
+<td>no raw IPs; silence IDs OK; config = route block only</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>Commit</td>
+<td>Day-11 + Day-12 pending explicit go</td>
+<td>host untouched</td>
+</tr>
+</tbody>
+</table></div>
+
+</main>
+<footer class="no-print">Generated from <code>reading/Day-12-Reading.md</code> — edit the .md, not this file.</footer>
+</body>
+</html>

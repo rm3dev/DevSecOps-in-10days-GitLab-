@@ -1,0 +1,25 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: day12-lab-rules
+  namespace: monitoring
+  labels:
+    release: kps            # MANDATORY — operator ruleSelector matchLabels {release: kps} (render-verified)
+spec:
+  groups:
+    - name: day12.alerts
+      interval: 30s           # align with the 30s scrape (plan-wins, Day-11 erratum)
+      rules:
+        - alert: TargetAbsent
+          # Guards the ABSENT-target class: scale-to-0 / removed target -> SD finds
+          # nothing -> NO up series exists, so `up == 0` can never fire.
+          # absent() carries ONLY equality (=) matcher labels from the selector (verified live 2026-12-26);
+          # metric name / instance / namespace / =~ matchers do NOT pass. Explicit labels advised for routing.
+          expr: absent(up{job="kube-state-metrics"})
+          for: 5m             # same dampener discipline as day11 TargetDown
+          labels:
+            severity: warning   # info is suppressed by the stock chart's InfoInhibitor — live-verified 2026-12-26 (see Day-12 journal)
+          annotations:
+            summary: "target absent: job kube-state-metrics"
+            description: "absent(up{job=\"kube-state-metrics\"}) has held for 5m — the target is absent from service discovery (scaled to 0 or scraped-config removed), NOT merely refused."
+            runbook_url: "https://<runbook-host>/day-12-target-absent"
