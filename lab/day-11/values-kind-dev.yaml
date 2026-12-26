@@ -1,0 +1,46 @@
+# values-kind-dev.yaml — kube-prometheus-stack @ 96.10.0 → kind-dev (lean, plan-lock 2026-12-22)
+# Write-time: 2026-12-25. Keys VERIFIED via: helm show values prometheus-community/kube-prometheus-stack --version 96.10.0
+#   (6563-line values doc; section map: prometheus: L3975 → prometheusSpec: L4709; alertmanager: L400 → alertmanagerSpec: L1028; grafana: L1432)
+# Install becomes (secret NEVER in this file):
+#   helm install kps prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace -f values-kind-dev.yaml --version 96.10.0 \
+#     --set grafana.adminPassword="$GRAFANA_ADMIN_PW"
+# $GRAFANA_ADMIN_PW comes from Vault KV on the host — never committed here or printed.
+
+# ── kind reality fix (FACT: these control-plane endpoints do NOT exist on kind;
+#    enabled=false is the correct install, not a workaround) ──
+kubeEtcd:              { enabled: false }
+kubeScheduler:         { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy:             { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    replicas: 1                  # plan-lock
+    retention: 48h               # time cap — dev plan-lock (chart default: 10d)
+    retentionSize: 2GB           # size cap — dev plan-lock (chart default: "" = unlimited)
+    scrapeInterval: 30s          # chart default IS 30s (values comment, ~L4765) — pinned explicitly = intentional
+    externalLabels:
+      cluster: kind-dev          # plan-lock; kind-stage / kind-prod copies change ONLY this + caps
+    resources:
+      requests:
+        cpu: 100m                # plan-lock ceiling (CPU only; no memory lock in plan)
+    serviceMonitorSelectorNilUsesHelmValues: false   # scrape ALL ServiceMonitors — plan-lock
+                                                     # (alternative: release-label app SMs — Day-12 decision)
+    # storageSpec: UNSET → ephemeral container storage (kind-appropriate); data lost on pod restart — documented in evidence
+    # sampleLimit: UNSET deliberately — blast-radius guardrail is the Day-13 cardinality drill, not a guess today
+    # retentionPercentage: UNSET — requires Prometheus >= v3.11.0; retentionSize is our ceiling
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 100m
+    # retention: 120h — chart default (L1162 region), left as-is; silences expire on their own clock
+
+grafana:
+  defaultDashboardsEnabled: true
+  # adminPassword: NOT in this file — injected via --set at install from Vault KV (path confirmed by owner)
+  service:
+    type: ClusterIP              # NO NodePort / hostPort — port-forward is the ONLY UI path
