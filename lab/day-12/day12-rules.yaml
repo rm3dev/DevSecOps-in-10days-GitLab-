@@ -19,6 +19,9 @@ spec:
           for: 5m             # same dampener discipline as day11 TargetDown
           labels:
             severity: warning   # info is suppressed by the stock chart's InfoInhibitor — live-verified 2026-12-26 (see Day-12 journal)
+            job: kube-state-metrics   # explicit pin: absent() carries ONLY equality-selector labels (verified live 2026-12-26) — pin exactly what routing/grouping needs
+            namespace: monitoring
+            cluster: kind-dev          # matches externalLabels; explicit so routing/grouping doesn't lean on the egress hop alone
           annotations:
             summary: "target absent: job kube-state-metrics"
             description: "absent(up{job=\"kube-state-metrics\"}) has held for 5m — the target is absent from service discovery (scaled to 0 or scraped-config removed), NOT merely refused."

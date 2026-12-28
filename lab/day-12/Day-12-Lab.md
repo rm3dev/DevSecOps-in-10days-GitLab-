@@ -7,7 +7,7 @@
 
 ## Locked decisions carried into Day 12
 
-1. Day-11 commit remains **held**; Day-12 work uncommitted until explicit go.
+1. Day-11 + Day-12 work **committed and pushed 2026-12-28** (`c9a186e`, `93aa9cb`, workspace-only pushes to `main`; host git untouched).
 2. `absent()` = the guard for **SD-absent** (scale-to-0 / removed target); `up == 0` covers **refused-but-discoverable** only.
 3. Sink is an in-cluster ClusterIP Service (`day12-webhook-sink.monitoring.svc:8080`) — no NodePort/hostPort; sink image is the lab's own `lab/day-12/webhook-sink.yaml`.
 4. Root route → `webhook-sink` (10s/1m/1h group_by, `send_resolved: true`), `Watchdog → null`; chart `inhibit_rules` **unchanged** (deliberately — stock behavior was to be observed, not pre-empted).
@@ -18,7 +18,7 @@
 - **Step 2: `absent()` semantics — LIVE-VERIFIED, docs corrected ✅** — `absent(up{job="kube-state-metrics"})` with zero matching series → **`{job="kube-state-metrics"}`** (equality-selector labels DO carry; metric name, `instance`/`pod`/`namespace`, and `=~` matchers do NOT). Both reading docs updated (v1 line ~159, v2 Topic-1 trap + §9 gotcha + "as applied" notes); absent() annotations contain **no template vars** (Jobs render; instance/namespace would render empty).
 - **Step 3: Drill A — scale-to-0 (TargetAbsent) ✅ PASS (end-to-end, incl. a stock-chart suppression saga).**
 - **Step 4: Drill B — Service `targetPort` down-injection (TargetDown) ✅ PASS (incl. grouped alerts + grouped resolve).**
-- **Step 5: close-out** — this journal; commits (Day-11/12) pending explicit go; Grafana adminPassword rotation **still pending explicit go** (exposed 2026-12-26 by `helm get values --revision 3`; `kps-grafana` secret must NOT be deleted).
+- **Step 5: close-out** — this journal; commits pushed 2026-12-28 (`93aa9cb`); Grafana adminPassword rotation **still pending explicit go** (exposed 2026-12-26 by `helm get values --revision 3`; `kps-grafana` secret must NOT be deleted).
 
 ## Drill A — timeline (UTC; from pasted UI/API/sink evidence)
 
@@ -69,10 +69,10 @@
 **Not proven / explicitly out of scope (honest list):**
 - No end-to-end delivery to a real on-call channel (webhook sink is the lab terminus by design).
 - Prometheus app image tag in situ (chart ships v3.17.0 — stated, not re-pulled).
-- The sparse-labels TargetDown double-series origin (observed; under-investigated — noted as a follow-up investigation, not a defect to hide).
+- The sparse-labels TargetDown double-series origin (observed transiently during Drill B; post-drill live checks — no matching `up` series, empty `ALERTS`/`ALERTS_FOR_STATE` for TargetDown, and no range data since `ALERTS` state is not persisted. Disposition: likely for-state/restore artifact after config reloads + KSM pod churn; unreproducible retroactively — honest disposition in Follow-ups #2).
 - Day-11 journal's "reload-log grep never produced output" item — still open, low impact.
 - Grafana adminPassword rotation — pending explicit go.
-- Day-11 + Day-12 commits — pending explicit go.
+- Day-11 + Day-12 commits — done 2026-12-28 (`c9a186e`, `93aa9cb`).
 
 ## Discovery log / dead ends (honest)
 
@@ -90,9 +90,9 @@
 12. **kindnet still does not enforce NetworkPolicy** — unchanged from Day-11; drills here used scale-to-0 and targetPort patch only.
 13. **No silences used, at any point, in Day 12.**
 
-## Follow-ups (new)
+## Follow-ups — status after 2026-12-28 close-out pass
 
-1. Add explicit `job`/`cluster`/`namespace` labels to the TargetAbsent rule (one-line next iteration); annotations deliberately carry no `{{ }}`.
-2. Investigate the sparse-labels TargetDown ALERTS series (second scrape path? `serviceMonitor` duplicate with different relabel?) — worth one clean look.
-3. Consider whether Watchdog should also POST to the sink (would have caught the silence bug *by design*) — noted as a design option, not applied.
-4. Commit Day-11 + Day-12 (explicit go required); rotate Grafana password (explicit go required).
+1. **Explicit `job`/`namespace`/`cluster` labels on TargetAbsent — DONE + VERIFIED LIVE (2026-12-28).** Workspace `day12-rules.yaml` updated (`job: kube-state-metrics`, `namespace: monitoring`, `cluster: kind-dev`; `release: kps` retained); `kubectl apply` → `prometheusrule ... configured`; Prometheus ground-truth query (`/api/v1/rules?type=alert`) shows the loaded rule with all four labels, `duration: 300`, state `inactive`. Operator reconciled generation 5 at `2026-12-28T05:05:21Z` (`status.bindings` now `observedGeneration=5`). Note for next time: rulefile renders to **ConfigMap** `prometheus-kps-kube-prometheus-stack-prometheus-rulefiles-0` (not a Secret); the distroless reloader logged nothing in its 10m window — the loaded-rule API query is the verification that matters.
+2. **Sparse-labels TargetDown double-series — DISPOSITIONED (honest, unreproduced).** Observed transiently during Drill B (14:04–14:10Z window; sparse entry keyed `job/namespace/service` with no `instance`). Post-drill checks (2026-12-28): every live `up{job="kube-state-metrics"}` series carries full labels (3 endpoint pods visible pre-cleanup: `10.244.1.65:8080`, `10.244.1.68:8080`, `10.244.1.74:8080`, plus `:9999` sidecar series on `.68`/`.74`); `ALERTS`/`ALERTS_FOR_STATE{alertname="TargetDown"}` both return empty vectors; `query_range` over the last 90 min returns nothing — `ALERTS` state is rule-manager state, **not persisted metrics**, so retroactive reconstruction is impossible by design. No podmonitors exist; only one ServiceMonitor (`monitoring/kps-kube-state-metrics`); KSM is currently a single pod (`…-842rj`, 39h) with one EndpointSlice entry (`10.244.1.74:8080`). Leading hypothesis (unproven): a transient for-state/restore entry minted during the InfoInhibitor-era label-flip reloads + KSM pod churn, not a duplicate scrape path. **If it ever recurs, capture `ALERTS_FOR_STATE` live while the alert is pending** — that is the only durable evidence surface. Do not cite as a chart defect; do not treat as proof of missed delivery.
+3. **Watchdog → sink — OPEN, decision pending.** Recommendation stands: keep `Watchdog → null` (stock chart behavior; firing forever would emit ~1,440 sink POSTs/day of pure noise; the dead-man's-switch belongs to an external heartbeat/check, out of lab scope). Validated compromise if continuous delivery proof is wanted: a dedicated child route matching `alertname="Watchdog"` with `group_interval: 4h` (6 POSTs/day) — not applied.
+4. **Day-11 + Day-12 commits — DONE 2026-12-28** (`c9a186e`, `93aa9cb`; pushed to `main`). Grafana adminPassword rotation still pending explicit go. `.runner_system_id` gitignore offered, not accepted.

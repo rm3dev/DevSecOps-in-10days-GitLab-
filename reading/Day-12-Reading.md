@@ -792,7 +792,7 @@ spec:
           expr: absent(up{job="kube-state-metrics"})
           for: 5m
           labels:
-            severity: warning   # applied 2026-12-26 (info suppressed by stock InfoInhibitor); NOTE: explicit job/cluster/namespace labels = recommended next revision (not applied)
+            severity: warning   # applied 2026-12-26 (info suppressed by stock InfoInhibitor); explicit job/cluster/namespace labels applied 2026-12-28 (journal Follow-ups #1)
           annotations:
             summary: "target absent: job kube-state-metrics"
             description: "absent(up{job=\"kube-state-metrics\"}) has held for 5m — target gone from SD (scaled to 0 / config removed), NOT merely refused."
